@@ -1,0 +1,44 @@
+﻿Windows IP Configuration
+   Host Name . . . . . . . . . . . . : <PC>
+   Primary Dns Suffix  . . . . . . . :
+   Node Type . . . . . . . . . . . . : Hybrid
+   IP Routing Enabled. . . . . . . . : No
+   WINS Proxy Enabled. . . . . . . . : No
+Ethernet adapter Ethernet:
+   Connection-specific DNS Suffix  . :
+   Description . . . . . . . . . . . : Realtek PCIe GbE Family Controller
+   Physical Address. . . . . . . . . : xx:xx:xx:xx:xx:xx
+   DHCP Enabled. . . . . . . . . . . : Yes
+   Autoconfiguration Enabled . . . . : Yes
+   Link-local IPv6 Address . . . . . : fe80::419c:3af8:dc16:10b2%6(Preferred)
+   IPv4 Address. . . . . . . . . . . : 192.168.x.x(Preferred)
+   Subnet Mask . . . . . . . . . . . : 255.255.x.x
+   Lease Obtained. . . . . . . . . . : óΓ«α¡¿¬, 24 ¡«∩íα∩ 2026 ú. 11:45:07
+   Lease Expires . . . . . . . . . . : óΓ«α¡¿¬, 24 ¡«∩íα∩ 2026 ú. 21:46:28
+   Default Gateway . . . . . . . . . : 192.168.x.x
+   DHCP Server . . . . . . . . . . . : 192.168.x.x
+   DHCPv6 IAID . . . . . . . . . . . : 101777376
+   DHCPv6 Client DUID. . . . . . . . : xx:xx:xx:xx:xx:xx-xx:xx:xx:xx:xx:xx-E0-EC
+   DNS Servers . . . . . . . . . . . : 192.168.x.x
+   NetBIOS over Tcpip. . . . . . . . : Enabled
+Wireless LAN adapter üÑß»α«ó«ñ¡á∩ ßÑΓ∞:
+   Media State . . . . . . . . . . . : Media disconnected
+   Connection-specific DNS Suffix  . :
+   Description . . . . . . . . . . . : Intel(R) Wi-Fi 6E AX211 160MHz
+   Physical Address. . . . . . . . . : xx:xx:xx:xx:xx:xx
+   DHCP Enabled. . . . . . . . . . . : Yes
+   Autoconfiguration Enabled . . . . : Yes
+Wireless LAN adapter Å«ñ¬½ετÑ¡¿Ñ »« ½«¬á½∞¡«⌐ ßÑΓ¿* 9:
+   Media State . . . . . . . . . . . : Media disconnected
+   Connection-specific DNS Suffix  . :
+   Description . . . . . . . . . . . : Microsoft Wi-Fi Direct Virtual Adapter
+   Physical Address. . . . . . . . . : xx:xx:xx:xx:xx:xx
+   DHCP Enabled. . . . . . . . . . . : Yes
+   Autoconfiguration Enabled . . . . : Yes
+Wireless LAN adapter Å«ñ¬½ετÑ¡¿Ñ »« ½«¬á½∞¡«⌐ ßÑΓ¿* 10:
+   Media State . . . . . . . . . . . : Media disconnected
+   Connection-specific DNS Suffix  . :
+   Description . . . . . . . . . . . : Microsoft Wi-Fi Direct Virtual Adapter #2
+   Physical Address. . . . . . . . . : xx:xx:xx:xx:xx:xx
+   DHCP Enabled. . . . . . . . . . . : Yes
+   Autoconfiguration Enabled . . . . : Yes

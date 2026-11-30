@@ -1,0 +1,4 @@
+﻿Name                   ComputerName Type  DriverName                          PortName    Shared Published DeviceType
+----                   ------------ ----  ----------                          --------    ------ --------- ----------
+OneNote (Desktop)                   Local Send to Microsoft OneNote 16 Driver nul:        False  False     Print
+Microsoft Print to PDF              Local Microsoft Print To PDF              PORTPROMPT: False  False     Print

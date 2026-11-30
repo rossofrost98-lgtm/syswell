@@ -1,0 +1,245 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=9">
+<title>Syswell Recovery</title>
+<hta:application id="app" applicationname="Syswell Recovery" border="thin" caption="yes"
+  showintaskbar="yes" singleinstance="yes" sysmenu="yes" windowstate="maximize" scroll="no" contextmenu="no" selection="no">
+<!--
+  Syswell Recovery: графическое окно загрузочной среды Syswell (WinPE).
+  Работает на mshta (компонент WinPE-HTA). Каждое действие выполняет recovery.cmd /do ...
+  в отдельном окне консоли, чтобы был виден ход работы.
+-->
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body { background: #0E1311; color: #F3F6F2; font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; overflow: hidden; }
+  #wrap { padding: 22px 28px; }
+  #top { overflow: hidden; margin-bottom: 18px; }
+  #brand { float: left; font-size: 26px; font-weight: bold; }
+  #dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; background: #3DDC84; margin-right: 10px; }
+  #brand span.sub { color: #3DDC84; font-weight: normal; }
+  #sysinfo { float: right; text-align: right; color: #A9B8B0; font-size: 13px; line-height: 1.5; }
+  #sysinfo b { color: #F3F6F2; }
+  .hero { background: #1A2420; border: 1px solid #2A3732; border-radius: 14px; padding: 18px 22px; margin-bottom: 16px; overflow: hidden; }
+  .hero .t { font-size: 20px; font-weight: bold; }
+  .hero .d { color: #A9B8B0; margin-top: 4px; }
+  .hero .btns { float: right; margin-top: 2px; }
+  .main { background: #3DDC84; color: #0E1311; border: 0; border-radius: 10px; padding: 12px 26px; font-size: 16px; font-weight: bold; cursor: pointer; font-family: 'Segoe UI', Arial, sans-serif; }
+  .main:hover { background: #5BE89A; }
+  .ghost { background: #1A2420; color: #F3F6F2; border: 1px solid #3A4842; border-radius: 10px; padding: 11px 18px; font-size: 14px; cursor: pointer; font-family: 'Segoe UI', Arial, sans-serif; margin-left: 8px; }
+  .ghost:hover { border-color: #3DDC84; }
+  table.grid { width: 100%; border-collapse: separate; border-spacing: 10px; margin: -10px; }
+  table.grid td { width: 33%; background: #151C19; border: 1px solid #2A3732; border-radius: 12px; padding: 14px 16px; vertical-align: top; cursor: pointer; }
+  table.grid td:hover { border-color: #3DDC84; background: #1A2420; }
+  table.grid td .t { font-size: 15px; font-weight: bold; margin-bottom: 3px; }
+  table.grid td .d { color: #A9B8B0; font-size: 12.5px; line-height: 1.35; }
+  table.grid td .n { color: #3DDC84; font-weight: bold; font-size: 12px; margin-bottom: 4px; }
+  #bottom { margin-top: 18px; overflow: hidden; }
+  #bottom .left { float: left; color: #A9B8B0; line-height: 34px; }
+  #bottom .right { float: right; }
+  #outSel { width: 230px; }
+  select { background: #151C19; color: #F3F6F2; border: 1px solid #3A4842; padding: 6px; font-size: 13px; font-family: 'Segoe UI', Arial, sans-serif; margin-right: 14px; }
+  #status { margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: #151C19; border: 1px solid #2A3732; color: #A9B8B0; }
+  #status.ok { border-color: #3DDC84; color: #F3F6F2; }
+  #status.warn { border-color: #F5A524; color: #F3F6F2; }
+  #nowin { display: none; background: #2A1E10; border: 1px solid #F5A524; border-radius: 14px; padding: 18px 22px; margin-bottom: 16px; line-height: 1.5; }
+  label { color: #A9B8B0; }
+</style>
+<script type="text/javascript">
+var sh = new ActiveXObject('WScript.Shell');
+var fso = new ActiveXObject('Scripting.FileSystemObject');
+var HERE = '', CMD = '', WIN = '', OUT = '', FW = '', BUSY = false;
+
+function here() {
+  var p = unescape(document.location.pathname || '');
+  p = p.replace(/\//g, '\\');
+  if (p.charAt(0) == '\\' && p.charAt(2) == ':') p = p.substr(1);
+  return fso.GetParentFolderName(p);
+}
+function el(id) { return document.getElementById(id); }
+function sysDrive() { return sh.ExpandEnvironmentStrings('%SystemDrive%').toUpperCase(); }
+
+function drives() {
+  var res = [], e = new Enumerator(fso.Drives);
+  for (; !e.atEnd(); e.moveNext()) {
+    var d = e.item();
+    try { if (!d.IsReady) continue; } catch (x) { continue; }
+    res.push(d);
+  }
+  return res;
+}
+function findWindows() {
+  var res = [], sd = sysDrive(), ds = drives();
+  for (var i = 0; i < ds.length; i++) {
+    var L = ds[i].DriveLetter + ':';
+    if (L.toUpperCase() == sd) continue;
+    if (fso.FileExists(L + '\\Windows\\System32\\config\\SYSTEM')) res.push(L);
+  }
+  return res;
+}
+function sizeGb(d) { try { return Math.round(d.TotalSize / 1073741824) + ' ГБ'; } catch (x) { return ''; } }
+
+// Куда писать журнал и спасённые файлы: флешка с папкой Syswell, иначе съёмный диск, иначе другой диск.
+function fillOut() {
+  var sel = el('outSel'), sd = sysDrive(), ds = drives(), best = '', rem = '', other = '';
+  sel.options.length = 0;
+  for (var i = 0; i < ds.length; i++) {
+    var d = ds[i], L = d.DriveLetter + ':';
+    if (L.toUpperCase() == sd || d.DriveType == 4) continue;
+    var lab = ''; try { lab = d.VolumeName; } catch (x) {}
+    var o = document.createElement('option');
+    o.value = L + '\\Syswell';
+    o.text = L + ' ' + (lab ? lab + ' ' : '') + '(' + sizeGb(d) + ')' + (L == WIN ? ' - диск Windows' : '');
+    sel.options.add(o);
+    if (!best && fso.FileExists(L + '\\Syswell\\recovery.hta')) best = o.value;
+    if (!rem && d.DriveType == 1) rem = o.value;
+    if (!other && L != WIN) other = o.value;
+  }
+  var o2 = document.createElement('option');
+  o2.value = sd + '\\Syswell';
+  o2.text = sd + ' (в памяти, пропадёт после перезагрузки)';
+  sel.options.add(o2);
+  var want = best || rem || other || o2.value;
+  for (var j = 0; j < sel.options.length; j++) if (sel.options[j].value == want) sel.selectedIndex = j;
+  OUT = want;
+}
+
+function readName(L) {
+  var tmp = sh.ExpandEnvironmentStrings('%TEMP%') + '\\sw_name.txt', info = {};
+  try {
+    sh.Run('cmd /c ""' + CMD + '" /do name /win ' + L + ' > "' + tmp + '" 2>nul"', 0, true);
+    var f = fso.OpenTextFile(tmp, 1);
+    while (!f.AtEndOfStream) {
+      var s = f.ReadLine(), k = s.indexOf('=');
+      if (k > 0) info[s.substr(0, k)] = s.substr(k + 1);
+    }
+    f.Close();
+  } catch (x) {}
+  return info;
+}
+
+function showWin() {
+  WIN = el('winSel').value;
+  var i = readName(WIN);
+  FW = i.FW || FW;
+  var name = (i.PN || 'Windows') + (i.DV ? ' ' + i.DV : '') + (i.CB ? ' (сборка ' + i.CB + ')' : '');
+  el('sysinfo').innerHTML = '<b>' + name + '</b> на диске <b>' + WIN + '</b><br>Загрузка: ' + (FW || '?') +
+    ' &nbsp;·&nbsp; Среда: ' + sysDrive();
+  fillOut();
+}
+
+function init() {
+  HERE = here();
+  CMD = HERE + '\\recovery.cmd';
+  if (!fso.FileExists(CMD)) { setStatus('Рядом с окном нет recovery.cmd: ' + CMD, 'warn'); }
+  var ws = findWindows(), sel = el('winSel');
+  sel.options.length = 0;
+  for (var i = 0; i < ws.length; i++) {
+    var o = document.createElement('option'); o.value = ws[i]; o.text = 'Windows на ' + ws[i]; sel.options.add(o);
+  }
+  if (!ws.length) {
+    el('nowin').style.display = 'block';
+    el('work').style.display = 'none';
+    el('sysinfo').innerHTML = 'Windows не найдена<br>Среда: ' + sysDrive();
+    fillOut();
+    return;
+  }
+  showWin();
+}
+
+function setStatus(t, cls) { var s = el('status'); s.innerHTML = t; s.className = cls || ''; }
+
+var NAMES = { diag: 'Диагностика', fixboot: 'Исправление загрузки', chk: 'Проверка диска', sfc: 'Проверка системных файлов',
+  dism: 'Восстановление компонентов', pending: 'Отмена зависших обновлений', safemode: 'Безопасный режим',
+  restore: 'Точка восстановления', rescue: 'Спасение файлов', fullrepair: 'Полный ремонт' };
+
+function run(a) {
+  if (BUSY || !WIN) return;
+  OUT = el('outSel').value;
+  var extra = (a == 'chk' && el('chkFull').checked) ? ' /full' : '';
+  BUSY = true;
+  setStatus('Выполняется: <b>' + NAMES[a] + '</b>. Ход работы виден в окне консоли.', 'warn');
+  window.setTimeout(function () {
+    var rc = -1;
+    try {
+      rc = sh.Run('cmd /c ""' + CMD + '" /do ' + a + ' /win ' + WIN + ' /out "' + OUT + '"' + extra + '"', 1, true);
+    } catch (x) { setStatus('Не удалось запустить: ' + x.message, 'warn'); BUSY = false; return; }
+    BUSY = false;
+    var where = OUT + '\\Syswell_recovery_log.txt';
+    if (a == 'rescue') where = OUT + ' (папка «Спасённые_файлы_...»)';
+    setStatus('<b>' + NAMES[a] + '</b>: готово. Журнал и результаты: ' + where +
+      (a == 'fullrepair' || a == 'fixboot' ? '. Теперь перезагрузите компьютер.' : ''), 'ok');
+  }, 60);
+}
+
+function cmdLine() { sh.Run('cmd /k cd /d ' + (WIN || 'X:') + '\\', 1, false); }
+function classic() { sh.Run('cmd /c ""' + CMD + '"' + (OUT ? ' /out "' + el('outSel').value + '"' : '') + '"', 1, false); }
+function files() { sh.Run('notepad.exe', 1, false); setStatus('В Блокноте откройте «Файл» - «Открыть», выберите «Все файлы»: там можно смотреть, копировать и вставлять файлы.', ''); }
+function power(r) { sh.Run('wpeutil ' + (r ? 'reboot' : 'shutdown'), 0, false); }
+</script>
+</head>
+<body onload="init()">
+<div id="wrap">
+  <div id="top">
+    <div id="brand"><span id="dot"></span>Syswell <span class="sub">Recovery</span></div>
+    <div id="sysinfo">Ищу Windows...</div>
+  </div>
+
+  <div id="nowin">
+    <b>Windows на дисках не найдена.</b><br>
+    Если диск зашифрован BitLocker, откройте командную строку и разблокируйте его:
+    manage-bde -unlock C: -RecoveryPassword ВАШ-КЛЮЧ (ключ есть на account.microsoft.com/devicerecoverykey),
+    затем нажмите «Искать снова».<br>
+    Если диск не виден совсем, Windows нужен драйвер контроллера (RAID, Intel RST, VMD) или диск неисправен.<br><br>
+    <button class="main" onclick="el('nowin').style.display='none';el('work').style.display='block';init()">Искать снова</button>
+    <button class="ghost" onclick="cmdLine()">Командная строка</button>
+    <button class="ghost" onclick="files()">Файлы</button>
+  </div>
+
+  <div id="work">
+    <div class="hero">
+      <div class="btns">
+        <button class="main" onclick="run('fullrepair')">Починить автоматически</button>
+        <button class="ghost" onclick="run('diag')">Сначала диагностика</button>
+      </div>
+      <div class="t">Windows не запускается или работает с ошибками?</div>
+      <div class="d">Syswell по порядку исправит загрузчик, диск, системные файлы и компоненты Windows. Обычно 30-90 минут.</div>
+    </div>
+
+    <table class="grid">
+      <tr>
+        <td onclick="run('diag')"><div class="n">1</div><div class="t">Диагностика</div><div class="d">Что сломано: загрузка, диск, обновления, синие экраны. Ничего не меняет.</div></td>
+        <td onclick="run('fixboot')"><div class="n">2</div><div class="t">Исправить загрузку</div><div class="d">Восстановит загрузчик и BCD, если Windows не стартует или чёрный экран.</div></td>
+        <td onclick="if(event.srcElement.tagName!='INPUT')run('chk')"><div class="n">3</div><div class="t">Проверить диск</div><div class="d">CHKDSK с исправлением ошибок. <label><input type="checkbox" id="chkFull"> полная проверка (часы)</label></div></td>
+      </tr>
+      <tr>
+        <td onclick="run('sfc')"><div class="n">4</div><div class="t">Системные файлы</div><div class="d">SFC проверит и заменит повреждённые файлы Windows. 10-30 минут.</div></td>
+        <td onclick="run('dism')"><div class="n">5</div><div class="t">Компоненты Windows</div><div class="d">DISM восстановит хранилище компонентов. Лучше с установочным образом рядом.</div></td>
+        <td onclick="run('pending')"><div class="n">6</div><div class="t">Зависшие обновления</div><div class="d">Отменит обновление, после которого Windows не загружается.</div></td>
+      </tr>
+      <tr>
+        <td onclick="run('safemode')"><div class="n">7</div><div class="t">Безопасный режим</div><div class="d">Включить или выключить загрузку в безопасном режиме.</div></td>
+        <td onclick="run('restore')"><div class="n">8</div><div class="t">Точка восстановления</div><div class="d">Откатить Windows к состоянию, когда всё работало.</div></td>
+        <td onclick="run('rescue')"><div class="n">9</div><div class="t">Спасти личные файлы</div><div class="d">Рабочий стол, Документы, Фото, Загрузки всех пользователей в папку сохранения.</div></td>
+      </tr>
+    </table>
+  </div>
+
+  <div id="bottom">
+    <div class="left">
+      Windows: <select id="winSel" onchange="showWin()"></select>
+      Сохранять журнал и файлы: <select id="outSel"></select>
+    </div>
+    <div class="right">
+      <button class="ghost" onclick="files()">Файлы</button>
+      <button class="ghost" onclick="cmdLine()">Командная строка</button>
+      <button class="ghost" onclick="classic()">Текстовое меню</button>
+      <button class="ghost" onclick="power(true)">Перезагрузить</button>
+      <button class="ghost" onclick="power(false)">Выключить</button>
+    </div>
+  </div>
+  <div id="status">Выберите действие. Если не знаете, что выбрать, нажмите «Починить автоматически».</div>
+</div>
+</body>
+</html>

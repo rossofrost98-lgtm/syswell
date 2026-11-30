@@ -1,0 +1,20 @@
+﻿Name                                                                                          Id                                     Version            Available           Source
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+App Installer                                                                                 Microsoft.AppInstaller                 1.29.379.0         1.29.380            winget
+EffectCraft                                                                                   ArtCraft.EffectCraft                   0.11.1             0.25.1              winget
+FilmCraft                                                                                     ArtCraft.FilmCraft                     0.9.0              0.20.1              winget
+Git                                                                                           Git.Git                                2.55.0.5           2.56.1              winget
+GitHub CLI                                                                                    GitHub.cli                             2.103.3            2.105.0             winget
+Microsoft Teams                                                                               Microsoft.Teams                        26163.405.4842.717 26304.1207.5384.858 winget
+Microsoft Visual C++ 2013 Redistributable (x64) - 12.0.30501                                  Microsoft.VCRedist.2013.x64            12.0.30501.0       12.0.40664.0        winget
+Microsoft Visual C++ 2013 Redistributable (x86) - 12.0.30501                                  Microsoft.VCRedist.2013.x86            12.0.30501.0       12.0.40664.0        winget
+Microsoft Visual C++ v14 Redistributable (x64) - 14.51.36247                                  Microsoft.VCRedist.2015+.x64           14.51.36247.0      14.52.37029.0       winget
+Microsoft Visual C++ v14 Redistributable (x86) - 14.51.36247                                  Microsoft.VCRedist.2015+.x86           14.51.36247.0      14.52.37029.0       winget
+Microsoft Visual Studio Code (User)                                                           Microsoft.VisualStudioCode             1.142.0            1.146.0             winget
+NVIDIA Системное программное обеспечение PhysX 9.23.1019                                      Nvidia.PhysX                           9.23.1019          9.26.0703           winget
+Outlook for Windows                                                                           Microsoft.Outlook                      1.2026.602.400     1.2026.1026.100     winget
+Python Launcher                                                                               Python.Launcher                        3.12.10            3.15.2              winget
+Rustup: the Rust toolchain installer                                                          Rustlang.Rustup                        1.29.1             1.29.3              winget
+Visual Studio Build Tools 2022                                                                Microsoft.VisualStudio.2022.BuildTools 17.14.42           17.14.45            winget
+Надстройки среды предустановки Windows в комплекте средств для развертывания и оценки Windows Microsoft.WindowsADK.WinPEAddon        10.1.26100.9457    10.1.28000.3481     winget
+17 upgrades available.

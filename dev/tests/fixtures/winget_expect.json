@@ -1,0 +1,64 @@
+[
+ {
+  "file": "winget_search_en.txt",
+  "mode": "search",
+  "ids": [
+   "7zip.7zip",
+   "7zip.7zip.Alpha",
+   "Giorgiotani.Peazip",
+   "9N8G7TSCL18R"
+  ],
+  "last": [
+   "winget",
+   "winget",
+   "winget",
+   "msstore"
+  ]
+ },
+ {
+  "file": "winget_search_ru.txt",
+  "mode": "search",
+  "ids": [
+   "7zip.7zip",
+   "Yandex.Browser",
+   "Notepad++.Notepad++"
+  ],
+  "last": [
+   "winget",
+   "winget",
+   "winget"
+  ]
+ },
+ {
+  "file": "winget_list_en.txt",
+  "mode": "list",
+  "ids": [
+   "Microsoft.Edge",
+   "Git.Git",
+   "Notepad++.Notepad++"
+  ],
+  "last": [
+   "winget",
+   "winget",
+   "winget"
+  ]
+ },
+ {
+  "file": "winget_upgrade_ru.txt",
+  "mode": "upgrade",
+  "ids": [
+   "Git.Git",
+   "VideoLAN.VLC"
+  ],
+  "last": [
+   "winget",
+   "winget"
+  ]
+ },
+ {
+  "file": "winget_empty_en.txt",
+  "mode": "search",
+  "ids": [],
+  "last": []
+ }
+]

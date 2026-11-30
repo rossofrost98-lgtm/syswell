@@ -1,0 +1,8 @@
+@echo off
+rem Builds setup_syswell.exe (installer) next to Syswell.exe. Run build_exe.bat first.
+cd /d "%~dp0"
+set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
+if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:Syswell.ico /win32manifest:setup.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll /resource:..\..\Syswell.exe,Syswell.exe /out:..\..\setup_syswell.exe SyswellSetup.cs
+echo Exit code: %errorlevel%
+pause

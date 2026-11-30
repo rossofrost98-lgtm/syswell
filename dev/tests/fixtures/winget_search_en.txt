@@ -1,0 +1,10 @@
+   - 
+   \ 
+   | 
+   / 
+Name                        Id                           Version        Match          Source
+----------------------------------------------------------------------------------------------
+7-Zip                       7zip.7zip                    24.09          Moniker: 7zip  winget
+7-Zip Alpha (Preview)       7zip.7zip.Alpha              24.01.0.0      Tag: 7zip      winget
+PeaZip                      Giorgiotani.Peazip           10.0.0         Tag: 7zip      winget
+NanaZip                     9N8G7TSCL18R                 Unknown        Tag: 7zip      msstore

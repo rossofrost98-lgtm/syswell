@@ -1,0 +1,10 @@
+   - 
+   \ 
+   | 
+   / 
+Name                          Id                              Version        Available   Source
+------------------------------------------------------------------------------------------------
+Microsoft Edge                Microsoft.Edge                  120.0.2210.91              winget
+Git                           Git.Git                         2.43.0         2.44.0      winget
+Some Local App                ARP\Machine\X64\SomeApp         1.0
+Notepad++ (64-bit x64)        Notepad++.Notepad++             8.6.2          8.6.4       winget

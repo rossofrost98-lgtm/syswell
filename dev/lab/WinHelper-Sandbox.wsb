@@ -1,0 +1,17 @@
+<!-- Windows Sandbox (Pro/Enterprise/Education): одноразовая чистая Windows для быстрых проверок.
+     1) Измените HostFolder на путь к папке проекта. 2) Дважды щёлкните этот файл.
+     Внутри песочницы откроется консоль: тесты запустятся сами (нужен интернет для модулей Pester). -->
+<Configuration>
+  <VGpu>Disable</VGpu>
+  <Networking>Enable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\WinHelper</HostFolder>
+      <SandboxFolder>C:\WinHelper</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -Command "Set-Location C:\WinHelper; .\tests\Capture-Fixtures.ps1; .\tests\Run-Tests.ps1"</Command>
+  </LogonCommand>
+</Configuration>

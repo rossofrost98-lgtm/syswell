@@ -1,0 +1,354 @@
+[
+ {
+  "name": "sfc: нет нарушений (en)",
+  "id": "sfc",
+  "text": "Beginning system scan.  This process will take some time.\n\nBeginning verification phase of system scan.\nVerification 100% complete.\n\nWindows Resource Protection did not find any integrity violations.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: нет нарушений (ru)",
+  "id": "sfc",
+  "text": "Начато сканирование системы. Этот процесс может занять некоторое время.\n\nНачало этапа проверки при сканировании системы.\nПроверка 100% завершена.\n\nЗащита ресурсов Windows не обнаружила нарушений целостности.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: исправлено (en)",
+  "id": "sfc",
+  "text": "Verification 100% complete.\n\nWindows Resource Protection found corrupt files and successfully repaired them.\nFor online repairs, details are included in the CBS log file located at\nC:\\Windows\\Logs\\CBS\\CBS.log.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: исправлено (ru)",
+  "id": "sfc",
+  "text": "Проверка 100% завершена.\n\nЗащита ресурсов Windows обнаружила поврежденные файлы и успешно их восстановила.\nДля оперативного ремонта подробности см. в файле журнала CBS, расположенном по адресу\nC:\\Windows\\Logs\\CBS\\CBS.log.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: не исправлено (en)",
+  "id": "sfc",
+  "text": "Verification 100% complete.\n\nWindows Resource Protection found corrupt files but was unable to fix some of them.\nFor online repairs, details are included in the CBS log file located at",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: не исправлено (ru)",
+  "id": "sfc",
+  "text": "Проверка 100% завершена.\n\nЗащита ресурсов Windows обнаружила поврежденные файлы, но не может восстановить некоторые из них.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: не удалось начать (en)",
+  "id": "sfc",
+  "text": "Windows Resource Protection could not perform the requested operation.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: не удалось начать (ru)",
+  "id": "sfc",
+  "text": "Защите ресурсов Windows не удается выполнить запрошенную операцию.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: ждёт перезагрузки (en)",
+  "id": "sfc",
+  "text": "There is a system repair pending which requires reboot to complete.  Restart Windows and run sfc again.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: ждёт перезагрузки (ru)",
+  "id": "sfc",
+  "text": "Ожидается восстановление системы, для завершения которого требуется перезагрузка. Перезапустите Windows и повторно запустите sfc.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "sfc: нет прав (en), без админа",
+  "id": "sfc",
+  "text": "You must be an administrator running a console session in order to use the sfc utility.",
+  "level": "bad",
+  "admin": false,
+  "code": null
+ },
+ {
+  "name": "sfc: нет прав (ru), без админа",
+  "id": "sfc",
+  "text": "Для использования программы sfc необходимо быть администратором, запустившим сеанс консоли.",
+  "level": "bad",
+  "admin": false,
+  "code": null
+ },
+ {
+  "name": "dism-check: чисто (en)",
+  "id": "dism-check",
+  "text": "Deployment Image Servicing and Management tool\nVersion: 10.0.22621.1\n\nImage Version: 10.0.22621.2428\n\nNo component store corruption detected.\nThe operation completed successfully.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-check: чисто (ru)",
+  "id": "dism-check",
+  "text": "Средство обслуживания образов развертывания и управления ими\nВерсия: 10.0.22621.1\n\nВерсия образа: 10.0.22621.2428\n\nПовреждение хранилища компонентов не обнаружено.\nОперация успешно завершена.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-check: можно восстановить (en)",
+  "id": "dism-check",
+  "text": "The component store is repairable.\nThe operation completed successfully.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-check: можно восстановить (ru)",
+  "id": "dism-check",
+  "text": "Хранилище компонентов подлежит восстановлению.\nОперация успешно завершена.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-check: нельзя восстановить (en)",
+  "id": "dism-check",
+  "text": "The component store is not repairable.\nThe operation completed successfully.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-restore: успех (en)",
+  "id": "dism-restore",
+  "text": "[==========================100.0%==========================]\nThe restore operation completed successfully.\nThe operation completed successfully.\nWindows Resource Protection did not find any integrity violations.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-restore: успех (ru)",
+  "id": "dism-restore",
+  "text": "Операция восстановления успешно завершена.\nОперация успешно завершена.\nЗащита ресурсов Windows не обнаружила нарушений целостности.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-restore: нет источника (en)",
+  "id": "dism-restore",
+  "text": "Error: 0x800f081f\n\nThe source files could not be found.\nUse the \"Source\" option to specify the location of the files that are required to restore the feature.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "dism-restore: после DISM sfc не справился (en)",
+  "id": "dism-restore",
+  "text": "The restore operation completed successfully.\nWindows Resource Protection found corrupt files but was unable to fix some of them.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "chkdsk: нет проблем (en)",
+  "id": "chkdsk-scan",
+  "text": "The type of the file system is NTFS.\n\nStage 1: Examining basic file system structure ...\nWindows has scanned the file system and found no problems.\nNo further action is required.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "chkdsk: нет проблем (ru)",
+  "id": "chkdsk-scan",
+  "text": "Тип файловой системы: NTFS.\n\nЭтап 1. Проверка базовой структуры файловой системы...\nWindows просканировала файловую систему и не обнаружила проблем.\nДополнительные действия не требуются.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "chkdsk: есть проблемы (en)",
+  "id": "chkdsk-scan",
+  "text": "Windows has scanned the file system and found problems.\nRun CHKDSK with the /F (fix) option to correct these.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "chkdsk: RAW (en)",
+  "id": "chkdsk-scan",
+  "text": "The type of the file system is RAW.\nCHKDSK is not available for RAW drives.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "chkdsk: RAW (ru)",
+  "id": "chkdsk-scan",
+  "text": "Тип файловой системы: RAW.\nCHKDSK недоступен для дисков RAW.",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "wmi: согласован (en)",
+  "id": "wmi-verify",
+  "text": "WMI repository is consistent",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "wmi: согласован (ru)",
+  "id": "wmi-verify",
+  "text": "Репозиторий WMI согласован",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "wmi: не согласован (en)",
+  "id": "wmi-verify",
+  "text": "WMI repository is inconsistent",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "wmi: не согласован (ru)",
+  "id": "wmi-verify",
+  "text": "Репозиторий WMI не согласован",
+  "level": "bad",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "trim: включён (en)",
+  "id": "trimq",
+  "text": "NTFS DisableDeleteNotify = 0  (Allows TRIM operations to be sent to the storage device)\nReFS DisableDeleteNotify = 0  (Allows TRIM operations to be sent to the storage device)",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "trim: включён (ru)",
+  "id": "trimq",
+  "text": "NTFS DisableDeleteNotify = 0 (Разрешает отправку операций TRIM на устройство хранения)",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "trim: выключен",
+  "id": "trimq",
+  "text": "NTFS DisableDeleteNotify = 1  (Disallows TRIM operations to be sent to the storage device)",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "trim: не задан",
+  "id": "trimq",
+  "text": "NTFS DisableDeleteNotify is not currently set",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "time-sync: успех (en)",
+  "id": "time-sync",
+  "text": "Sending resync command to local computer\nThe command completed successfully.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "time-sync: успех (ru)",
+  "id": "time-sync",
+  "text": "Отправка команды повторной синхронизации на локальный компьютер\nКоманда выполнена успешно.",
+  "level": "ok",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "time-sync: неудача (en)",
+  "id": "time-sync",
+  "text": "Sending resync command to local computer\nThe computer did not resync because no time data was available.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "time-sync: неудача (ru)",
+  "id": "time-sync",
+  "text": "Отправка команды повторной синхронизации на локальный компьютер\nКомпьютер не синхронизирован, так как данные о времени недоступны.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "общее: код возврата не 0",
+  "id": "dns-flush",
+  "text": "Windows IP Configuration",
+  "level": "warn",
+  "admin": true,
+  "code": 1
+ },
+ {
+  "name": "общее: чисто",
+  "id": "dns-flush",
+  "text": "Windows IP Configuration\n\nSuccessfully flushed the DNS Resolver Cache.",
+  "level": "ok",
+  "admin": true,
+  "code": 0
+ },
+ {
+  "name": "общее: строка ОШИБКА",
+  "id": "temp-clean",
+  "text": "Очистка: C:\\Temp\nОШИБКА: Отказано в доступе",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "общее: нет прав, без админа",
+  "id": "dns-flush",
+  "text": "Could not flush the DNS Resolver Cache: Function failed during execution. Access is denied.",
+  "level": "bad",
+  "admin": false,
+  "code": null
+ },
+ {
+  "name": "сброс обновлений всегда просит перезагрузку",
+  "id": "wu-reset",
+  "text": "Готово.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ },
+ {
+  "name": "сброс сети всегда просит перезагрузку",
+  "id": "net-reset",
+  "text": "Successfully reset the Winsock Catalog.",
+  "level": "warn",
+  "admin": true,
+  "code": null
+ }
+]

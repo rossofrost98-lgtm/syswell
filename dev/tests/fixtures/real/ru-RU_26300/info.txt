@@ -1,0 +1,5 @@
+﻿OS: Майкрософт Windows 11 Pro 10.0.26300 build 26300 64-разрядная
+Culture: en-US; UI culture: ru-RU
+PowerShell: 5.1.26100.9818
+Admin: True
+Captured: 2026-11-24T20:42:11

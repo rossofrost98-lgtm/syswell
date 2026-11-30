@@ -1,0 +1,7 @@
+﻿Pinging 8.8.x.x with 32 bytes of data:
+Reply from 8.8.x.x: bytes=32 time=86ms TTL=113
+Reply from 8.8.x.x: bytes=32 time=93ms TTL=113
+Ping statistics for 8.8.x.x:
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 86ms, Maximum = 93ms, Average = 89ms

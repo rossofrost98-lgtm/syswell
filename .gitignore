@@ -1,0 +1,17 @@
+# СЕКРЕТЫ — никогда не коммитить
+Ключ обновлений (не передавать)/
+**/Ключ обновлений (не передавать)/
+update_private.xml
+**/update_private.xml
+*.pem
+*.pfx
+
+# Сборка и мусор
+target/
+**/target/
+Cargo.toml.bak
+*.7z
+*.iso
+*— копия*
+archive/
+**/archive/
