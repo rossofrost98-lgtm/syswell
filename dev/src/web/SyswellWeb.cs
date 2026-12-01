@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace SyswellUi
 {
@@ -298,53 +299,59 @@ namespace SyswellUi
         }
     }
 
-    // Светящаяся сфера из точек и линий на экране «Обзор» (дизайн 2026). Медленно вращается,
-    // ближние точки ярче и крупнее, дальние тусклее. Animate=false: неподвижная картинка.
-    public class Sphere : FrameworkElement
+    // Живой фон «северное сияние» (дизайн 2026). Сияние считается в маленькой картинке
+    // (240x150) и растягивается на всё окно: так оно само получается мягким и почти не грузит
+    // процессор. Несколько лент-занавесей медленно колышутся и переливаются зелёным, бирюзовым
+    // и фиолетовым. Animate=false: неподвижная картинка. Свёрнутое окно не рисуется.
+    public class Aurora : FrameworkElement
     {
-        struct P3 { public double X, Y, Z; }
-        readonly List<P3> pts = new List<P3>();
-        readonly List<int[]> edges = new List<int[]>();
-        public Color Accent = Color.FromRgb(0x2E, 0xE6, 0xB0);
+        const int W = 240, H = 150;
         public bool Animate = true;
-        public double Speed = 0.10;
-        double angle = 0.6, tilt = 0.38;
-        bool hooked; TimeSpan last = TimeSpan.Zero;
-        Pen[] pens; SolidColorBrush[] dots; SolidColorBrush[] halo; Color built;
+        public bool Light = false;
+        public double Speed = 1.0;
+        readonly WriteableBitmap bmp;
+        readonly int[] buf = new int[W * H];
+        readonly float[] r = new float[W * H], g = new float[W * H], b = new float[W * H];
+        readonly double[] yc = new double[W], br = new double[W];
+        double t = 40.0;
+        bool hooked; TimeSpan last = TimeSpan.Zero; double acc;
+        readonly Point[] stars; readonly double[] starA;
 
-        public Sphere()
+        // Ленты: высота края, наклон, размах волны, сила, цвет у нижнего края, цвет вверху, сдвиг фазы, длина «хвоста».
+        struct Band { public double Sl, Y, Amp, Pow, Ph, Tail; public double R0, G0, B0, R1, G1, B1; }
+        readonly Band[] bands;
+
+        static Band Mk(double y, double sl, double amp, double pow, double ph, double tail, int c0, int c1)
         {
-            IsHitTestVisible = false;
-            Random rnd = new Random(7);
-            int n = 190;
-            double ga = Math.PI * (3 - Math.Sqrt(5));
-            for (int i = 0; i < n; i++)
+            Band k; k.Sl = sl; k.Y = y; k.Amp = amp; k.Pow = pow; k.Ph = ph; k.Tail = tail;
+            k.R0 = ((c0 >> 16) & 255) / 255.0; k.G0 = ((c0 >> 8) & 255) / 255.0; k.B0 = (c0 & 255) / 255.0;
+            k.R1 = ((c1 >> 16) & 255) / 255.0; k.G1 = ((c1 >> 8) & 255) / 255.0; k.B1 = (c1 & 255) / 255.0;
+            return k;
+        }
+
+        public Aurora()
+        {
+            IsHitTestVisible = false; Focusable = false;
+            bmp = new WriteableBitmap(W, H, 96, 96, PixelFormats.Pbgra32, null);
+            RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
+            bands = new Band[] {
+                Mk(0.52, -0.30, 0.075, 1.00, 0.0, 0.28, 0x2BF5A0, 0x18B8C8),   // главная зелёная лента
+                Mk(0.36, -0.22, 0.060, 0.70, 2.1, 0.24, 0x1FD8C0, 0x6A5CF0),   // бирюзовая с фиолетовым верхом
+                Mk(0.80, -0.35, 0.055, 0.50, 4.3, 0.20, 0x3DDC84, 0x2A9DF0),   // нижняя слабая
+                Mk(0.20, -0.10, 0.050, 0.30, 5.7, 0.16, 0x7A6CF5, 0xC060E0)    // верхняя фиолетово-розовая дымка
+            };
+            Random rnd = new Random(11);
+            stars = new Point[70]; starA = new double[70];
+            for (int i = 0; i < stars.Length; i++)
             {
-                double y = 1 - (i + 0.5) * 2.0 / n;
-                double r = Math.Sqrt(1 - y * y);
-                double th = ga * i + (rnd.NextDouble() - 0.5) * 0.35;
-                double k = 1 + (rnd.NextDouble() - 0.5) * 0.04;
-                P3 p; p.X = Math.Cos(th) * r * k; p.Y = y * k; p.Z = Math.Sin(th) * r * k;
-                pts.Add(p);
+                stars[i] = new Point(rnd.NextDouble(), Math.Pow(rnd.NextDouble(), 1.6) * 0.7);
+                starA[i] = 0.15 + rnd.NextDouble() * 0.45;
             }
-            for (int i = 0; i < n; i++)
-            {
-                // Каждая точка соединяется с тремя ближайшими: получается сетка-паутина.
-                int[] best = new int[] { -1, -1, -1 }; double[] bd = new double[] { 9, 9, 9 };
-                for (int j = 0; j < n; j++)
-                {
-                    if (j == i) continue;
-                    double dx = pts[i].X - pts[j].X, dy = pts[i].Y - pts[j].Y, dz = pts[i].Z - pts[j].Z;
-                    double d = dx * dx + dy * dy + dz * dz;
-                    for (int q = 0; q < 3; q++) { if (d < bd[q]) { for (int s = 2; s > q; s--) { bd[s] = bd[s - 1]; best[s] = best[s - 1]; } bd[q] = d; best[q] = j; break; } }
-                }
-                for (int q = 0; q < 3; q++) { int j = best[q]; if (j > i || (j >= 0 && !Has(j, i))) edges.Add(new int[] { i, j }); }
-            }
+            Paint();
             IsVisibleChanged += (s, e) => Hook();
             Loaded += (s, e) => Hook();
             Unloaded += (s, e) => { if (hooked) { hooked = false; CompositionTarget.Rendering -= OnFrame; } };
         }
-        bool Has(int a, int b) { foreach (int[] e in edges) if ((e[0] == a && e[1] == b) || (e[0] == b && e[1] == a)) return true; return false; }
 
         void Hook()
         {
@@ -352,68 +359,87 @@ namespace SyswellUi
             if (want && !hooked) { hooked = true; last = TimeSpan.Zero; CompositionTarget.Rendering += OnFrame; }
             else if (!want && hooked) { hooked = false; CompositionTarget.Rendering -= OnFrame; }
         }
-        public void SetAnimate(bool on) { Animate = on; Hook(); InvalidateVisual(); }
+        public void SetAnimate(bool on) { Animate = on; Hook(); }
 
         void OnFrame(object sender, EventArgs e)
         {
             TimeSpan now = ((RenderingEventArgs)e).RenderingTime;
             if (last == TimeSpan.Zero) { last = now; return; }
-            double dt = (now - last).TotalSeconds;
-            if (dt < 0.033) return;
-            last = now;
-            if (dt > 0.2) dt = 0.2;
-            angle += Speed * dt;
-            InvalidateVisual();
+            double dt = (now - last).TotalSeconds; last = now;
+            if (dt <= 0) return; if (dt > 0.2) dt = 0.2;
+            acc += dt;
+            if (acc < 1.0 / 30) return;          // не чаще 30 кадров в секунду
+            Window w = Window.GetWindow(this);
+            if (w != null && w.WindowState == WindowState.Minimized) { acc = 0; return; }
+            t += acc * Speed; acc = 0;
+            Paint();
         }
 
-        void Build()
+        void Paint()
         {
-            if (pens != null && built == Accent) return;
-            built = Accent; pens = new Pen[16]; dots = new SolidColorBrush[16]; halo = new SolidColorBrush[16];
-            for (int i = 0; i < 16; i++)
+            Array.Clear(r, 0, r.Length); Array.Clear(g, 0, g.Length); Array.Clear(b, 0, b.Length);
+            for (int k = 0; k < bands.Length; k++)
             {
-                SolidColorBrush b = new SolidColorBrush(Color.FromArgb((byte)(6 + i * 6), Accent.R, Accent.G, Accent.B)); b.Freeze();
-                pens[i] = new Pen(b, 0.8); pens[i].Freeze();
-                dots[i] = new SolidColorBrush(Color.FromArgb((byte)(40 + i * 12), Accent.R, Accent.G, Accent.B)); dots[i].Freeze();
-                halo[i] = new SolidColorBrush(Color.FromArgb((byte)(i * 2), Accent.R, Accent.G, Accent.B)); halo[i].Freeze();
+                Band q = bands[k];
+                for (int x = 0; x < W; x++)
+                {
+                    double u = x / (double)(W - 1);
+                    yc[x] = q.Y + q.Sl * (u - 0.5) + q.Amp * Math.Sin(u * 6.6 + t * 0.21 + q.Ph)
+                                + q.Amp * 0.55 * Math.Sin(u * 13.7 - t * 0.33 + q.Ph * 1.7)
+                                + q.Amp * 0.22 * Math.Sin(u * 29.0 + t * 0.52 + q.Ph * 0.6);
+                    double m1 = 0.5 + 0.5 * Math.Sin(u * 4.3 + t * 0.17 + q.Ph * 2.3);
+                    double m2 = 0.6 + 0.4 * Math.Sin(u * 10.9 - t * 0.29 + q.Ph);
+                    double rays = 0.78 + 0.22 * Math.Sin(u * 52.0 + 3.0 * Math.Sin(u * 6.0 + t * 0.25 + q.Ph));
+                    double edgeFade = Math.Min(1.0, Math.Min(u, 1 - u) * 5 + 0.25);
+                    br[x] = q.Pow * (0.25 + 0.75 * m1 * m2) * rays * edgeFade;
+                }
+                double inv = 1.0 / 0.045, tailInv = 1.0 / q.Tail;
+                for (int y = 0; y < H; y++)
+                {
+                    double v = y / (double)(H - 1);
+                    int row = y * W;
+                    for (int x = 0; x < W; x++)
+                    {
+                        double d = v - yc[x];
+                        double f;
+                        if (d > 0) { double z = d * inv; if (z > 4) continue; f = Math.Exp(-z * z); }
+                        else { double z = -d * tailInv; if (z > 5) continue; f = Math.Exp(-z); }
+                        double i = f * br[x];
+                        if (i < 0.003) continue;
+                        double mix = d >= 0 ? 0 : Math.Min(1.0, -d * tailInv * 0.9);
+                        int p = row + x;
+                        r[p] += (float)(i * (q.R0 + (q.R1 - q.R0) * mix));
+                        g[p] += (float)(i * (q.G0 + (q.G1 - q.G0) * mix));
+                        b[p] += (float)(i * (q.B0 + (q.B1 - q.B0) * mix));
+                    }
+                }
             }
+            double gain = Light ? 1.1 : 1.35;
+            for (int p = 0; p < buf.Length; p++)
+            {
+                double rr = 1 - Math.Exp(-r[p] * gain), gg = 1 - Math.Exp(-g[p] * gain), bb = 1 - Math.Exp(-b[p] * gain);
+                double a = Math.Max(rr, Math.Max(gg, bb));
+                if (a < 0.004) { buf[p] = 0; continue; }
+                buf[p] = ((int)(a * 255) << 24) | ((int)(rr * 255) << 16) | ((int)(gg * 255) << 8) | (int)(bb * 255);
+            }
+            bmp.WritePixels(new Int32Rect(0, 0, W, H), buf, W * 4, 0);
         }
-        static int Lvl(double f) { int i = (int)(f * 15.99); return i < 0 ? 0 : (i > 15 ? 15 : i); }
 
         protected override void OnRender(DrawingContext dc)
         {
             double w = ActualWidth, h = ActualHeight;
-            if (w < 20 || h < 20) return;
-            Build();
-            double R = Math.Min(w, h) * 0.46, cx = w / 2, cy = h / 2;
-            // Мягкое свечение позади сферы.
-            RadialGradientBrush g = new RadialGradientBrush();
-            g.GradientStops.Add(new GradientStop(Color.FromArgb(70, Accent.R, Accent.G, Accent.B), 0));
-            g.GradientStops.Add(new GradientStop(Color.FromArgb(22, Accent.R, Accent.G, Accent.B), 0.6));
-            g.GradientStops.Add(new GradientStop(Color.FromArgb(0, Accent.R, Accent.G, Accent.B), 1));
-            dc.DrawEllipse(g, null, new Point(cx, cy), R * 1.25, R * 1.25);
-            int n = pts.Count;
-            double[] sx = new double[n], sy = new double[n], sz = new double[n];
-            double ca = Math.Cos(angle), sa = Math.Sin(angle), ct = Math.Cos(tilt), st = Math.Sin(tilt);
-            for (int i = 0; i < n; i++)
+            if (w < 2 || h < 2) return;
+            if (!Light)
             {
-                P3 p = pts[i];
-                double x = p.X * ca + p.Z * sa, z = -p.X * sa + p.Z * ca, y = p.Y;
-                double y2 = y * ct - z * st, z2 = y * st + z * ct;
-                sx[i] = cx + x * R; sy[i] = cy + y2 * R; sz[i] = z2;
+                // Редкие звёзды под сиянием.
+                for (int i = 0; i < stars.Length; i++)
+                {
+                    SolidColorBrush s = new SolidColorBrush(Color.FromArgb((byte)(starA[i] * 255), 0xE8, 0xFF, 0xF4)); s.Freeze();
+                    double rad = 0.6 + starA[i] * 0.9;
+                    dc.DrawEllipse(s, null, new Point(stars[i].X * w, stars[i].Y * h), rad, rad);
+                }
             }
-            foreach (int[] e in edges)
-            {
-                double f = ((sz[e[0]] + sz[e[1]]) / 2 + 1) / 2;
-                dc.DrawLine(pens[Lvl(0.15 + f * 0.85)], new Point(sx[e[0]], sy[e[0]]), new Point(sx[e[1]], sy[e[1]]));
-            }
-            for (int i = 0; i < n; i++)
-            {
-                double f = (sz[i] + 1) / 2;
-                double r = 0.7 + f * 1.6;
-                if (f > 0.7) dc.DrawEllipse(halo[Lvl(f)], null, new Point(sx[i], sy[i]), r * 3.2, r * 3.2);
-                dc.DrawEllipse(dots[Lvl(0.1 + f * 0.9)], null, new Point(sx[i], sy[i]), r, r);
-            }
+            dc.DrawImage(bmp, new Rect(0, 0, w, h));
         }
     }
 }

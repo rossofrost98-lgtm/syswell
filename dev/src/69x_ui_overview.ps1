@@ -216,23 +216,28 @@ $script:MetTimer.Interval = [TimeSpan]::FromMilliseconds(2000)
 $script:MetTimer.Add_Tick({ if ($script:UI.P_Overview.Visibility -eq 'Visible' -and $script:Window.WindowState -ne 'Minimized') { try { Update-Metrics } catch {} } })
 $script:Window.Add_ContentRendered({ try { Update-Metrics } catch {}; $script:MetTimer.Start() })
 
-# --- Сфера из точек: класс компилируется вместе с «паутиной» (src/web/SyswellWeb.cs) ---
-$script:Sphere = $null
-$script:SphereBoot = New-Object System.Windows.Threading.DispatcherTimer
-$script:SphereBoot.Interval = [TimeSpan]::FromMilliseconds(200)
-$script:SphereBoot.Add_Tick({
-    if ('SyswellUi.Sphere' -as [type]) {
-        $script:SphereBoot.Stop()
+# --- Живой фон «северное сияние»: класс компилируется вместе с «паутиной» (src/web/SyswellWeb.cs) ---
+$script:Aurora = $null
+$script:AuroraBoot = New-Object System.Windows.Threading.DispatcherTimer
+$script:AuroraBoot.Interval = [TimeSpan]::FromMilliseconds(200)
+$script:AuroraBoot.Add_Tick({
+    if ('SyswellUi.Aurora' -as [type]) {
+        $script:AuroraBoot.Stop()
         try {
-            $s = New-Object SyswellUi.Sphere
-            $s.Accent = (Br '#2EE6B0').Color
-            $s.Animate = ($script:AnimOn -ne $false)
-            $script:UI.SphereHost.Content = $s
-            $script:Sphere = $s
+            $a = New-Object SyswellUi.Aurora
+            $a.Light = ($script:Theme -eq 'light')
+            $a.Animate = ($script:AnimOn -ne $false)
+            $a.Opacity = 0.0
+            $script:UI.AuroraHost.Content = $a
+            $script:Aurora = $a
+            # Плавное появление, чтобы фон не «мигнул».
+            $to = 0.92; if ($a.Light) { $to = 0.45 }
+            $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
+            $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
         } catch {}
-    } elseif ($script:WebH -and $script:WebH.IsCompleted) { $script:SphereBoot.Stop() }
+    } elseif ($script:WebH -and $script:WebH.IsCompleted) { $script:AuroraBoot.Stop() }
 })
-$script:SphereBoot.Start()
+$script:AuroraBoot.Start()
 
 # --- Кнопки «Обзора» нажимают те же плитки, что и раньше: обработчики не дублируются ---
 $script:UI.BtnHeroCheck.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleCheck })

@@ -8,8 +8,8 @@
     <DropShadowEffect x:Key="GlowSoft" Color="#22E07A" BlurRadius="18" ShadowDepth="0" Opacity="0.30"/>
     <DropShadowEffect x:Key="CardShadow" Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.45"/>
     <LinearGradientBrush x:Key="GlassBg" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#D9102521" Offset="0"/>
-      <GradientStop Color="#CC0A1714" Offset="1"/>
+      <GradientStop Color="#B8102521" Offset="0"/>
+      <GradientStop Color="#A60A1714" Offset="1"/>
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="GlassBorder" StartPoint="0,0" EndPoint="1,1">
       <GradientStop Color="#3A4FE3B0" Offset="0"/>
@@ -432,6 +432,8 @@
         </LinearGradientBrush>
       </Rectangle.Fill>
     </Rectangle>
+    <!-- Живое северное сияние (SyswellUi.Aurora), появляется, когда анимация скомпилировалась -->
+    <ContentControl x:Name="AuroraHost" Grid.ColumnSpan="2" IsHitTestVisible="False" Focusable="False"/>
     <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False">
       <Rectangle.Fill>
         <RadialGradientBrush Center="0.78,0.22" GradientOrigin="0.78,0.22" RadiusX="0.55" RadiusY="0.7">
@@ -454,8 +456,8 @@
     <Border Grid.Column="0" Margin="14,14,0,14" CornerRadius="22" BorderThickness="1" BorderBrush="{StaticResource GlassBorder}">
       <Border.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-          <GradientStop Color="#E00C1A17" Offset="0"/>
-          <GradientStop Color="#E0081110" Offset="1"/>
+          <GradientStop Color="#C80C1A17" Offset="0"/>
+          <GradientStop Color="#C8081110" Offset="1"/>
         </LinearGradientBrush>
       </Border.Background>
       <DockPanel>
@@ -575,7 +577,6 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <!-- Сфера из точек: позади карточек, между главной карточкой и кольцом оценки -->
-            <ContentControl x:Name="SphereHost" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Width="500" Height="500" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-170,150,-130" Opacity="0.85" IsHitTestVisible="False" Focusable="False"/>
             <Border x:Name="HeroCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Glass}" Padding="34,30" MinHeight="330" CornerRadius="24" Effect="{StaticResource CardShadow}">
               <StackPanel VerticalAlignment="Center">
                 <Grid Width="52" Height="58" HorizontalAlignment="Left">
