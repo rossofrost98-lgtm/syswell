@@ -53,6 +53,7 @@ function Set-ChecksCollapsed([bool]$on) {
 }
 $script:UI.BtnChecksToggle.Add_Click({ Set-ChecksCollapsed (-not $script:ChecksCollapsed) })
 $script:UI.BtnChecksClose.Add_Click({ $script:UI.ProChecksCard.Visibility = 'Collapsed' })
+$script:UI.BtnSimpleResultsHide.Add_Click({ $script:UI.SimpleResults.Visibility = 'Collapsed' })
 $script:dtChecks.Add_RowChanged({ if (-not $script:ChecksCollapsed) { try { Set-ChecksCollapsed $false } catch {} } })
 function Start-QuickDiag {
     $script:dtChecks.Rows.Clear()

@@ -508,6 +508,48 @@
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="Margin" Value="0,2,0,0"/>
     </Style>
+    <!-- Тонкая полоса прокрутки в цвет темы (вместо белой стандартной). -->
+    <Style TargetType="ScrollBar">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+                <Track.DecreaseRepeatButton><RepeatButton Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb>
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="sbThumb" CornerRadius="4" Background="#5534F08E" Margin="1"/>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="sbThumb" Property="Background" Value="#9934F08E"/></Trigger>
+                          <Trigger Property="IsDragging" Value="True"><Setter TargetName="sbThumb" Property="Background" Value="#CC34F08E"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="Orientation" Value="Horizontal">
+          <Setter Property="Width" Value="Auto"/>
+          <Setter Property="MinWidth" Value="0"/>
+          <Setter Property="Height" Value="8"/>
+          <Setter Property="MinHeight" Value="8"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
   </Window.Resources>
 
   <Grid x:Name="RootGrid">
@@ -1003,6 +1045,9 @@
             <Border x:Name="SimpleResults" Style="{StaticResource Card}" Margin="0,0,12,12" Visibility="Collapsed" BorderBrush="#1D4A31">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
+                  <Button x:Name="BtnSimpleResultsHide" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="12,7" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center" ToolTip="Свернуть результаты проверки. Снова открыть: кнопка «Результаты» на главной или новая проверка.">
+                    <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE70E;" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="Свернуть" VerticalAlignment="Center"/></StackPanel>
+                  </Button>
                   <Button x:Name="BtnFixAll" DockPanel.Dock="Right" Style="{StaticResource BtnGreen}" VerticalAlignment="Center" Padding="18,9" Content="Исправить всё" ToolTip="Запустить все предложенные исправления по очереди (перед этим создаётся точка восстановления)"/>
                   <TextBlock x:Name="TbScore" Text="-" FontSize="40" FontWeight="Bold" VerticalAlignment="Center" Foreground="#3DDC84"/>
                   <StackPanel VerticalAlignment="Center" Margin="10,0,12,0">

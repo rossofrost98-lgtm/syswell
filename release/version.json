@@ -1,9 +1,9 @@
 {
-  "version": "3.0.3",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.3",
-  "sha256": "8b3612412e92956d2490a22e30803b2d84a0dbd2ab3ecb241ac07f6ead941619",
-  "size": 1785856,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.3",
-  "notes": "Тема меняется сразу и «Как в Windows»; понятный итог после «Исправить всё»; «до и после»: оценка, место на диске, скорость запуска",
-  "sig": "SNA8CWSysMLXIYhmNHHwFoyrh6o3+lgSioQZJ+xGrBw8PVtSVsu/D+nJVdn4bhonyasIY+/GxSy2Ort8gRCaorSboOEDVONIx7QpdFLoHkv6WY98JeRm6whrsC64GXUrUOifgaOPBqgjW1kwH7P2D12Ceyaf8zBox4WRZtz1aQSRaSXhSJWpaa07WX+2jbGrvzF5iKhlkMrXOJentxNfcT6ApAAuxBQPbt0Wz+xdk5wNTU8NLeGgKs5yxzlvJEsWjd07JdxvZq4Ztu4Pc9NHy0BYUll527oHJuSKAqHzDpfTO0P0rUt1mnxpV5c/hyQrT36X8MxPBNraIkaY+ZLlDsbE83TiuyW1LB5ZAXHnrm7f6iCkp7y0UciBeYFv1BHp59vSAZJH1bW/F4eWrovSqi7JL0EkJcXPF60/RWa3/0Y5yqwULoXEwFAEw/Mv9k3KWea0lprtPX3XNz+cGgcCZ5FbdJx4ObJJbI8kT7srqqHGWQtZwuKBrXnkVa2jpxh+"
+  "version": "3.0.4",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.4",
+  "sha256": "0ace204c0003b97fdeb8fb89db6bd56a2ecd9d5506cbeb5e950638d5b157856e",
+  "size": 1790976,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.4",
+  "notes": "Кнопка «Свернуть» у результатов проверки; тонкая полоса прокрутки в цвет темы",
+  "sig": "XxhuNeczz6q8m+J4isDdJ5qSM+wq1Hw5UVY3cRFw5HXxD0m5+nG2fLaybX6D1Q0VuNBqyNBs+0GfH8BW9tJ7wMjrRCHl0UUMaCJBPiW/iNWoKY8LrqUbhKEiSk2nUTkvgoLR8bIdaQNsEsw6Pfow1Iub9fjwiJl4/AlYyjgOxN9YSWojEAW159MS7hkWz753AJxNoHFrqS7pIeObq53ze77xM8/4x+pSUnNdsqrJso/3fgtwAA+z3J9GIB/cOYXh02hilxyf+k4tO68eymbpwDPHxKepscQeV5Vba4z8LdejBM86B91uGEAH0k8viehg73vSRvACrdIHYK43GrqPQbfzRvPs9VCHYaC+E5DuOvpQbSPeHlsY80q65aNgWjY2Y3jYnY4d5Q2OBHDFLmmhvAiUpcM/z3ZQEWhCSUidqbhVafj9G3fvXzXv/qwRoXnDB1hHm1SHzuN5Ve5fEdwBZuXYrEfzJco5VIYhdMUI7pCy8DHMtNSqU/5YyvvaEVrC"
 }
