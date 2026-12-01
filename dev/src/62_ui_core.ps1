@@ -288,7 +288,9 @@ function Open-Win([string]$cmd) {
 #  Запуск задач в фоне
 # ------------------------------------------------------------------------------------
 $script:dtChecks = New-DT -Names @('Level', 'Title', 'Details', 'Brush', 'ActionId', 'ActionLabel', 'ActionVis')
-$script:UI.LbChecks.ItemsSource = $script:dtChecks.DefaultView
+# В Pro свой вид списка: после проверки он сворачивается до замечаний и проблем.
+$script:dvChecksPro = New-Object System.Data.DataView($script:dtChecks)
+$script:UI.LbChecks.ItemsSource = $script:dvChecksPro
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
 # Понятные подписи кнопок для частых действий (вместо общего «Исправить»).

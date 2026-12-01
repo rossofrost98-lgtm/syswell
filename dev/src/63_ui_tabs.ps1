@@ -38,8 +38,25 @@ function Update-HomeInfo {
 
 $script:UI.BtnElevate.Add_Click({ Restart-AsAdmin })
 
+# Результаты в Pro: свёрнуто - только замечания и проблемы, развёрнуто - все проверки.
+function Set-ChecksCollapsed([bool]$on) {
+    $ui = $script:UI; $script:ChecksCollapsed = $on
+    $all = $script:dtChecks.Rows.Count
+    $bad = @($script:dtChecks.Select("Level='bad'")).Count; $warn = @($script:dtChecks.Select("Level='warn'")).Count
+    try { if ($on) { $script:dvChecksPro.RowFilter = "Level='bad' OR Level='warn'" } else { $script:dvChecksPro.RowFilter = '' } } catch {}
+    if ($on) { $ui.BtnChecksToggle.Content = (T 'Показать все') + ' (' + $all + ')' } else { $ui.BtnChecksToggle.Content = (T 'Свернуть') }
+    $ui.BtnChecksToggle.Visibility = $(if ($all -gt 0 -and -not $script:OvChecking) { 'Visible' } else { 'Collapsed' })
+    if ($script:OvChecking) { $ui.TbChecksSum.Text = (T 'Идёт проверка...') + ' ' + (T 'Проверено:') + ' ' + $all }
+    elseif ($bad + $warn -eq 0) { $ui.TbChecksSum.Text = (T 'Всё в порядке: проверок') + ' ' + $all + '.' }
+    else { $ui.TbChecksSum.Text = (T 'Проверок') + ' ' + $all + '. ' + (T 'Проблем:') + ' ' + $bad + ', ' + (T 'замечаний:') + ' ' + $warn + '.' }
+    $ui.LbChecks.Visibility = $(if ($on -and $bad + $warn -eq 0) { 'Collapsed' } else { 'Visible' })
+}
+$script:UI.BtnChecksToggle.Add_Click({ Set-ChecksCollapsed (-not $script:ChecksCollapsed) })
+$script:UI.BtnChecksClose.Add_Click({ $script:UI.ProChecksCard.Visibility = 'Collapsed' })
+$script:dtChecks.Add_RowChanged({ if (-not $script:ChecksCollapsed) { try { Set-ChecksCollapsed $false } catch {} } })
 function Start-QuickDiag {
     $script:dtChecks.Rows.Clear()
+    $script:ChecksCollapsed = $false
     # В простом помощнике результаты показываются над плитками, чтобы их было сразу видно.
     $script:UI.SimpleResults.Visibility = 'Visible'
     if ($script:Mode -eq 'pro') { $script:UI.ProChecksCard.Visibility = 'Visible' }
@@ -48,6 +65,8 @@ function Start-QuickDiag {
     Reset-Score
     [void](Start-WorkJob -Title 'Быстрая диагностика' -Steps @( (S-Fn 'Invoke-QuickDiag') ) -ActionId 'quick' -SkipVerdict $true -OnDone {
         param($t, $x)
+        $script:OvChecking = $false
+        try { Set-ChecksCollapsed $true } catch {}
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
@@ -155,6 +174,8 @@ function Start-Wizard([string]$id) {
     $warnMsg = 'Мастер «' + $w.Title + '» выполнит ' + $acts.Count + ' действий подряд без вопросов между ними: ' + ($titles -join '; ') + '. В конце покажет, стало ли лучше.'
     [void](Start-WorkJob -Title ('Мастер: ' + $w.Title) -Steps $steps -ActionId ('wiz-' + $w.Id) -NeedAdmin $needAdmin -Risk 'medium' -Warn $warnMsg -SkipVerdict $true -OnDone {
         param($t, $x)
+        $script:OvChecking = $false
+        try { Set-ChecksCollapsed $true } catch {}
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
