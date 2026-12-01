@@ -155,7 +155,8 @@ function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     # Тёмные стили кнопок, галочек и списков берём из главного окна.
     try { foreach ($k in @($script:Window.Resources.Keys)) { $win.Resources[$k] = $script:Window.Resources[$k] } } catch {}
     # Во всех окнах Supernova на фоне живая «паутина», как в окнах-вопросах.
-    $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {} })
+    $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {}
+        try { if ($s.Content -is [System.Windows.Controls.Grid] -and [string]$s.Content.Tag -eq 'swweb' -and -not $s.Content.Uid) { $s.Content.Uid = 'cap'; Add-GlassCaption $s $s.Content } } catch {} })
     return $win
 }
 # Живая «паутина» на фоне окна (как в окнах-вопросах): видна в пустых местах под содержимым.

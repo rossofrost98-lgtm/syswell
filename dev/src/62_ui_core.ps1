@@ -179,6 +179,77 @@ function Set-DarkTitleBar($win) {
         $c = 0x00090A04; [void][Supernova.Shell]::DwmSetWindowAttribute($h, 35, [ref]$c, 4)
     } catch {}
 }
+# Прозрачная верхняя полоса окна: фон приложения идёт до самого верха, системная полоса скрыта.
+# Свои кнопки-кружки справа: жёлтая сворачивает, синяя разворачивает, красная закрывает.
+$script:CapH = 34
+$script:CapBtnXaml = @'
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Grid Background="Transparent" Width="26" Height="34">
+    <Ellipse x:Name="dot" Width="14" Height="14" Fill="{TemplateBinding Background}" Stroke="#33000000" StrokeThickness="1"/>
+    <TextBlock x:Name="gl" Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="7" Foreground="#B3000000" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+  </Grid>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="gl" Property="Opacity" Value="1"/>
+      <Setter TargetName="dot" Property="Effect"><Setter.Value><DropShadowEffect Color="White" BlurRadius="12" ShadowDepth="0" Opacity="0.45"/></Setter.Value></Setter>
+    </Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="dot" Property="Opacity" Value="0.75"/></Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+'@
+function Set-GlassChrome($win) {
+    try {
+        $wc = New-Object System.Windows.Shell.WindowChrome
+        $wc.CaptionHeight = $script:CapH - 4; $wc.ResizeBorderThickness = '6'; $wc.GlassFrameThickness = '0,0,0,1'
+        $wc.UseAeroCaptionButtons = $false; $wc.CornerRadius = '0'
+        [System.Windows.Shell.WindowChrome]::SetWindowChrome($win, $wc)
+        return $true
+    } catch { return $false }
+}
+function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
+    if (-not ($root -is [System.Windows.Controls.Grid])) { return }
+    if (-not (Set-GlassChrome $win)) { return }
+    # Содержимое опускаем на высоту полосы, фон (прямоугольники и туманность) остаётся во всё окно.
+    foreach ($c in @($root.Children)) {
+        if ($c -is [System.Windows.Shapes.Rectangle] -or ($c -is [System.Windows.Controls.ContentControl] -and $c.Name -eq 'AuroraHost') -or $c.GetType().FullName -like 'SupernovaUi.*') { continue }
+        $m = $c.Margin; $c.Margin = New-Object System.Windows.Thickness($m.Left, ($m.Top + $script:CapH - 8), $m.Right, $m.Bottom)
+    }
+    $bar = New-Object System.Windows.Controls.DockPanel
+    $bar.Height = $script:CapH; $bar.VerticalAlignment = 'Top'; $bar.LastChildFill = $true
+    [System.Windows.Controls.Panel]::SetZIndex($bar, 1000)
+    if ($root.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($bar, $root.ColumnDefinitions.Count) }
+    if ($root.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($bar, $root.RowDefinitions.Count) }
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,0,12,0'
+    [System.Windows.Controls.DockPanel]::SetDock($btns, 'Right')
+    $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml)
+    $defs = @(@('min', '#F5C043', [string][char]0xE921, 'Свернуть'), @('max', '#4C8DFF', [string][char]0xE922, 'Развернуть'), @('close', '#FF5F57', [string][char]0xE8BB, 'Закрыть'))
+    foreach ($d in $defs) {
+        if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
+        if ($d[0] -eq 'max' -and $win.ResizeMode -eq 'CanMinimize') { continue }
+        $b = New-Object System.Windows.Controls.Button
+        $b.Template = $tpl; $b.Background = Br $d[1]; $b.Content = $d[2]; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
+        $b.ToolTip = $(if (Get-Command T -ErrorAction SilentlyContinue) { T $d[3] } else { $d[3] })
+        [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
+        $b.Add_Click({ param($s, $e)
+            $w = [System.Windows.Window]::GetWindow($s)
+            switch ([string]$s.Tag) {
+                'min' { $w.WindowState = 'Minimized' }
+                'max' { if ($w.WindowState -eq 'Maximized') { $w.WindowState = 'Normal' } else { $w.WindowState = 'Maximized' } }
+                'close' { $w.Close() }
+            } })
+        [void]$btns.Children.Add($b)
+    }
+    [void]$bar.Children.Add($btns)
+    $tb = New-Object System.Windows.Controls.TextBlock
+    $tb.Text = $win.Title; $tb.FontSize = 12; $tb.VerticalAlignment = 'Center'; $tb.Margin = '18,0,0,0'; $tb.TextTrimming = 'CharacterEllipsis'
+    $tb.Foreground = $(if ($script:Theme -eq 'light') { Br '#5A6B64' } else { Br '#8FA89B' })
+    $tb.IsHitTestVisible = $false; if (-not $showTitle) { $tb.Text = '' }
+    [void]$bar.Children.Add($tb)
+    [void]$root.Children.Add($bar)
+    # Развёрнутое окно Windows выдвигает за край экрана на толщину рамки: отступаем, чтобы ничего не обрезалось.
+    $win.Add_StateChanged({ param($s, $e)
+        try { $r = $s.Content; if ($s.WindowState -eq 'Maximized') { $t = [System.Windows.SystemParameters]::WindowResizeBorderThickness; $r.Margin = New-Object System.Windows.Thickness(($t.Left + 4), ($t.Top + 4), ($t.Right + 4), ($t.Bottom + 4)) } else { $r.Margin = '0' } } catch {} })
+}
 # Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.
 $script:OsPs = $null
 try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
