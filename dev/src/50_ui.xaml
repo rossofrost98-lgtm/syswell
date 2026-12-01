@@ -280,9 +280,64 @@
       <Setter Property="BorderBrush" Value="#2A3530"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style TargetType="ComboBox">
+    <Style TargetType="PasswordBox">
+      <Setter Property="Background" Value="#0B0E0D"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="CaretBrush" Value="#3DDC84"/>
+      <Setter Property="SelectionBrush" Value="#22C55E"/>
       <Setter Property="Padding" Value="6,5"/>
+      <Setter Property="BorderBrush" Value="#2A3530"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- Выпадающий список в стиле стекла (стандартный в Windows белый). -->
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="cbiBd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="cbiBd" Property="Background" Value="#3322E07A"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="cbiBd" Property="Background" Value="#5522E07A"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Background" Value="#0B0E0D"/>
+      <Setter Property="BorderBrush" Value="#2A3530"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="cbBd" Background="#0B0E0D" BorderBrush="#2A3530" BorderThickness="1" CornerRadius="8">
+                      <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Text="&#xE70D;" Foreground="#9FB3AC"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cbBd" Property="BorderBrush" Value="#3DDC84"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter IsHitTestVisible="False" Margin="10,0,30,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+              <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                <Border Background="#F20C1A17" BorderBrush="#334FE3B0" BorderThickness="1" CornerRadius="10" Padding="4" Margin="0,4,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <!-- Крупная кнопка-плитка для простого режима -->
     <Style x:Key="BtnTile" TargetType="Button" BasedOn="{StaticResource BtnGhost}">

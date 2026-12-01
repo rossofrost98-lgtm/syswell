@@ -15,6 +15,11 @@
   <img src="https://img.shields.io/badge/языки-RU%20%7C%20KZ%20%7C%20EN-555" alt="RU KZ EN">
 </p>
 
+
+## Видео
+
+[▶ Короткое видео о Supernova (shorts, 56 сек)](docs/Supernova_Shorts_RU.mp4)
+
 ## Скачать
 
 | Файл | Для чего |
