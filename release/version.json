@@ -1,9 +1,9 @@
 {
-  "version": "2.2.1",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.1",
-  "sha256": "082b4b3668daa4604bfc0ecb393a8b5bd50b3d95bf95a7b5f3d718525294acbb",
-  "size": 1638400,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.1",
-  "notes": "Быстрое исправление теперь действительно исправляет (место на диске, службы); удаление программ в Pro; «Чистый реестр»; тест скорости без ошибки 403; проценты 0-100 у всех задач; «Остановить» срабатывает сразу; обслуживание продолжается после перезапуска с правами администратора",
-  "sig": "daQMUQ4Tik++sIbCMou8dfqQC0lkdLD9De5PZWuj/HXxPdqx2ai2vTbLM04sLywMErMMgP4P8jo6l0N+DaTFe2sZgjUZPbDD/v2w4uO7KJZzuorRfMXozRsQ6hOIE8kFVi4d0BaOpWXGlsvE44+O/bEwmDWjysuWhRg6/Z1H7E5WGwsdtHgPPmcaGS+Xvf5Byqk2SOk7iMGfwtFRfH+u6JzkMXkr7t9ewLlf3srjF+xFnD+Wj6cLPf9rbfCrA4BWbCfFNp821KPsJroMLublo0It1j1JiEM11yGtqDYrs/7rVA6p38Lc10P4ISeVUinj3esYIO/d8YRaypRyR3iTGV6N9h5rbbUqA61Ed/B9UleSfUaMTKqfhUYKDTHucfVQ9Hk/zQzvgJ6F0FYe8kQu7k4cnCRwMBQa3xo+3HtJCICmktWQyyVTGfN0T5wM2cT8lyESI7mzsM3l9Gp2E2JeKlav3R9yjld2o0PfkYw5uYpPyO6sPbw1/3/ttJMkAyG+"
+  "version": "2.2.2",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.2",
+  "sha256": "120a3c29cce29d4bec2def46d792e61df91acc37f18512238e2e211a4d9e1f37",
+  "size": 1638912,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.2",
+  "notes": "Новая версия ставится сразу при запуске; кнопка обновления ставит её сразу; «Остановить» срабатывает сразу; обслуживание продолжается после перезапуска с правами администратора",
+  "sig": "lPB0UtXvnXaxgrvvxtb2rd6twHQK4jhvuqjzBrUmk76rW+LrqSN2+ea+zKRiyMGeaaaK50jB4rJU8AuidOzXtcBWVle3yaoPlgPBMlSRiP5A3MHEz48phLduE7dZ59OrPQQ6qUT+lRkApfSrQ1ow3EvZSO1AsXBCjixo8CA5dcXX48fTB7ar+cG8OTZk2JCGV3I712S95xJtmMUDDp38E1QXSzO7f6g0P869Cz0jo+CL7qkBEEJRlXubTD6WdkcnrGVqFWkNLfMyouMhMtJr/ORhlCin7NT4HSnfdYjMI9OaV4bzz1XQRy0KjY3Y9bS+WlmI+1A2JauMW1FJQPgi3QnqZq7Pto3w7tZ0VvLRwRM1MYWASZWjmlb9fvnl7oLMjQpVPDkc2jOBYb1bPp/KOdraCCn762eMxR3hPh2VMD8vPkOoIB4X5ofIsZ1aLN53YP0CNVSD5m3mNWzKLk2optZg6WcnoIP7l/WWTbz1IJghwHJwG+AZYa11VbL64TRP"
 }
