@@ -14,6 +14,10 @@ foreach ($pair in @(
     '#2A0F0F=#FDEAEA', '#0C1F14=#E1F2E8', '#A3E635=#5E8F0A', '#22D3EE=#0E8FA6', '#38BDF8=#0B7FB8', '#0EA5E9=#0B7FB8')) {
     $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
 }
+# Дизайн 2026, светлая тема: серо-зелёный фон окна, белые стеклянные карточки и меню.
+foreach ($pair in @('#040A09=#E3EAE7', '#071311=#E9F0ED', '#030706=#DFE7E3', '#102521=#FFFFFF', '#0A1714=#FAFCFB', '#0C1A17=#FFFFFF', '#081110=#FAFCFB', '#123826=#E6F5EC', '#0A1D15=#F2FAF5')) {
+    $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
+}
 # Светлая тема для цветов, которых нет в таблице (дизайн 2026, в том числе полупрозрачные #AARRGGBB):
 # тёмные фоны становятся светлыми, светлый текст - тёмным, яркие акценты остаются как есть.
 function Convert-ToLightColor([string]$rgb) {
@@ -27,7 +31,7 @@ function Convert-ToLightColor([string]$rgb) {
     }
     if ($l -lt 0.36) { $l = 0.985 - $l * 0.55; $s = [Math]::Min($s, 0.35) }
     elseif ($l -gt 0.84 -or ($l -gt 0.62 -and $s -lt 0.45)) { $l = [Math]::Max(0.10, 1.04 - $l); $s = [Math]::Min($s, 0.3) }
-    elseif ($s -ge 0.45) { $l = [Math]::Max(0.30, $l - 0.14) }
+    elseif ($s -ge 0.45) { $l = [Math]::Max(0.30, [Math]::Min(0.42, $l - 0.12)); $s = [Math]::Min($s, 0.62) }
     else { return $rgb }
     $q = $(if ($l -lt 0.5) { $l * (1 + $s) } else { $l + $s - $l * $s }); $p = 2 * $l - $q
     $f = { param($t) if ($t -lt 0) { $t += 1 }; if ($t -gt 1) { $t -= 1 }; if ($t -lt 1 / 6) { return $p + ($q - $p) * 6 * $t }; if ($t -lt 0.5) { return $q }; if ($t -lt 2 / 3) { return $p + ($q - $p) * (2 / 3 - $t) * 6 }; return $p }
