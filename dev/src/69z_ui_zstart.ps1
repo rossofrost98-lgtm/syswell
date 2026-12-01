@@ -227,7 +227,7 @@ function Save-WindowShot([string]$path, $w = $null) {
     $dv = New-Object System.Windows.Media.DrawingVisual
     $dc = $dv.RenderOpen()
     $r = New-Object System.Windows.Rect 0, 0, $wd, $ht
-    $dc.DrawRectangle($w.Background, $null, $r)
+    if (-not $script:ShotClear) { $dc.DrawRectangle($w.Background, $null, $r) }
     $dc.DrawRectangle((New-Object System.Windows.Media.VisualBrush $el), $null, $r)
     $dc.Close()
     $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap $wd, $ht, 96, 96, ([System.Windows.Media.PixelFormats]::Pbgra32)
@@ -253,20 +253,26 @@ if ($Shot) {
     })
     $script:ShotQ = New-Object System.Collections.ArrayList
     foreach ($s0 in ($Shot -split ',')) { if ($s0.Trim()) { [void]$script:ShotQ.Add($s0.Trim()) } }
-    $script:ShotCur = $null; $script:ShotWin = $null
+    $script:ShotCur = $null; $script:ShotWin = $null; $script:ShotClear = $false
     $script:ShotTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:ShotTimer.Interval = [TimeSpan]::FromMilliseconds(2500)
     $script:ShotTimer.Add_Tick({
         try {
             if ($script:ShotCur) { Save-WindowShot (Join-Path $ShotOut ($script:ShotCur.Replace('+', '_') + '.png')) $script:ShotWin; Write-Host ('shot ' + $script:ShotCur) }
             if ($script:ShotWin) { $script:ShotWin.Close(); $script:ShotWin = $null }
+            if ($script:ShotClear) { $script:ShotClear = $false; foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Visible' } } }
         } catch { Write-Host ('shot failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
         if ($script:ShotQ.Count -eq 0) { $script:ShotTimer.Stop(); try { Flush-LogFile } catch {}; [System.Environment]::Exit(0) }
         $script:ShotCur = [string]$script:ShotQ[0]; $script:ShotQ.RemoveAt(0)
         try {
             $sp0 = $script:ShotCur.Split('+')
             # set+раздел: окно настроек на этом разделе.
-            if ($sp0[0] -eq 'set') { $script:ShotWin = New-SettingsWindow $sp0[1]; $script:ShotWin.Show() }
+            # ui+раздел: окно без фона (прозрачный PNG), чтобы примерить другие фоны.
+            if ($sp0[0] -eq 'ui') {
+                Set-AppMode 'pro'; Set-NavTo $sp0[1]; $script:ShotClear = $true
+                foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Hidden' } }
+            }
+            elseif ($sp0[0] -eq 'set') { $script:ShotWin = New-SettingsWindow $sp0[1]; $script:ShotWin.Show() }
             elseif ($sp0.Count -gt 1) { Set-AppMode $sp0[0]; Set-NavTo $sp0[1] } else { Set-NavTo $sp0[0] }
         } catch { Write-Host ('nav failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
     })

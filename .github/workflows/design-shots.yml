@@ -56,7 +56,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates'
+          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,ui+Overview,ui+Tools'
           foreach ($combo in @('dark|ru', 'light|ru')) {
             $t, $l = $combo.Split('|')
             $demo = ''
@@ -95,10 +95,11 @@ jobs:
           $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 88L
           Get-ChildItem -Recurse shots -Filter *.png | ForEach-Object {
             $name = $_.Directory.Name + '_' + $_.BaseName
+            if ($_.BaseName -like 'ui_*') { $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) } else {
             $img = [System.Drawing.Image]::FromFile($_.FullName)
             $ms = New-Object IO.MemoryStream
             $img.Save($ms, $codec, $ep); $img.Dispose()
-            $b = [Convert]::ToBase64String($ms.ToArray())
+            $b = [Convert]::ToBase64String($ms.ToArray()) }
             for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('SHOT ' + $name + ' ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
           }
       - uses: actions/upload-artifact@v4
