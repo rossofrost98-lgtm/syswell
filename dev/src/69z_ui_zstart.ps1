@@ -202,6 +202,11 @@ if ($NetAuto -and $script:IsAdmin) {
     Set-NavTo 'Net'
     $script:Window.Add_ContentRendered({ if ($script:NetAutoRun) { $script:NetAutoRun = $false; Start-NetRun } })
 }
+# После смены темы: снова открыть настройки, как будто окно не закрывалось.
+if ($Then -eq 'settings' -and -not $SelfTest -and -not $Shot) {
+    $Then = ''
+    $script:Window.Add_ContentRendered({ [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { try { Show-SettingsWindow 'general' } catch {} }) })
+}
 # Перезапуск с правами администратора: продолжаем то, что пользователь нажал до перезапуска.
 if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
     $script:ThenAct = $Then
@@ -271,7 +276,14 @@ if ($Shot) {
             # ui+раздел: окно без фона (прозрачный PNG), чтобы примерить другие фоны.
             # tour+N: шаг N обучения поверх главного окна.
             if ($sp0[0] -ne 'tour' -and $script:Tour) { Stop-Tour }
-            if ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
+            if ($sp0[0] -eq 'fixsum') {
+                # Пример итога «Исправить всё» для снимка.
+                try { Add-CheckRow 'warn' 'Обновления Windows' 'есть неустановленные обновления' } catch {}
+                $script:LastScore = 91
+                $script:FixSummary = @{ Score = 64; Problems = @('Временные файлы', 'Автозагрузка', 'Обновления Windows'); Free = ((Get-FreeBytesC) - 3.4GB); Boot = 48; At = (Get-Date) }
+                $script:ShotNoModal = $true; try { Show-FixSummary } finally { $script:ShotNoModal = $false }
+            }
+            elseif ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
             elseif ($sp0[0] -eq 'ui') {
                 Set-AppMode 'pro'; Set-NavTo $sp0[1]; $script:ShotClear = $true
                 foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Hidden' } }

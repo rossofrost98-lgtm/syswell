@@ -290,6 +290,8 @@ function Start-FixAll {
     $list = ($acts | ForEach-Object { '- ' + $_.Title }) -join "`r`n"
     $script:FixAllReboot = $needReboot
     $script:FixBefore = @(Get-FixableProblems)
+    # Для итога «до и после»: оценка, все замечания и свободное место до исправлений.
+    $script:FixSummary = @{ Score = $script:LastScore; Problems = @(Get-CheckProblems); Free = (Get-FreeBytesC); Boot = (Get-BootSeconds); At = (Get-Date) }
     $started = (Start-WorkJob -Title 'Исправить всё' -Steps @(Get-ActionSteps $ids) -NeedAdmin $admin -Risk 'medium' -Warn ('По очереди будут выполнены исправления (' + $acts.Count + '):' + "`r`n" + $list) -SkipVerdict $true -OnDone {
         param($t, $x)
         $msg = 'Исправления выполнены. Сейчас Supernova проверит компьютер ещё раз.'
@@ -297,7 +299,105 @@ function Start-FixAll {
         Set-Status $msg
         Start-QuickDiag
     })
-    if (-not $started) { $script:FixBefore = $null }
+    if (-not $started) { $script:FixBefore = $null; $script:FixSummary = $null }
+}
+# --- Итог «Исправить всё» простыми словами и «до и после» ---
+function Get-FreeBytesC {
+    try { $d = New-Object System.IO.DriveInfo ($env:SystemDrive.Substring(0, 1)); return [double]$d.AvailableFreeSpace } catch { return -1.0 }
+}
+# Время запуска Windows по журналу «Diagnostics-Performance» (событие 100), в секундах. -1, если журнал недоступен.
+function Get-BootSeconds {
+    try {
+        $e = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction Stop
+        $x = [xml]$e.ToXml()
+        foreach ($d in $x.Event.EventData.Data) { if ($d.Name -eq 'BootTime') { return [math]::Round([double]$d.'#text' / 1000.0) } }
+    } catch {}
+    return -1
+}
+function Format-Gb([double]$b) { return ('{0:0.0}' -f ($b / 1GB)) + ' ' + (T 'ГБ') }
+function Show-FixSummary {
+    $s = $script:FixSummary; $script:FixSummary = $null
+    if (-not $s) { return }
+    $now = @(Get-CheckProblems)
+    $fixed = @($s.Problems | Where-Object { $now -notcontains $_ })
+    $left = @($s.Problems | Where-Object { $now -contains $_ })
+    $free = Get-FreeBytesC
+    $score = $script:LastScore
+    # Запоминаем время запуска: после перезагрузки Supernova скажет, стал ли запуск быстрее.
+    if ($s.Boot -gt 0) { try { Set-CfgValue 'BootBefore' $s.Boot } catch {} }
+    $rep = New-Object System.Collections.ArrayList
+    [void]$rep.Add('Supernova ' + $script:AppVersion + ' · ' + (T 'Итог исправлений') + ' · ' + (Get-Date).ToString('yyyy-MM-dd HH:mm'))
+    $win = New-DarkWindow (T 'Итог') 560 560
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '22,14,22,14'
+    [void]$sp.Children.Add((New-Tb (T 'Итог исправлений') 22 '#E6EFEA' $true))
+    $sub = New-Tb (T 'Что было, что исправлено и что осталось.') 13 '#8C9A93'; $sub.Margin = '0,4,0,14'; [void]$sp.Children.Add($sub)
+    # Плитки «до и после».
+    $g = New-Object System.Windows.Controls.Primitives.UniformGrid; $g.Columns = 2; $g.Margin = '0,0,0,12'
+    $tile = {
+        param($cap, $big, $small, $good)
+        $b = New-Object System.Windows.Controls.Border; $b.CornerRadius = '14'; $b.Padding = '14,10'; $b.Margin = '0,0,8,8'; $b.BorderThickness = '1'
+        try { $b.Background = $script:Window.FindResource('GlassBg'); $b.BorderBrush = $script:Window.FindResource('GlassBorder') } catch {}
+        $p = New-Object System.Windows.Controls.StackPanel
+        [void]$p.Children.Add((New-Tb $cap 12 '#8C9A93'))
+        $t = New-Tb $big 20 $(if ($good) { '#3DDC84' } else { '#E6EFEA' }) $true; $t.Margin = '0,2,0,0'; [void]$p.Children.Add($t)
+        if ($small) { [void]$p.Children.Add((New-Tb $small 12 '#8C9A93')) }
+        $b.Child = $p; return $b
+    }
+    $sb = [int]$s.Score; $sa = [int]$score
+    [void]$g.Children.Add((& $tile (T 'Оценка компьютера') ([string]$sb + ' → ' + [string]$sa) ((T 'из 100')) ($sa -gt $sb)))
+    [void]$rep.Add((T 'Оценка компьютера') + ': ' + $sb + ' → ' + $sa)
+    if ($s.Free -ge 0 -and $free -ge 0) {
+        $gain = $free - $s.Free
+        $small = $(if ($gain -ge 50MB) { (T 'освободилось') + ' ' + (Format-Gb $gain) } else { (T 'свободно сейчас') })
+        [void]$g.Children.Add((& $tile ((T 'Свободно на диске') + ' ' + $env:SystemDrive) (Format-Gb $free) $small ($gain -ge 50MB)))
+        [void]$rep.Add((T 'Свободно на диске') + ' ' + $env:SystemDrive + ': ' + (Format-Gb $s.Free) + ' → ' + (Format-Gb $free))
+    }
+    [void]$sp.Children.Add($g)
+    if ($s.Boot -gt 0) {
+        $bt = New-Tb ((T 'Запуск Windows сейчас занимает') + ' ' + $s.Boot + ' ' + (T 'с. После перезагрузки Supernova покажет, стал ли он быстрее.')) 12.5 '#8C9A93'; $bt.Margin = '0,0,0,12'
+        [void]$sp.Children.Add($bt); [void]$rep.Add((T 'Запуск Windows') + ': ' + $s.Boot + ' ' + (T 'с'))
+    }
+    $sec = {
+        param($title, $items, $mark, $color)
+        if (-not $items.Count) { return }
+        $h = New-Tb $title 15 '#E6EFEA' $true; $h.Margin = '0,6,0,6'; [void]$sp.Children.Add($h)
+        [void]$rep.Add(''); [void]$rep.Add($title)
+        foreach ($it in $items) {
+            $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,4'
+            $m = New-Tb $mark 14 $color $true; $m.Width = 22; [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [void]$row.Children.Add($m)
+            [void]$row.Children.Add((New-Tb (T $it) 13.5 '#E6EFEA')); [void]$sp.Children.Add($row)
+            [void]$rep.Add($mark + ' ' + (T $it))
+        }
+    }
+    & $sec ((T 'Исправлено') + ' (' + $fixed.Count + ')') $fixed '✓' '#3DDC84'
+    & $sec ((T 'Осталось') + ' (' + $left.Count + ')') $left '!' '#F5A524'
+    if (-not $fixed.Count -and -not $left.Count) { [void]$sp.Children.Add((New-Tb (T 'Замечаний не было.') 13.5 '#E6EFEA')) }
+    $adv = $(if ($left.Count) { T 'Что делать дальше: перезагрузите компьютер и проверьте ещё раз. Если не помогло, откройте «Что-то не работает» или отправьте этот отчёт мастеру.' } else { T 'Всё, что Supernova умеет исправлять сама, исправлено. Перезагрузите компьютер, чтобы изменения вступили в силу.' })
+    $at = New-Tb $adv 13 '#B9C7C0'; $at.Margin = '0,12,0,0'; [void]$sp.Children.Add($at); [void]$rep.Add(''); [void]$rep.Add($adv)
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.HorizontalAlignment = 'Right'; $btns.Margin = '0,16,0,0'
+    $bSave = New-DlgButton (T 'Сохранить отчёт'); $bClose = New-DlgButton (T 'Закрыть') 'BtnGreen'
+    $bSave.Tag = ($rep -join "`r`n")
+    $bSave.Add_Click({
+        try {
+            $f = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_итог_' + (Get-Date).ToString('yyyy-MM-dd_HH-mm') + '.txt')
+            [System.IO.File]::WriteAllText($f, [string]$this.Tag, (New-Object System.Text.UTF8Encoding $true))
+            $this.Content = (T 'Сохранено на рабочий стол'); $this.IsEnabled = $false
+        } catch { Show-Msg ((T 'Ошибка:') + ' ' + $_.Exception.Message) '' 'Warning' }
+    })
+    $bClose.Add_Click({ try { [System.Windows.Window]::GetWindow($this).Close() } catch {} })
+    [void]$btns.Children.Add($bSave); [void]$btns.Children.Add($bClose); [void]$sp.Children.Add($btns)
+    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Content = $sp
+    $win.Content = $sv
+    try { Add-RecentAction ((T 'Исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $s.Problems.Count) $(if ($left.Count) { 'warn' } else { 'ok' }) } catch {}
+    if ($script:ShotNoModal) { $script:ShotWin = $win; $win.Show() } else { [void]$win.ShowDialog() }
+}
+# После перезагрузки: стал ли запуск Windows быстрее, чем до исправлений.
+function Test-BootImproved {
+    $c = Get-Cfg; $before = 0; try { $before = [int]$c['BootBefore'] } catch {}
+    if ($before -le 0) { return }
+    $now = Get-BootSeconds; if ($now -le 0 -or $now -eq $before) { return }
+    Set-CfgValue 'BootBefore' 0
+    if ($now -lt $before) { Add-RecentAction ((T 'Windows запускается быстрее:') + ' ' + $before + ' → ' + $now + ' ' + (T 'с')) 'ok'; Append-Log ('Запуск Windows стал быстрее: было ' + $before + ' с, стало ' + $now + ' с.') }
 }
 $script:UI.BtnFixAll.Add_Click({ Start-FixAll })
 

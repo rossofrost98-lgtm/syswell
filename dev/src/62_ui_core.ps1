@@ -2,7 +2,10 @@
 #  Тема (тёмная / светлая) и язык интерфейса (RU / KZ / EN): применяются к окну до его загрузки
 # ------------------------------------------------------------------------------------
 $script:UiCfg = Get-Cfg
-$script:Theme = [string]$script:UiCfg['Theme']; if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
+$script:Theme = [string]$script:UiCfg['Theme']
+# «Как в Windows»: берём тёмную или светлую из настроек Windows (Персонализация > Цвета).
+if ($script:Theme -eq 'system') { $script:Theme = 'dark'; try { if ((Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction Stop).AppsUseLightTheme -eq 1) { $script:Theme = 'light' } } catch {} }
+if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
 # Фон: живая «туманность» или строгий (неподвижный градиент без анимации).
 $script:BgPlain = ([string]$script:UiCfg['Bg'] -eq 'plain')
 # Значки плиток: цветные (по смыслу) или обычные (спокойные, одного цвета).
@@ -651,7 +654,7 @@ function Complete-Job {
     # После исправления из списка проверки - повторная проверка (кроме пробного прогона).
     if ($script:RecheckAfterJob) {
         $script:RecheckAfterJob = $false
-        if ($j.IsDryRun) { $script:FixBefore = $null }
+        if ($j.IsDryRun) { $script:FixBefore = $null; $script:FixSummary = $null }
         else { [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { try { Start-QuickDiag } catch {} }) }
     }
 }
