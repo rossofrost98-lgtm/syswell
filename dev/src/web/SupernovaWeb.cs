@@ -433,7 +433,7 @@ namespace SupernovaUi
             // Сглаживание 5x5 (по строкам, затем по столбцам), чтобы облака были мягкими.
             for (int y = 0; y < H; y++) { int row = y * W; for (int x = 0; x < W; x++) { double s = 0; for (int q = -2; q <= 2; q++) s += n[row + ((x + q + W) % W)]; tmp[row + x] = s / 5; } }
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { double s = 0; for (int q = -2; q <= 2; q++) s += tmp[((y + q + H) % H) * W + x]; n[y * W + x] = s / 5; }
-            double gain = Light ? 1.2 : 1.6;
+            double gain = Light ? 1.9 : 1.6;
             for (int y = 0; y < H; y++)
             {
                 double v = y / (double)H;

@@ -178,18 +178,18 @@ function Set-WebBackground($win, $content) {
         foreach ($st in @(@('#071311', 0), @('#040A09', 0.55), @('#030706', 1))) { $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Br $st[0]).Color, $st[1]))) }
         $bg.Fill = $lg; [void]$g.Children.Add($bg)
     } catch {}
-    if ('SupernovaUi.Nebula' -as [type]) {
+    if (-not $script:BgPlain -and ('SupernovaUi.Nebula' -as [type])) {
         try {
             $au = New-Object SupernovaUi.Nebula
             $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
-            if ($au.Light) { $au.Opacity = 0.5 } else { $au.Opacity = 1.0 }
+            if ($au.Light) { $au.Opacity = 0.9 } else { $au.Opacity = 1.0 }
             [void]$g.Children.Add($au)
             [void]$g.Children.Add($content)
             $win.Content = $g
             return
         } catch {}
     }
-    if ($script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
+    if (-not $script:BgPlain -and $script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
         try {
             $v = New-Object SupernovaUi.WebView
             $v.AmbientCount = 34; $v.LinkDistance = 120

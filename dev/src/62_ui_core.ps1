@@ -3,6 +3,8 @@
 # ------------------------------------------------------------------------------------
 $script:UiCfg = Get-Cfg
 $script:Theme = [string]$script:UiCfg['Theme']; if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
+# Фон: живая «туманность» или строгий (неподвижный градиент без анимации).
+$script:BgPlain = ([string]$script:UiCfg['Bg'] -eq 'plain')
 $script:Lang = [string]$script:UiCfg['Lang']; if ($script:Lang -notin 'en', 'kk') { $script:Lang = 'ru' }
 $script:LightMap = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 foreach ($pair in @(
@@ -18,6 +20,8 @@ foreach ($pair in @(
 foreach ($pair in @('#040A09=#E3EAE7', '#071311=#E9F0ED', '#030706=#DFE7E3', '#102521=#FFFFFF', '#0A1714=#FAFCFB', '#0C1A17=#FFFFFF', '#081110=#FAFCFB', '#123826=#E6F5EC', '#0A1D15=#F2FAF5')) {
     $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
 }
+# Светлая тема, стекло: карточки и меню полупрозрачные белые, сквозь них виден фон (точное совпадение #AARRGGBB).
+$script:LightMapA = @{ '#B8102521' = '#8CFFFFFF'; '#A60A1714' = '#70FAFCFB'; '#C80C1A17' = '#94FFFFFF'; '#C8081110' = '#78FAFCFB'; '#4D0A1714' = '#52FFFFFF' }
 # Светлая тема для цветов, которых нет в таблице (дизайн 2026, в том числе полупрозрачные #AARRGGBB):
 # тёмные фоны становятся светлыми, светлый текст - тёмным, яркие акценты остаются как есть.
 function Convert-HueToRgb([double]$p, [double]$q, [double]$t) {
@@ -51,6 +55,7 @@ foreach ($c0 in @('#030504', '#03140B', '#0B7A3B', '#0B7FB8', '#0E8FA6', '#0F141
 function Get-ThemeColor([string]$hex) {
     if ($script:Theme -eq 'light') {
         $k = $hex.ToUpperInvariant()
+        if ($script:LightMapA.ContainsKey($k)) { return $script:LightMapA[$k] }
         if ($k.Length -eq 9) {
             $rgb = '#' + $k.Substring(3)
             if ($script:LightMap.ContainsKey($rgb)) { return '#' + $k.Substring(1, 2) + $script:LightMap[$rgb].Substring(1) }

@@ -220,7 +220,23 @@ $script:Window.Add_ContentRendered({ try { Update-Metrics } catch {}; $script:Me
 $script:Aurora = $null
 $script:AuroraBoot = New-Object System.Windows.Threading.DispatcherTimer
 $script:AuroraBoot.Interval = [TimeSpan]::FromMilliseconds(200)
+function Show-Nebula {
+    if ($script:BgPlain) { $script:UI.AuroraHost.Content = $null; $script:Aurora = $null; return }
+    if (-not ('SupernovaUi.Nebula' -as [type])) { return }
+    try {
+        $a = New-Object SupernovaUi.Nebula
+        $a.Light = ($script:Theme -eq 'light')
+        $a.Animate = ($script:AnimOn -ne $false)
+        $a.Opacity = 0.0
+        $script:UI.AuroraHost.Content = $a
+        $script:Aurora = $a
+        $to = 1.0; if ($a.Light) { $to = 0.9 }
+        $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
+        $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+    } catch {}
+}
 $script:AuroraBoot.Add_Tick({
+    if ($script:BgPlain) { $script:AuroraBoot.Stop(); return }
     if ('SupernovaUi.Nebula' -as [type]) {
         $script:AuroraBoot.Stop()
         try {
@@ -231,7 +247,7 @@ $script:AuroraBoot.Add_Tick({
             $script:UI.AuroraHost.Content = $a
             $script:Aurora = $a
             # Плавное появление, чтобы фон не «мигнул».
-            $to = 1.0; if ($a.Light) { $to = 0.5 }
+            $to = 1.0; if ($a.Light) { $to = 0.9 }
             $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
             $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
         } catch {}

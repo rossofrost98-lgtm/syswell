@@ -84,6 +84,7 @@ function Set-SetOption([string]$key, $val) {
     # Всё применяется сразу; тема, шрифт и анимация - после перезапуска (появляется кнопка).
     switch ($key) {
         'Theme' { Set-CfgValue 'Theme' $val; Show-SetRestart }
+        'Bg' { Set-CfgValue 'Bg' $val; $script:BgPlain = ([string]$val -eq 'plain'); try { Show-Nebula } catch {} }
         'BigFont' { Set-CfgValue 'BigFont' $val; Show-SetRestart }
         'Anim' { Set-CfgValue 'Anim' $val; Show-SetRestart }
         'Voice' { Set-CfgValue 'Voice' $val; $script:Voice = [bool]$val }
@@ -130,6 +131,7 @@ function Build-SetSection([string]$id) {
     switch ($id) {
         'general' {
             [void]$sp.Children.Add((New-SetRow 'Тема' '' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая')) $(if ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            [void]$sp.Children.Add((New-SetRow 'Фон' 'живая туманность или строгий неподвижный фон' (New-SetChoice 'Bg' @(@('nebula', 'Туманность'), @('plain', 'Строгий')) $(if ($script:BgPlain) { 'plain' } else { 'nebula' }))))
             [void]$sp.Children.Add((New-SetRow 'Крупный шрифт' 'для тех, кому мелко' (New-SetCheck 'BigFont' ([bool]$c['BigFont']))))
             [void]$sp.Children.Add((New-SetRow 'Анимация «паутина»' 'журнал и окна-вопросы с живым фоном' (New-SetCheck 'Anim' ($c['Anim'] -ne $false))))
             [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Supernova прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))
