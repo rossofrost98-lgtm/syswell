@@ -38,8 +38,25 @@ function Update-HomeInfo {
 
 $script:UI.BtnElevate.Add_Click({ Restart-AsAdmin })
 
+# Результаты в Pro: свёрнуто - только замечания и проблемы, развёрнуто - все проверки.
+function Set-ChecksCollapsed([bool]$on) {
+    $ui = $script:UI; $script:ChecksCollapsed = $on
+    $all = $script:dtChecks.Rows.Count
+    $bad = @($script:dtChecks.Select("Level='bad'")).Count; $warn = @($script:dtChecks.Select("Level='warn'")).Count
+    try { if ($on) { $script:dvChecksPro.RowFilter = "Level='bad' OR Level='warn'" } else { $script:dvChecksPro.RowFilter = '' } } catch {}
+    if ($on) { $ui.BtnChecksToggle.Content = (T 'Показать все') + ' (' + $all + ')' } else { $ui.BtnChecksToggle.Content = (T 'Свернуть') }
+    $ui.BtnChecksToggle.Visibility = $(if ($all -gt 0 -and -not $script:OvChecking) { 'Visible' } else { 'Collapsed' })
+    if ($script:OvChecking) { $ui.TbChecksSum.Text = (T 'Идёт проверка...') + ' ' + (T 'Проверено:') + ' ' + $all }
+    elseif ($bad + $warn -eq 0) { $ui.TbChecksSum.Text = (T 'Всё в порядке: проверок') + ' ' + $all + '.' }
+    else { $ui.TbChecksSum.Text = (T 'Проверок') + ' ' + $all + '. ' + (T 'Проблем:') + ' ' + $bad + ', ' + (T 'замечаний:') + ' ' + $warn + '.' }
+    $ui.LbChecks.Visibility = $(if ($on -and $bad + $warn -eq 0) { 'Collapsed' } else { 'Visible' })
+}
+$script:UI.BtnChecksToggle.Add_Click({ Set-ChecksCollapsed (-not $script:ChecksCollapsed) })
+$script:UI.BtnChecksClose.Add_Click({ $script:UI.ProChecksCard.Visibility = 'Collapsed' })
+$script:dtChecks.Add_RowChanged({ if (-not $script:ChecksCollapsed) { try { Set-ChecksCollapsed $false } catch {} } })
 function Start-QuickDiag {
     $script:dtChecks.Rows.Clear()
+    $script:ChecksCollapsed = $false
     # В простом помощнике результаты показываются над плитками, чтобы их было сразу видно.
     $script:UI.SimpleResults.Visibility = 'Visible'
     if ($script:Mode -eq 'pro') { $script:UI.ProChecksCard.Visibility = 'Visible' }
@@ -48,9 +65,12 @@ function Start-QuickDiag {
     Reset-Score
     [void](Start-WorkJob -Title 'Быстрая диагностика' -Steps @( (S-Fn 'Invoke-QuickDiag') ) -ActionId 'quick' -SkipVerdict $true -OnDone {
         param($t, $x)
+        $script:OvChecking = $false
+        try { Set-ChecksCollapsed $true } catch {}
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
+        try { Add-RecentAction (T 'Проверка системы завершена') $(if ($bad -gt 0) { 'bad' } elseif ($warn -gt 0) { 'warn' } else { 'ok' }) } catch {}
         if (Show-FixResult) { return }
         # В простом режиме оценка и список уже на карточке «Результаты проверки»: плашка внизу её только дублирует.
         if ($script:Mode -eq 'simple') { Hide-Verdict; return }
@@ -81,11 +101,11 @@ function Save-ChecksReport {
     $meta.Add('Компьютер', $env:COMPUTERNAME)
     try { $os = Get-CimInstance Win32_OperatingSystem; $meta.Add('Система', $os.Caption + ' (сборка ' + $os.BuildNumber + ')') } catch {}
     $meta.Add('Права программы', $(if ($script:IsAdmin) { 'администратор' } else { 'обычный пользователь' }))
-    $meta.Add('Syswell', 'версия ' + $script:AppVersion)
+    $meta.Add('Supernova', 'версия ' + $script:AppVersion)
     try {
         $html = ConvertTo-ReportHtml -Checks $checks -Meta $meta
         $desk = [Environment]::GetFolderPath('Desktop')
-        $path = Join-Path $desk ('Syswell_report_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.html')
+        $path = Join-Path $desk ('Supernova_report_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.html')
         [System.IO.File]::WriteAllText($path, $html, (New-Object System.Text.UTF8Encoding $true))
         Set-Status ('Отчёт сохранён: ' + $path)
         Show-Msg ('Отчёт сохранён на рабочем столе:' + "`r`n" + $path + "`r`n`r`nЕго можно открыть в браузере, сохранить или отправить.")
@@ -154,6 +174,8 @@ function Start-Wizard([string]$id) {
     $warnMsg = 'Мастер «' + $w.Title + '» выполнит ' + $acts.Count + ' действий подряд без вопросов между ними: ' + ($titles -join '; ') + '. В конце покажет, стало ли лучше.'
     [void](Start-WorkJob -Title ('Мастер: ' + $w.Title) -Steps $steps -ActionId ('wiz-' + $w.Id) -NeedAdmin $needAdmin -Risk 'medium' -Warn $warnMsg -SkipVerdict $true -OnDone {
         param($t, $x)
+        $script:OvChecking = $false
+        try { Set-ChecksCollapsed $true } catch {}
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
@@ -915,10 +937,10 @@ $script:UI.BtnLogFolder.Add_Click({ try { Start-Process explorer.exe -ArgumentLi
 function New-BugReport {
     try {
         $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
-        $tmp = Join-Path $env:TEMP ('Syswell_report_' + $ts)
+        $tmp = Join-Path $env:TEMP ('Supernova_report_' + $ts)
         [void](New-Item -ItemType Directory -Force -Path $tmp)
         $lines = New-Object System.Collections.ArrayList
-        [void]$lines.Add('Syswell ' + $script:AppVersion)
+        [void]$lines.Add('Supernova ' + $script:AppVersion)
         [void]$lines.Add('Date: ' + (Get-Date).ToString('s'))
         try {
             $os = Get-CimInstance Win32_OperatingSystem
@@ -944,7 +966,7 @@ function New-BugReport {
             Set-Content -Path (Join-Path $tmp 'last_task_output.txt') -Value (Protect-Text $script:Job.Text.ToString()) -Encoding UTF8
         }
         $desk = [Environment]::GetFolderPath('Desktop')
-        $zip = Join-Path $desk ('Syswell_report_' + $ts + '.zip')
+        $zip = Join-Path $desk ('Supernova_report_' + $ts + '.zip')
         Compress-Archive -Path (Join-Path $tmp '*') -DestinationPath $zip -Force
         Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
         Append-Log ('Отчёт об ошибке сохранён: ' + $zip)
@@ -962,12 +984,30 @@ $script:UI.BtnReport.Add_Click({ New-BugReport })
 $script:Panels = @{
     Simple = $script:UI.P_Simple; Home = $script:UI.P_Home; Fix = $script:UI.P_Fix; Disks = $script:UI.P_Disks; Print = $script:UI.P_Print
     Winget = $script:UI.P_Winget; Err = $script:UI.P_Err; WinR = $script:UI.P_WinR; Net = $script:UI.P_Net
+    Overview = $script:UI.P_Overview; Tools = $script:UI.P_Tools; Log = $script:UI.P_Log
 }
 $script:Loaded = @{}
+$script:PrevNav = 'Overview'
+# Повторное нажатие на «Журнал» закрывает журнал: возврат на страницу, где был пользователь.
+function Switch-LogPage {
+    $cur = $null; try { $cur = [string]$script:UI.Nav.SelectedItem.Tag } catch {}
+    if ($cur -eq 'Log') { $back = [string]$script:PrevNav; if (-not $back -or $back -eq 'Log') { $back = 'Overview' }; Set-NavTo $back } else { Set-NavTo 'Log' }
+}
+$script:UI.Nav.Add_PreviewMouseLeftButtonDown({
+    param($s, $e)
+    try {
+        $it = [System.Windows.Controls.ItemsControl]::ContainerFromElement($s, $e.OriginalSource)
+        if ($it -and $it.IsSelected -and [string]$it.Tag -eq 'Log') { $e.Handled = $true; Switch-LogPage }
+    } catch {}
+})
 $script:UI.Nav.Add_SelectionChanged({
+    param($s, $e)
+    try { foreach ($r in $e.RemovedItems) { if ([string]$r.Tag -and [string]$r.Tag -ne 'Log') { $script:PrevNav = [string]$r.Tag } } } catch {}
     $sel = $script:UI.Nav.SelectedItem
     if ($null -eq $sel) { return }
     $tag = [string]$sel.Tag
+    # «Диагностика» в меню: в простом режиме это простой помощник, в Pro - главная Pro со всеми плитками.
+    if ($tag -eq 'Diag') { if ($script:Mode -eq 'pro') { $tag = 'Home' } else { $tag = 'Simple' } }
     foreach ($k in @($script:Panels.Keys)) {
         if ($k -eq $tag) { $script:Panels[$k].Visibility = 'Visible' } else { $script:Panels[$k].Visibility = 'Collapsed' }
     }
@@ -979,6 +1019,7 @@ $script:UI.Nav.Add_SelectionChanged({
                 'Print'  { Refresh-Printers; Refresh-Drivers }
                 'Winget' { Update-WingetState; Update-CatCount }
                 'Home'   { if ($script:StartupDone -and -not $script:HomeReady) { $script:HomeReady = $true; Update-HomeInfo } }
+                'Overview' { try { Update-Overview } catch {} }
                 'Fix'    { if (-not $script:FixReady) { $script:FixReady = $true; Build-FixList } }
                 'Net'    { try { Update-NetSchedText } catch {}; if (-not $script:NetAutoRun -and -not $script:UI.TbNetIps.Text.Trim() -and -not ($script:Job -and -not $script:Job.Done)) { Start-NetAutoScan } }
             }
@@ -987,7 +1028,7 @@ $script:UI.Nav.Add_SelectionChanged({
 })
 
 function Set-NavTo([string]$key) {
-    if ($script:Mode -eq 'simple' -and $key -ne 'Simple') {
+    if ($script:Mode -eq 'simple' -and $key -notin @('Simple', 'Overview', 'Diag', 'Tools', 'Log')) {
         Set-AppMode 'pro'
     }
     foreach ($item in $script:UI.Nav.Items) {

@@ -31,8 +31,8 @@ $cp866 = [System.Text.Encoding]::GetEncoding(866)
 $recB64 = [Convert]::ToBase64String($cp866.GetBytes((Read-Text (Join-Path $src 'recovery\recovery.cmd')).Replace("`n", "`r`n")))
 $usbB64 = [Convert]::ToBase64String($cp866.GetBytes((Read-Text (Join-Path $src 'recovery\make_usb.cmd')).Replace("`n", "`r`n")))
 $iconPart += "`n# Меню восстановления и сборщик флешки (CP866, base64)`n`$script:RecoveryCmdB64 = '" + $recB64 + "'`n`$script:MakeUsbB64 = '" + $usbB64 + "'`n"
-$iconPart += (Embed 'PxeCs' (Read-Text (Join-Path $src 'pxe\SyswellPxe.cs')))
-$iconPart += (Embed 'WebCs' (Read-Text (Join-Path $src 'web\SyswellWeb.cs')))
+$iconPart += (Embed 'PxeCs' (Read-Text (Join-Path $src 'pxe\SupernovaPxe.cs')))
+$iconPart += (Embed 'WebCs' (Read-Text (Join-Path $src 'web\SupernovaWeb.cs')))
 $iconPart += (Embed 'WhatsNew' (Read-Text (Join-Path $src 'data\whatsnew.txt')))
 $iconPart += "`$script:RecoveryHtaB64 = '" + [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $src 'recovery\recovery.hta'))) + "'`n"
 $sep = "`n# ------------------------------------------------------------------------------------`n"

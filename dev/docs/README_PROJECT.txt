@@ -19,7 +19,7 @@
   src\67_ui_extras.ps1    подпись, установка, автообновление, Telegram, тема и язык
   src\68_ui_eds.ps1       ЭЦП и NCALayer (Казахстан), набор программ для школ
   src\69_ui_remote.ps1    Telegram-бот с командами, сетевая загрузка (PXE) и переустановка; в конце - запуск окна
-  src\pxe\SyswellPxe.cs   сервер сетевой загрузки: proxyDHCP, TFTP, HTTP (встраивается, компилируется Add-Type)
+  src\pxe\SupernovaPxe.cs   сервер сетевой загрузки: proxyDHCP, TFTP, HTTP (встраивается, компилируется Add-Type)
   (части склеиваются при сборке по порядку номеров)
   src\data\*.json       данные (генерируются tools\gen_data.py из документа «Шпаргалка сисадмина»)
   build\Build.ps1       сборка dist\WinHelper.ps1 на Windows (то же делает build\build.py)

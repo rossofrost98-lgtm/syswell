@@ -1,6 +1,6 @@
-# Карта Syswell (что где лежит)
+# Карта Supernova (что где лежит)
 
-Сборка: `python build/build.py` склеивает `src/*` по порядку в `dist/WinHelper.ps1` и `dist/Syswell.min.ps1`. EXE-лаунчер (`exe/`) вшивает min-файл.
+Сборка: `python build/build.py` склеивает `src/*` по порядку в `dist/WinHelper.ps1` и `dist/Supernova.min.ps1`. EXE-лаунчер (`exe/`) вшивает min-файл.
 Проверки: `python tools/check_static.py`, `python tools/validate_logic.py`, `tests/Run-Tests.ps1` (Pester 5).
 
 | Файл в `src/` | Размер | Что внутри | Искать здесь |
@@ -34,7 +34,7 @@
 9. Дизайн: тёмные карточки с зелёным акцентом, сетка 4 колонки — уже соответствует документу; доп. правок не требовалось (вживую не проверено).
 
 ## Архив
-Основная линия — PowerShell/Python (`src/` → `build/build.py`, `exe/`). Rust-порт заархивирован в `archive/rust_port` (в git не попадает). Полная копия PS-версии: `archive/Syswell_powershell_2026-11-30.zip`.
+Основная линия — PowerShell/Python (`src/` → `build/build.py`, `exe/`). Rust-порт заархивирован в `archive/rust_port` (в git не попадает). Полная копия PS-версии: `archive/Supernova_powershell_2026-11-30.zip`.
 
 ## Что где (подписи)
 | Что | Язык | Статус |

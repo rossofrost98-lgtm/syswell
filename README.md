@@ -1,16 +1,16 @@
 <p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
-<p align="center"><img src="docs/ru/01_cover.png" alt="Syswell" width="100%"></p>
+<p align="center"><img src="docs/ru/01_cover.jpg" alt="Supernova" width="100%"></p>
 
-<h1 align="center">Syswell</h1>
-<p align="center">Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
+<h1 align="center">Supernova Engine</h1>
+<p align="center"><b>Advanced System Optimization &amp; Repair</b><br>Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe"><img src="https://img.shields.io/badge/Скачать-setup__syswell.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать установщик"></a>
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe"><img src="https://img.shields.io/badge/Без_установки-Syswell.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать Syswell.exe"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Без_установки-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать Supernova.exe"></a>
 </p>
 <p align="center">
-  <img src="https://img.shields.io/badge/версия-2.2.2-3DDC84" alt="версия 2.2.2">
+  <img src="https://img.shields.io/badge/версия-3.0.0-3DDC84" alt="версия 3.0.0">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 | 11">
   <img src="https://img.shields.io/badge/языки-RU%20%7C%20KZ%20%7C%20EN-555" alt="RU KZ EN">
 </p>
@@ -20,35 +20,45 @@
 | Файл | Для чего |
 |---|---|
 | [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
-| [**Syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe) | Запуск без установки, например с флешки. |
+| [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
+Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
+
+## Что нового в 3.0
+
+- Новое имя **Supernova** и значок-искра. Прежние настройки, ярлыки и задания переезжают сами.
+- Дизайн «стекло»: полупрозрачные карточки, кольцо с оценкой, живые показатели ПК.
+- Фон на выбор: живая «Туманность» или строгий, в тёмной и светлой теме.
+- Плитки окрашены по смыслу, все окна и меню в одном стиле, понятные кнопки окна.
+- Результаты диагностики сворачиваются, чёткий текст на любом мониторе.
+
 ## Главные фишки
 
-![Одна большая зелёная кнопка](docs/ru/02_idea.png)
-![Проверка и оценка из 100](docs/ru/03_check.png)
-![Что-то не работает](docs/ru/04_problem.png)
-![Безопасно](docs/ru/05_safe.png)
-![Обновления](docs/ru/06_update.png)
-![Живой журнал](docs/ru/07_live.png)
-![Три языка](docs/ru/08_langs.png)
-![Два режима](docs/ru/09_modes.png)
-![Обслуживание ПК по сети](docs/ru/10_net1.png)
-![Управление сетью и отчёты](docs/ru/11_net2.png)
+![Одна большая зелёная кнопка](docs/ru/02_idea.jpg)
+![Проверка и оценка из 100](docs/ru/03_check.jpg)
+![Мастера по шагам](docs/ru/04_problem.jpg)
+![Безопасно](docs/ru/05_safe.jpg)
+![Дизайн «стекло»](docs/ru/06_design.jpg)
+![Живой журнал](docs/ru/07_live.jpg)
+![Инструменты по смыслу и цвету](docs/ru/08_tools.jpg)
+![Два режима](docs/ru/09_modes.jpg)
+![Обслуживание ПК по сети](docs/ru/10_net.jpg)
 
 ## Остальные функции
 
-![55 действий](docs/ru/12_tools.png)
-![Разделы Pro](docs/ru/13_sections.png)
-![Полезные инструменты](docs/ru/14_extra.png)
-![Настройки](docs/ru/15_settings.png)
-![Syswell Recovery](docs/ru/16_recovery.png)
-![Установка](docs/ru/17_install.png)
+![Разделы Pro](docs/ru/11_sections.jpg)
+![Диски и справочник ошибок](docs/ru/12_more.jpg)
+![Программы и резервные копии](docs/ru/13_menus.jpg)
+![Настройки](docs/ru/14_settings.jpg)
+![Supernova Recovery](docs/ru/15_recovery.jpg)
+![Три языка](docs/ru/16_langs.jpg)
+![Установка](docs/ru/17_install.jpg)
 
 ## Обновления
 
-Syswell сам проверяет обновления при запуске (папка `release/`) и ставит только версии, подписанные ключом разработчика. После обновления окно «Что нового» показывает все изменения с вашей прошлой версии.
+Supernova сама проверяет обновления при запуске (папка `release/`) и ставит только версии, подписанные ключом разработчика. Прежние версии (Syswell) обновятся до 3.0 сами. После обновления окно «Что нового» показывает все изменения с вашей прошлой версии.
 
 ## Автор
 

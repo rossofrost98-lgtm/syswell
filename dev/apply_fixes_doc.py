@@ -156,7 +156,7 @@ if 'proof.ovh.net' not in t:
            "            $resp = $null; $st = $null\n"
            "            try {\n"
            "                $req = [System.Net.HttpWebRequest]::Create($u); $req.Timeout = 15000; $req.ReadWriteTimeout = 15000\n"
-           "                $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Syswell'\n"
+           "                $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Supernova'\n"
            "                $resp = $req.GetResponse(); $st = $resp.GetResponseStream()\n"
            "                $buf = New-Object byte[] 65536; $tot = 0; $lastPct = -1; $sw = [System.Diagnostics.Stopwatch]::StartNew()\n"
            "                while ($sw.Elapsed.TotalSeconds -lt 10) {\n"
@@ -196,7 +196,7 @@ CLEAN_REG = r"""Add-Action 'clean-registry' $gClean 'Чистый реестр (
         'Прогресс: 50%'
         'Проверено записей: ' + $all.Count + '. Записей удалённых программ найдено: ' + $bad.Count
         if ($bad.Count -eq 0) { 'Прогресс: 100%'; 'Реестр в порядке, удалять нечего.'; return }
-        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Syswell_реестр_копия_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
+        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_реестр_копия_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
         $lines = New-Object System.Collections.Generic.List[string]; $lines.Add('Windows Registry Editor Version 5.00')
         $n = 0
         foreach ($b in $bad) {

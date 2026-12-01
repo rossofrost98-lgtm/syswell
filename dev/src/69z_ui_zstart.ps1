@@ -11,7 +11,7 @@ if ($SelfTest) {
     # Проверки интерфейса на настоящем Windows: окна, анимация, журнал, переводы.
     $uiRes = New-Object System.Collections.ArrayList
     try { $script:WebPs.EndInvoke($script:WebH) | Out-Null } catch { [void]$problems.Add('анимация не скомпилировалась: ' + $_.Exception.Message) }
-    if (-not ('SyswellUi.WebView' -as [type])) { [void]$problems.Add('нет типа SyswellUi.WebView') }
+    if (-not ('SupernovaUi.WebView' -as [type])) { [void]$problems.Add('нет типа SupernovaUi.WebView') }
     else {
         try { Enable-WebLog; if (-not $script:WebView) { throw 'журнал-паутина не создан' }; [void]$uiRes.Add('журнал-паутина: ok') } catch { [void]$problems.Add('журнал-паутина: ' + $_) }
         try {
@@ -40,7 +40,7 @@ if ($SelfTest) {
         [void]$uiRes.Add('плитки-группы: нажато 8, открылось меню: ' + $script:TileMenuProbe.Count + ' (' + ($script:TileMenuProbe -join ', ') + ')')
     } catch { [void]$problems.Add('плитки-группы, нажатие: ' + $_.Exception.Message) } finally { $script:TileMenuProbe = $null }
     $lj = $script:LangJson | ConvertFrom-Json
-    foreach ($lg in 'en', 'kk') { foreach ($k in 'Да', 'Нет', 'Отмена', 'Настройки', 'Что нового', 'Syswell обновлён') { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k) } } }
+    foreach ($lg in 'en', 'kk') { foreach ($k in 'Да', 'Нет', 'Отмена', 'Настройки', 'Что нового', 'Supernova обновлена') { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k) } } }
     if (-not $script:WhatsNew) { [void]$problems.Add('нет текста «Что нового»') }
     try {
         $wnAll = Get-WhatsNewText ''; $wnNew = Get-WhatsNewText '2.0.8'
@@ -57,7 +57,7 @@ if ($SelfTest) {
     foreach ($cs in $cases) {
         try {
             $script:DlgAutoClick = $cs[1]
-            $r = Show-SwDialog $null ('Самопроверка: ' + $cs[0] + ' / ' + $cs[1]) 'Syswell самопроверка' $cs[0] 'Question'
+            $r = Show-SwDialog $null ('Самопроверка: ' + $cs[0] + ' / ' + $cs[1]) 'Supernova самопроверка' $cs[0] 'Question'
             if ($r -ne $cs[2]) { [void]$problems.Add('окно ' + $cs[0] + ', действие ' + $cs[1] + ': ждали ' + $cs[2] + ', получили ' + $r) }
         } catch { [void]$problems.Add('окно ' + $cs[0] + ': ' + $_.Exception.Message) }
     }
@@ -183,11 +183,11 @@ if ($SelfTest) {
         Append-Log 'проверка журнала'; Flush-LogFile
         if (-not ((Get-Content -LiteralPath $script:LogFile -Tail 3 -Encoding UTF8) -match 'проверка журнала')) { [void]$problems.Add('журнал: строка не записалась в файл') } else { [void]$uiRes.Add('журнал в файл: ok') }
     } catch { [void]$problems.Add('ускорение 2.2: ' + $_.Exception.Message) }
-    $rep = Join-Path $env:LOCALAPPDATA 'Syswell\selftest.txt'
-    $txt = @('Syswell ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
+    $rep = Join-Path $env:LOCALAPPDATA 'Supernova\selftest.txt'
+    $txt = @('Supernova ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
     try { [System.IO.File]::WriteAllLines($rep, [string[]]$txt) } catch {}
     Flush-LogFile
-    Write-Host ('Syswell ' + $script:AppVersion + ' SelfTest')
+    Write-Host ('Supernova ' + $script:AppVersion + ' SelfTest')
     Write-Host ('Actions: ' + $script:Actions.Count + ', wizards: ' + $script:Wizards.Count + ', error-db rows: ' + $script:ErrorDb.Count + ', WinR commands: ' + $script:WinRDb.Count + ', catalog apps: ' + $script:AppDb.Count)
     Write-Host ('Admin: ' + $script:IsAdmin + '; winget: ' + [bool](Get-Command winget -ErrorAction SilentlyContinue) + '; Windows build: ' + $script:OsBuild)
     foreach ($pr in $problems) { Write-Host ('PROBLEM: ' + $pr) }
@@ -218,6 +218,67 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
             } catch { Append-Log ('Не удалось продолжить действие: ' + $_.Exception.Message) }
         })
     })
+}
+# Снимки окна для сверки дизайна (-Shot "Simple,Home,..." -ShotOut папка): открывает разделы по очереди,
+# сохраняет каждый в PNG и закрывает программу. Нужен для проверки внешнего вида на Windows без человека.
+function Save-WindowShot([string]$path, $w = $null) {
+    if (-not $w) { $w = $script:Window }; $el = $w.Content
+    $wd = [int][Math]::Ceiling($el.ActualWidth); $ht = [int][Math]::Ceiling($el.ActualHeight)
+    $dv = New-Object System.Windows.Media.DrawingVisual
+    $dc = $dv.RenderOpen()
+    $r = New-Object System.Windows.Rect 0, 0, $wd, $ht
+    if (-not $script:ShotClear) { $dc.DrawRectangle($w.Background, $null, $r) }
+    $dc.DrawRectangle((New-Object System.Windows.Media.VisualBrush $el), $null, $r)
+    $dc.Close()
+    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap $wd, $ht, 96, 96, ([System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb.Render($dv)
+    $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+    $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+    $fs = [System.IO.File]::Create($path); try { $enc.Save($fs) } finally { $fs.Close() }
+}
+if ($Shot) {
+    if (-not $ShotOut) { $ShotOut = Join-Path $env:LOCALAPPDATA 'Supernova\shots' }
+    [void](New-Item -ItemType Directory -Force -Path $ShotOut)
+    $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
+    $script:Window.Width = 1320; $script:Window.Height = 860
+    # Для проверки на сборочном сервере: как программа масштабируется под монитор.
+    $script:Window.Add_ContentRendered({
+        $info = 'dpimode=' + $script:DpiMode
+        try { $info += ' theme=' + $script:Theme + ' ' + ((@('#34F08E', '#13A85A', '#22E07A', '#040A09', '#B8102521') | ForEach-Object { $_ + '>' + (Get-ThemeColor $_) }) -join ' ') } catch {}
+        try {
+            $ht = [System.Windows.Interop.HwndTarget]; $bf = [System.Reflection.BindingFlags]'NonPublic,Static,Public'
+            foreach ($pn in 'IsPerMonitorDpiScalingEnabled', 'IsProcessPerMonitorDpiAware') { $pi = $ht.GetProperty($pn, $bf); if ($pi) { $info += ' ' + $pn + '=' + $pi.GetValue($null, $null) } }
+            $info += ' dpi=' + [System.Windows.Media.VisualTreeHelper]::GetDpi($script:Window).PixelsPerDip
+        } catch { $info += ' err=' + $_.Exception.Message }
+        try { [System.IO.File]::WriteAllText((Join-Path $ShotOut 'dpi.txt'), $info) } catch {}
+    })
+    $script:ShotQ = New-Object System.Collections.ArrayList
+    foreach ($s0 in ($Shot -split ',')) { if ($s0.Trim()) { [void]$script:ShotQ.Add($s0.Trim()) } }
+    $script:ShotCur = $null; $script:ShotWin = $null; $script:ShotClear = $false
+    $script:ShotTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:ShotTimer.Interval = [TimeSpan]::FromMilliseconds(2500)
+    $script:ShotTimer.Add_Tick({
+        try {
+            if ($script:ShotCur) { Save-WindowShot (Join-Path $ShotOut ($script:ShotCur.Replace('+', '_') + '.png')) $script:ShotWin; Write-Host ('shot ' + $script:ShotCur) }
+            if ($script:ShotWin) { $script:ShotWin.Close(); $script:ShotWin = $null }
+            if ($script:ShotClear) { $script:ShotClear = $false; foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Visible' } } }
+        } catch { Write-Host ('shot failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
+        if ($script:ShotQ.Count -eq 0) { $script:ShotTimer.Stop(); try { Flush-LogFile } catch {}; [System.Environment]::Exit(0) }
+        $script:ShotCur = [string]$script:ShotQ[0]; $script:ShotQ.RemoveAt(0)
+        try {
+            $sp0 = $script:ShotCur.Split('+')
+            # set+раздел: окно настроек на этом разделе.
+            # ui+раздел: окно без фона (прозрачный PNG), чтобы примерить другие фоны.
+            if ($sp0[0] -eq 'ui') {
+                Set-AppMode 'pro'; Set-NavTo $sp0[1]; $script:ShotClear = $true
+                foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Hidden' } }
+            }
+            elseif ($sp0[0] -eq 'menu') { $script:ShotNoModal = $true; try { Invoke-TileClick $script:UI[('BtnGrp' + $sp0[1])] } finally { $script:ShotNoModal = $false } }
+            elseif ($sp0[0] -eq 'set') { $script:ShotWin = New-SettingsWindow $sp0[1]; $script:ShotWin.Show() }
+            elseif ($sp0.Count -gt 1) { Set-AppMode $sp0[0]; Set-NavTo $sp0[1] } else { Set-NavTo $sp0[0] }
+        } catch { Write-Host ('nav failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
+    })
+    $script:Window.Add_ContentRendered({ $script:ShotTimer.Start() })
 }
 Mark-Boot 'ui'
 [void]$script:Window.ShowDialog()

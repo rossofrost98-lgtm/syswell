@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Выпуск обновления Syswell.
+"""Выпуск обновления Supernova.
 
 1) python3 tools/make_release.py bump 2.0.1
-   Ставит номер версии в exe/SyswellLauncher.cs и src/00_header.ps1. Потом соберите Syswell.exe.
-2) python3 tools/make_release.py sign --exe ../Syswell.exe --key "<папка ключа>/update_private.xml" \
-       --download https://github.com/<имя>/syswell/releases/download/v2.0.1/Syswell.exe --notes "Что нового"
-   Пишет подписанный version.json рядом с exe. Его и Syswell.exe выкладывают в интернет.
-3) python3 tools/make_release.py verify --manifest version.json --exe ../Syswell.exe --pub update_public.xml
+   Ставит номер версии в exe/SupernovaLauncher.cs и src/00_header.ps1. Потом соберите Supernova.exe.
+2) python3 tools/make_release.py sign --exe ../Supernova.exe --key "<папка ключа>/update_private.xml" \
+       --download https://github.com/<имя>/syswell/releases/download/v2.0.1/Supernova.exe --notes "Что нового"
+   Пишет подписанный version.json рядом с exe. Его и Supernova.exe выкладывают в интернет.
+3) python3 tools/make_release.py verify --manifest version.json --exe ../Supernova.exe --pub update_public.xml
 
 Подпись: RSA PKCS#1 v1.5 + SHA-256 над строкой
   syswell-update|1|<version>|<sha256>|<size>|<exe url>
-Ту же строку проверяет exe/SyswellUpdate.cs открытым ключом из exe/UpdateKey.cs.
+Ту же строку проверяет exe/SupernovaUpdate.cs открытым ключом из exe/UpdateKey.cs.
 """
 import argparse
 import base64
@@ -54,14 +54,14 @@ def file_info(path):
 
 
 def launcher_version():
-    s = open(os.path.join(ROOT, 'exe', 'SyswellLauncher.cs'), encoding='utf-8').read()
+    s = open(os.path.join(ROOT, 'exe', 'SupernovaLauncher.cs'), encoding='utf-8').read()
     return re.search(r'AppVer = "([^"]+)"', s).group(1)
 
 
 def cmd_bump(a):
     if not re.fullmatch(r'\d+\.\d+\.\d+', a.version):
         sys.exit('Номер версии: три числа через точку, например 2.0.1')
-    p = os.path.join(ROOT, 'exe', 'SyswellLauncher.cs')
+    p = os.path.join(ROOT, 'exe', 'SupernovaLauncher.cs')
     s = open(p, encoding='utf-8').read()
     s = re.sub(r'AppVer = "[^"]+"', 'AppVer = "%s"' % a.version, s)
     s = re.sub(r'(Assembly(?:File)?Version\(")[^"]+', r'\g<1>%s.0' % a.version, s)
@@ -73,13 +73,13 @@ def cmd_bump(a):
     t = raw.decode('utf-8-sig')
     t = re.sub(r"\$script:AppVersion = '[^']*'", "$script:AppVersion = '%s'" % a.version, t, count=1)
     open(h, 'wb').write((b'\xef\xbb\xbf' if bom else b'') + t.encode('utf-8'))
-    print('Версия %s записана. Теперь соберите Syswell.exe и запустите sign.' % a.version)
+    print('Версия %s записана. Теперь соберите Supernova.exe и запустите sign.' % a.version)
 
 
 def cmd_sign(a):
     version = a.version or launcher_version()
     if not a.download.startswith('https://'):
-        sys.exit('Ссылка на Syswell.exe должна начинаться с https://')
+        sys.exit('Ссылка на Supernova.exe должна начинаться с https://')
     sha, size = file_info(a.exe)
     key = load_private(a.key)
     sig = key.sign(signed_text(version, sha, size, a.download).encode('utf-8'), padding.PKCS1v15(), hashes.SHA256())
@@ -113,7 +113,7 @@ def cmd_verify(a):
 
 
 def main():
-    ap = argparse.ArgumentParser(description='Выпуск обновления Syswell')
+    ap = argparse.ArgumentParser(description='Выпуск обновления Supernova')
     sub = ap.add_subparsers(dest='cmd', required=True)
     b = sub.add_parser('bump'); b.add_argument('version'); b.set_defaults(fn=cmd_bump)
     s = sub.add_parser('sign')

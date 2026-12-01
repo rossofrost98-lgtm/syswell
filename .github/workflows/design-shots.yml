@@ -1,0 +1,117 @@
+# Снимки окна Supernova на настоящей Windows для сверки дизайна с шаблоном.
+# Запускается только в рабочих ветках claude/*, на main и релизы не влияет.
+name: Design shots
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          python build/build.py
+          if (-not (Test-Path dist\WinHelper.ps1)) { throw 'build failed' }
+      - name: Build Supernova.exe (test, unsigned) and dump to log
+        run: |
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          Push-Location exe
+          & $csc /nologo /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:Supernova.ico /resource:..\dist\Supernova.min.ps1,Supernova.ps1 /resource:..\dist\Supernova.dat,Supernova.dat /out:..\dist\Supernova.exe SupernovaLauncher.cs SupernovaUpdate.cs UpdateKey.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\Supernova.exe)))
+          Write-Host ('EXESHA ' + (Get-FileHash dist\Supernova.exe -Algorithm SHA256).Hash)
+          for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('EXE ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+          # Установщик setup_syswell.exe с этим Supernova.exe внутри.
+          Push-Location exe
+          & $csc /nologo /target:winexe /optimize+ /win32icon:Supernova.ico /win32manifest:setup.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll /resource:..\dist\Supernova.exe,Supernova.exe /out:..\dist\setup_syswell.exe SupernovaSetup.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\setup_syswell.exe)))
+          Write-Host ('SETUPSHA ' + (Get-FileHash dist\setup_syswell.exe -Algorithm SHA256).Hash)
+          for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('SETUP ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+      - name: Compile C# (sphere, web)
+        run: |
+          Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase, System.Xaml
+          Add-Type -TypeDefinition ([IO.File]::ReadAllText((Resolve-Path src\web\SupernovaWeb.cs))) -ReferencedAssemblies PresentationCore, PresentationFramework, WindowsBase, System.Xaml
+          Write-Host ('types ok: ' + [bool]('SupernovaUi.Nebula' -as [type]))
+      - name: Screen 1920x1080
+        continue-on-error: true
+        run: |
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class Res {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+            public struct DEVMODE { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName; public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput; public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName; public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency, dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight; }
+            [DllImport("user32.dll")] public static extern int EnumDisplaySettings(string d, int m, ref DEVMODE dm);
+            [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int f);
+            public static int Set(int w, int h) { DEVMODE dm = new DEVMODE(); dm.dmSize = (short)Marshal.SizeOf(dm); EnumDisplaySettings(null, -1, ref dm); dm.dmPelsWidth = w; dm.dmPelsHeight = h; dm.dmFields = 0x80000 | 0x100000; return ChangeDisplaySettings(ref dm, 1); }
+          }
+          '@
+          Write-Host ('ChangeDisplaySettings: ' + [Res]::Set(1920, 1080))
+          Add-Type -AssemblyName System.Windows.Forms
+          Write-Host ('screen: ' + [System.Windows.Forms.Screen]::PrimaryScreen.Bounds)
+      - name: Shots
+        run: |
+          $out = Join-Path $PWD 'shots'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
+          New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,menu+Apps,menu+Backup,pro+Net,pro+Err,pro+Print,pro+WinR,set+security,set+about,set+help,menu+Wizards,menu+Info,menu+Recovery,menu+Restore,ui+Overview,ui+Tools'
+          foreach ($combo in @('dark|ru', 'light|ru', 'dark|en')) {
+            $t, $l = $combo.Split('|')
+            $demo = ''
+            Remove-Item (Join-Path $cfgDir 'recent.json') -ErrorAction SilentlyContinue
+            if ($t -eq 'dark' -and $l -eq 'ru') {
+              # Пример для снимка: оценка и последние действия, как после проверки.
+              $demo = ',"LastScore":97,"LastBad":0,"LastWarn":1,"LastScoreAt":"' + (Get-Date).ToString('yyyy-MM-dd HH:mm') + '"'
+              $now = Get-Date
+              $rj = '[{"t":"\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0430","l":"ok","at":"' + $now.ToString('yyyy-MM-dd') + ' 21:45"},{"t":"\u041e\u0447\u0438\u0441\u0442\u043a\u0430 \u0432\u0440\u0435\u043c\u0435\u043d\u043d\u044b\u0445 \u0444\u0430\u0439\u043b\u043e\u0432","l":"ok","at":"' + $now.AddDays(-1).ToString('yyyy-MM-dd') + ' 18:20"}]'
+              [IO.File]::WriteAllText((Join-Path $cfgDir 'recent.json'), $rj, (New-Object Text.UTF8Encoding $false))
+            }
+            [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), ('{"Theme":"' + $t + '","Lang":"' + $l + '","TourDone2":true,"LastVersion":"x"' + $demo + '}'))
+            $o = Join-Path $out $(if ($l -eq 'ru') { $t } else { $t + '_' + $l })
+            New-Item -ItemType Directory -Force -Path $o | Out-Null
+            $p = Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File','dist\WinHelper.ps1','-Shot',$pages,'-ShotOut',$o) -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(240000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }
+          }
+          Get-ChildItem -Recurse $out | ForEach-Object { Write-Host $_.FullName $_.Length }
+          Get-ChildItem -Recurse $out -Filter dpi.txt | ForEach-Object { Write-Host ('DPI ' + (Get-Content -Raw $_.FullName)) }
+      - name: SelfTest
+        if: always()
+        continue-on-error: true
+        run: |
+          $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
+          [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), '{"Theme":"dark","Lang":"ru","TourDone2":true}')
+          $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File dist\WinHelper.ps1 -SelfTest 2>&1 | Out-String)
+          Write-Host $out
+          Get-Content (Join-Path $cfgDir 'selftest.txt') -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('ST ' + $_) }
+          if ($out -notmatch 'SelfTest OK') { exit 1 }
+      - name: Dump shots to log (JPEG, base64)
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+          $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 88L
+          Get-ChildItem -Recurse shots -Filter *.png | ForEach-Object {
+            $name = $_.Directory.Name + '_' + $_.BaseName
+            if ($_.BaseName -like 'ui_*') { $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) } else {
+            $img = [System.Drawing.Image]::FromFile($_.FullName)
+            $ms = New-Object IO.MemoryStream
+            $img.Save($ms, $codec, $ep); $img.Dispose()
+            $b = [Convert]::ToBase64String($ms.ToArray()) }
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('SHOT ' + $name + ' ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: dev/shots

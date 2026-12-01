@@ -1,5 +1,5 @@
 ﻿# ------------------------------------------------------------------------------------
-#  Окна-сообщения и вопросы Syswell: чёрный фон с анимацией «паутина», «Да» зелёная, «Нет» красная.
+#  Окна-сообщения и вопросы Supernova: чёрный фон с анимацией «паутина», «Да» зелёная, «Нет» красная.
 #  Заменяют системные MessageBox. Возвращают 'OK', 'Cancel', 'Yes' или 'No' (как MessageBox).
 #  Если анимация ещё не скомпилировалась (первые секунды после запуска) - то же окно без неё.
 # ------------------------------------------------------------------------------------
@@ -57,7 +57,7 @@ $script:SwDlgXaml = @'
 
 function Show-SwDialog($owner, [string]$text, [string]$title = '', [string]$buttons = 'OK', [string]$icon = 'Information') {
     if (-not $title) { $title = $script:AppTitle }
-    if (-not $title) { $title = 'Syswell' }
+    if (-not $title) { $title = 'Supernova' }
     $w = $null; $web = $null
     try {
         $w = [Windows.Markup.XamlReader]::Parse($script:SwDlgXaml)
@@ -110,8 +110,8 @@ function Show-SwDialog($owner, [string]$text, [string]$title = '', [string]$butt
 
     # Паутина на фоне (если уже скомпилирована).
     try {
-        if ($script:AnimOn -ne $false -and ('SyswellUi.WebView' -as [type])) {
-            $web = New-Object SyswellUi.WebView
+        if ($script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
+            $web = New-Object SupernovaUi.WebView
             $web.AmbientCount = 26
             $web.LinkDistance = 120
             $web.Accent = $bc.ConvertFromString('#3DDC84').Color

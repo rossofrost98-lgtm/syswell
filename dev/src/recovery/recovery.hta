@@ -3,11 +3,11 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=9">
-<title>Syswell Recovery</title>
-<hta:application id="app" applicationname="Syswell Recovery" border="thin" caption="yes"
+<title>Supernova Recovery</title>
+<hta:application id="app" applicationname="Supernova Recovery" border="thin" caption="yes"
   showintaskbar="yes" singleinstance="yes" sysmenu="yes" windowstate="maximize" scroll="no" contextmenu="no" selection="no">
 <!--
-  Syswell Recovery: графическое окно загрузочной среды Syswell (WinPE).
+  Supernova Recovery: графическое окно загрузочной среды Supernova (WinPE).
   Работает на mshta (компонент WinPE-HTA). Каждое действие выполняет recovery.cmd /do ...
   в отдельном окне консоли, чтобы был виден ход работы.
 -->
@@ -80,7 +80,7 @@ function findWindows() {
 }
 function sizeGb(d) { try { return Math.round(d.TotalSize / 1073741824) + ' ГБ'; } catch (x) { return ''; } }
 
-// Куда писать журнал и спасённые файлы: флешка с папкой Syswell, иначе съёмный диск, иначе другой диск.
+// Куда писать журнал и спасённые файлы: флешка с папкой Supernova, иначе съёмный диск, иначе другой диск.
 function fillOut() {
   var sel = el('outSel'), sd = sysDrive(), ds = drives(), best = '', rem = '', other = '';
   sel.options.length = 0;
@@ -89,15 +89,15 @@ function fillOut() {
     if (L.toUpperCase() == sd || d.DriveType == 4) continue;
     var lab = ''; try { lab = d.VolumeName; } catch (x) {}
     var o = document.createElement('option');
-    o.value = L + '\\Syswell';
+    o.value = L + '\\Supernova';
     o.text = L + ' ' + (lab ? lab + ' ' : '') + '(' + sizeGb(d) + ')' + (L == WIN ? ' - диск Windows' : '');
     sel.options.add(o);
-    if (!best && fso.FileExists(L + '\\Syswell\\recovery.hta')) best = o.value;
+    if (!best && fso.FileExists(L + '\\Supernova\\recovery.hta')) best = o.value;
     if (!rem && d.DriveType == 1) rem = o.value;
     if (!other && L != WIN) other = o.value;
   }
   var o2 = document.createElement('option');
-  o2.value = sd + '\\Syswell';
+  o2.value = sd + '\\Supernova';
   o2.text = sd + ' (в памяти, пропадёт после перезагрузки)';
   sel.options.add(o2);
   var want = best || rem || other || o2.value;
@@ -166,7 +166,7 @@ function run(a) {
       rc = sh.Run('cmd /c ""' + CMD + '" /do ' + a + ' /win ' + WIN + ' /out "' + OUT + '"' + extra + '"', 1, true);
     } catch (x) { setStatus('Не удалось запустить: ' + x.message, 'warn'); BUSY = false; return; }
     BUSY = false;
-    var where = OUT + '\\Syswell_recovery_log.txt';
+    var where = OUT + '\\Supernova_recovery_log.txt';
     if (a == 'rescue') where = OUT + ' (папка «Спасённые_файлы_...»)';
     setStatus('<b>' + NAMES[a] + '</b>: готово. Журнал и результаты: ' + where +
       (a == 'fullrepair' || a == 'fixboot' ? '. Теперь перезагрузите компьютер.' : ''), 'ok');
@@ -182,7 +182,7 @@ function power(r) { sh.Run('wpeutil ' + (r ? 'reboot' : 'shutdown'), 0, false); 
 <body onload="init()">
 <div id="wrap">
   <div id="top">
-    <div id="brand"><span id="dot"></span>Syswell <span class="sub">Recovery</span></div>
+    <div id="brand"><span id="dot"></span>Supernova <span class="sub">Recovery</span></div>
     <div id="sysinfo">Ищу Windows...</div>
   </div>
 
@@ -204,7 +204,7 @@ function power(r) { sh.Run('wpeutil ' + (r ? 'reboot' : 'shutdown'), 0, false); 
         <button class="ghost" onclick="run('diag')">Сначала диагностика</button>
       </div>
       <div class="t">Windows не запускается или работает с ошибками?</div>
-      <div class="d">Syswell по порядку исправит загрузчик, диск, системные файлы и компоненты Windows. Обычно 30-90 минут.</div>
+      <div class="d">Supernova по порядку исправит загрузчик, диск, системные файлы и компоненты Windows. Обычно 30-90 минут.</div>
     </div>
 
     <table class="grid">

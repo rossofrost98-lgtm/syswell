@@ -12,16 +12,16 @@ $script:SetSections = @(
     @('about', [string][char]0xE946, 'О программе')
 )
 $script:Faq = @(
-    @('С чего начать?', 'Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Syswell проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.'),
+    @('С чего начать?', 'Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Supernova проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.'),
     @('Что значат цвета?', 'Зелёный - всё в порядке. Оранжевый - замечание, стоит посмотреть. Красный - проблема. Рядом с проблемой есть кнопка, которая её исправляет, а «Исправить всё» исправит всё по очереди.'),
-    @('Это безопасно? Можно ли отменить?', 'Перед изменениями Syswell создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Syswell сначала спрашивает.'),
-    @('Что делать, если что-то не работает?', 'Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Syswell пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.'),
+    @('Это безопасно? Можно ли отменить?', 'Перед изменениями Supernova создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Supernova сначала спрашивает.'),
+    @('Что делать, если что-то не работает?', 'Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Supernova пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.'),
     @('Чем простой режим отличается от Pro?', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть и обслуживание ПК, программы, реестр, «Переезд», паспорт компьютера. Переключаются они кнопкой внизу меню.'),
-    @('Зачем права администратора?', 'Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Syswell сам попросит их, когда они понадобятся.'),
-    @('Как обновляется программа?', 'Syswell проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Syswell вернёт прошлую.'),
-    @('Как переустановить Windows и ничего не потерять?', 'В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Syswell и нажмите «Вернуть всё».'),
+    @('Зачем права администратора?', 'Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Supernova сама попросит их, когда они понадобятся.'),
+    @('Как обновляется программа?', 'Supernova проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Supernova вернёт прошлую.'),
+    @('Как переустановить Windows и ничего не потерять?', 'В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Supernova и нажмите «Вернуть всё».'),
     @('Где журнал и как сообщить об ошибке?', 'Внизу окна - журнал. Кнопка «Сообщить об ошибке» соберёт сведения для мастера, «Папка журналов» откроет все журналы.'),
-    @('Кто сделал эту программу?', 'Syswell создал Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.')
+    @('Кто сделал эту программу?', 'Supernova создала Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.')
 )
 
 # «Что нового» по версиям: whatsnew.txt разбит заголовками «## 2.1.0».
@@ -43,7 +43,7 @@ function Get-WhatsNewText([string]$since = '') {
     return ($out -join "`r`n")
 }
 function New-SetRow([string]$title, [string]$sub, $control) {
-    $row = New-Object System.Windows.Controls.Border; $row.BorderBrush = Br '#1E2622'; $row.BorderThickness = '0,0,0,1'; $row.Padding = '0,10'
+    $row = New-Object System.Windows.Controls.Border; $row.BorderBrush = Br '#14FFFFFF'; $row.BorderThickness = '0,0,0,1'; $row.Padding = '0,14'
     $dp = New-Object System.Windows.Controls.DockPanel
     if ($control) { [System.Windows.Controls.DockPanel]::SetDock($control, 'Right'); $control.VerticalAlignment = 'Center'; $control.Margin = '16,0,0,0'; [void]$dp.Children.Add($control) }
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
@@ -77,13 +77,14 @@ function New-SetButton([string]$text, [string]$tag, [string]$style = 'BtnGhost')
     $b.Add_Click({ Invoke-SetButton ([string]$this.Tag) })
     return $b
 }
-function Test-TrayOn { try { return [bool](Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch { return $false } }
-function Test-WeeklyOn { try { return [bool](Get-ScheduledTask -TaskName 'Syswell weekly check' -ErrorAction Stop) } catch { return $false } }
+function Test-TrayOn { try { return [bool](Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch { return $false } }
+function Test-WeeklyOn { try { return [bool](Get-ScheduledTask -TaskName 'Supernova weekly check' -ErrorAction Stop) } catch { return $false } }
 
 function Set-SetOption([string]$key, $val) {
     # Всё применяется сразу; тема, шрифт и анимация - после перезапуска (появляется кнопка).
     switch ($key) {
         'Theme' { Set-CfgValue 'Theme' $val; Show-SetRestart }
+        'Bg' { Set-CfgValue 'Bg' $val; $script:BgPlain = ([string]$val -eq 'plain'); try { Show-Nebula } catch {} }
         'BigFont' { Set-CfgValue 'BigFont' $val; Show-SetRestart }
         'Anim' { Set-CfgValue 'Anim' $val; Show-SetRestart }
         'Voice' { Set-CfgValue 'Voice' $val; $script:Voice = [bool]$val }
@@ -104,13 +105,13 @@ function Invoke-SetButton([string]$tag) {
     switch ($tag) {
         'telegram' { try { Show-TelegramDialog } catch {} }
         'checkupd' { if ($s) { $s.Win.Close() }; try { Start-UpdateCheck } catch {} }
-        'whatsnew' { Show-SwDialog $null ('Syswell ' + $script:AppVersion + "`r`n`r`n" + (Get-WhatsNewText '')) (T 'Что нового') 'OK' 'Information' | Out-Null }
+        'whatsnew' { Show-SwDialog $null ('Supernova ' + $script:AppVersion + "`r`n`r`n" + (Get-WhatsNewText '')) (T 'Что нового') 'OK' 'Information' | Out-Null }
         'undo' { if ($s) { $s.Win.Close() }; try { Invoke-FixAction 'undo-today' } catch {} }
         'logs' { try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $script:LogDir + '"') } catch {} }
-        'regbak' { $d = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
-        'cfgdir' { $d = Join-Path $env:LOCALAPPDATA 'Syswell'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'regbak' { $d = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'cfgdir' { $d = Join-Path $env:LOCALAPPDATA 'Supernova'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
         'reset' {
-            if ((Show-SwDialog $null (T 'Сбросить все настройки Syswell (тема, уведомления, Telegram, сеть)? Программа перезапустится.') (T 'Сброс настроек') 'YesNo' 'Warning') -ne 'Yes') { return }
+            if ((Show-SwDialog $null (T 'Сбросить все настройки Supernova (тема, уведомления, Telegram, сеть)? Программа перезапустится.') (T 'Сброс настроек') 'YesNo' 'Warning') -ne 'Yes') { return }
             try { Remove-Item -LiteralPath $script:CfgPath -Force -ErrorAction Stop } catch {}
             if ($s) { $s.Win.Close() }; Restart-Self
         }
@@ -125,14 +126,15 @@ function Invoke-SetButton([string]$tag) {
 function Build-SetSection([string]$id) {
     $sp = New-Object System.Windows.Controls.StackPanel
     $title = ($script:SetSections | Where-Object { $_[0] -eq $id } | Select-Object -First 1)[2]
-    $h = New-Tb (T $title) 20 '#3DDC84' $true; $h.Margin = '0,0,0,10'; [void]$sp.Children.Add($h)
+    $h = New-Tb (T $title) 22 '#F2FBF6' $true; $h.Margin = '0,0,0,12'; [void]$sp.Children.Add($h)
     $c = Get-Cfg
     switch ($id) {
         'general' {
             [void]$sp.Children.Add((New-SetRow 'Тема' '' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая')) $(if ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            [void]$sp.Children.Add((New-SetRow 'Фон' 'живая туманность или строгий неподвижный фон' (New-SetChoice 'Bg' @(@('nebula', 'Туманность'), @('plain', 'Строгий')) $(if ($script:BgPlain) { 'plain' } else { 'nebula' }))))
             [void]$sp.Children.Add((New-SetRow 'Крупный шрифт' 'для тех, кому мелко' (New-SetCheck 'BigFont' ([bool]$c['BigFont']))))
             [void]$sp.Children.Add((New-SetRow 'Анимация «паутина»' 'журнал и окна-вопросы с живым фоном' (New-SetCheck 'Anim' ($c['Anim'] -ne $false))))
-            [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Syswell прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))
+            [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Supernova прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))
             $sm = [string]$c['StartMode']; if (-not $sm) { $sm = 'simple' }
             [void]$sp.Children.Add((New-SetRow 'При запуске открывать' 'простой режим, Pro или как в прошлый раз' (New-SetChoice 'StartMode' @(@('simple', 'Простой'), @('pro', 'Pro'), @('last', 'Как в прошлый раз')) $sm)))
             $n = New-Tb (T 'Язык меняется кнопками RU / KZ / EN внизу меню.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
@@ -146,23 +148,23 @@ function Build-SetSection([string]$id) {
         }
         'updates' {
             [void]$sp.Children.Add((New-SetRow 'Ставить обновления автоматически' 'проверка при запуске, каждое обновление подписано' (New-SetCheck 'AutoUpdate' ($c['AutoUpdate'] -ne $false))))
-            [void]$sp.Children.Add((New-SetRow ((T 'Версия') + ' ' + $script:AppVersion) 'если новая версия не запустится, Syswell вернёт прошлую' (New-SetButton 'Проверить сейчас' 'checkupd')))
+            [void]$sp.Children.Add((New-SetRow ((T 'Версия') + ' ' + $script:AppVersion) 'если новая версия не запустится, Supernova вернёт прошлую' (New-SetButton 'Проверить сейчас' 'checkupd')))
             [void]$sp.Children.Add((New-SetRow 'Что нового в этой версии' '' (New-SetButton 'Показать' 'whatsnew')))
         }
         'security' {
             [void]$sp.Children.Add((New-SetRow 'Точка восстановления перед изменениями' 'в простом режиме создаётся всегда' (New-SetCheck 'RestorePoint' ($c['RestorePoint'] -ne $false))))
-            [void]$sp.Children.Add((New-SetRow 'Отменить все изменения Syswell за сегодня' 'вернёт настройки, которые программа меняла сегодня' (New-SetButton 'Отменить' 'undo')))
-            $n = New-Tb (T 'Опасные действия (удаление программ, перезагрузка) Syswell всегда сначала спрашивает.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
+            [void]$sp.Children.Add((New-SetRow 'Отменить все изменения Supernova за сегодня' 'вернёт настройки, которые программа меняла сегодня' (New-SetButton 'Отменить' 'undo')))
+            $n = New-Tb (T 'Опасные действия (удаление программ, перезагрузка) Supernova всегда сначала спрашивает.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
         }
         'data' {
             $wp = New-Object System.Windows.Controls.WrapPanel; $wp.Margin = '0,6,0,0'
-            [void]$wp.Children.Add((New-SetButton 'Папка журналов' 'logs')); [void]$wp.Children.Add((New-SetButton 'Резервные копии реестра' 'regbak')); [void]$wp.Children.Add((New-SetButton 'Папка настроек Syswell' 'cfgdir'))
+            [void]$wp.Children.Add((New-SetButton 'Папка журналов' 'logs')); [void]$wp.Children.Add((New-SetButton 'Резервные копии реестра' 'regbak')); [void]$wp.Children.Add((New-SetButton 'Папка настроек Supernova' 'cfgdir'))
             [void]$sp.Children.Add($wp)
             [void]$sp.Children.Add((New-SetRow 'Сбросить все настройки' 'тема, уведомления, Telegram и сеть вернутся к начальным' (New-SetButton 'Сбросить...' 'reset' 'BtnWarn')))
         }
         'extra' {
             [void]$sp.Children.Add((New-SetRow 'Стресс-тест' 'нагрузка на процессор, память, видеокарту и диск с наблюдением за температурой' (New-SetButton 'Открыть' 'stress')))
-            [void]$sp.Children.Add((New-SetRow 'Подпись программы' 'чтобы Windows и антивирусы доверяли Syswell в вашей сети' (New-SetButton 'Открыть' 'sign')))
+            [void]$sp.Children.Add((New-SetRow 'Подпись программы' 'чтобы Windows и антивирусы доверяли Supernova в вашей сети' (New-SetButton 'Открыть' 'sign')))
         }
         'help' {
             $bt = New-SetButton 'Пройти обучение снова' 'tour' 'BtnGreen'; $bt.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($bt)
@@ -172,7 +174,8 @@ function Build-SetSection([string]$id) {
             }
         }
         'about' {
-            $lg = New-Tb 'Syswell' 28 '#3DDC84' $true; [void]$sp.Children.Add($lg)
+            $lg = New-Tb 'SUPERNOVA ENGINE' 28 '#3DDC84' $true; [void]$sp.Children.Add($lg)
+            $tl = New-Tb 'Advanced System Optimization & Repair' 14 '#B58CFF'; $tl.Margin = '0,2,0,8'; [void]$sp.Children.Add($tl)
             [void]$sp.Children.Add((New-Tb ((T 'Версия') + ' ' + $script:AppVersion) 14 '#E6EFEA'))
             $d = New-Tb (T 'Проверка и ремонт Windows 10 и 11: для обычных пользователей и для мастеров, которые обслуживают много компьютеров.') 13 '#9FB5A8'; $d.Margin = '0,10,0,10'; [void]$sp.Children.Add($d)
             [void]$sp.Children.Add((New-Tb (T 'Автор: Альберт Краснов') 14 '#E6EFEA' $true))
@@ -184,40 +187,52 @@ function Build-SetSection([string]$id) {
 function Select-SetSection([string]$id) {
     $s = $script:SetW; if (-not $s) { return }
     $s.Host.Content = (Build-SetSection $id); $s.Host.ScrollToTop()
-    foreach ($b in $s.Nav.Children) { if ($b -is [System.Windows.Controls.Button]) { try { $b.Style = $script:Window.FindResource($(if ([string]$b.Tag -eq $id) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} } }
+    # Выбранный пункт меню отмечается Tag='sel' (стиль NavBtn подсвечивает его, как в главном окне).
+    foreach ($b in $s.Nav.Children) { if ($b -is [System.Windows.Controls.Button]) { if ([string]$b.Uid -eq $id) { $b.Tag = 'sel' } else { $b.Tag = '' } } }
     $s.Cur = $id
 }
 function New-SettingsWindow([string]$section = 'general') {
-    $win = New-DarkWindow (T 'настройки') 900 640
-    $g = New-Object System.Windows.Controls.Grid
-    $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '230'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
+    $win = New-DarkWindow (T 'настройки') 960 680
+    $g = New-Object System.Windows.Controls.Grid; $g.Tag = 'noglass'
+    $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '244'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
     [void]$g.ColumnDefinitions.Add($c0); [void]$g.ColumnDefinitions.Add($c1)
-    $nb = New-Object System.Windows.Controls.Border; $nb.Background = Br '#050706'; $nb.BorderBrush = Br '#1E2622'; $nb.BorderThickness = '0,0,1,0'
-    $nav = New-Object System.Windows.Controls.StackPanel; $nav.Margin = '12,16,12,12'
-    $hd = New-Object System.Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = '6,0,0,14'
-    $gi = New-Tb ([string][char]0xE713) 18 '#3DDC84' $true; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.Margin = '0,0,8,0'; $gi.VerticalAlignment = 'Center'
-    [void]$hd.Children.Add($gi); [void]$hd.Children.Add((New-Tb (T 'Настройки') 18 '#3DDC84' $true)); [void]$nav.Children.Add($hd)
+    # Левое меню: стеклянная панель, как в главном окне.
+    $nb = New-Object System.Windows.Controls.Border; $nb.Margin = '14,14,0,14'; $nb.CornerRadius = '22'; $nb.BorderThickness = '1'
+    try { $nb.BorderBrush = $script:Window.FindResource('GlassBorder'); $nb.Background = $script:Window.FindResource('GlassBg') } catch { $nb.Background = Br '#C80C1A17' }
+    $nav = New-Object System.Windows.Controls.StackPanel; $nav.Margin = '14,20,14,14'
+    $hd = New-Object System.Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = '6,0,0,22'
+    $gb = New-Object System.Windows.Controls.Border; $gb.Width = 40; $gb.Height = 40; $gb.CornerRadius = '12'; $gb.Margin = '0,0,12,0'
+    try { $gb.Background = $script:Window.FindResource('AccentGrad'); $gb.Effect = $script:Window.FindResource('GlowSoft') } catch { $gb.Background = Br '#22C55E' }
+    $gi = New-Tb ([string][char]0xE713) 18 '#04150C' $true; $gi.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $gi.HorizontalAlignment = 'Center'; $gi.VerticalAlignment = 'Center'
+    $gb.Child = $gi; [void]$hd.Children.Add($gb)
+    $ht = New-Tb (T 'Настройки') 20 '#F2FBF6' $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
+    [void]$nav.Children.Add($hd)
     foreach ($sec in $script:SetSections) {
-        $b = New-Object System.Windows.Controls.Button; try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
-        $b.HorizontalContentAlignment = 'Left'; $b.Margin = '0,0,0,6'; $b.Padding = '10,8'; $b.Tag = $sec[0]
+        $b = New-Object System.Windows.Controls.Button; try { $b.Style = $script:Window.FindResource('NavBtn') } catch {}
+        $b.Margin = '0,0,0,4'; $b.Uid = $sec[0]
         $bp = New-Object System.Windows.Controls.StackPanel; $bp.Orientation = 'Horizontal'
-        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $sec[1]; $ic.FontFamily = 'Segoe MDL2 Assets'; $ic.Width = 24; $ic.VerticalAlignment = 'Center'
+        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $sec[1]; $ic.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $ic.FontSize = 15; $ic.Width = 30; $ic.VerticalAlignment = 'Center'
         $tx = New-Object System.Windows.Controls.TextBlock; $tx.Text = (T $sec[2]); $tx.VerticalAlignment = 'Center'
         [void]$bp.Children.Add($ic); [void]$bp.Children.Add($tx); $b.Content = $bp
-        $b.Add_Click({ Select-SetSection ([string]$this.Tag) })
+        $b.Add_Click({ Select-SetSection ([string]$this.Uid) })
         [void]$nav.Children.Add($b)
     }
     $nb.Child = $nav; [void]$g.Children.Add($nb)
-    $right = New-Object System.Windows.Controls.DockPanel; [System.Windows.Controls.Grid]::SetColumn($right, 1)
-    $rb = New-Object System.Windows.Controls.Border; $rb.Background = Br '#0C1A12'; $rb.BorderBrush = Br '#1D4A31'; $rb.BorderThickness = '0,1,0,0'; $rb.Padding = '20,10'; $rb.Visibility = 'Collapsed'
+    $right = New-Object System.Windows.Controls.DockPanel; [System.Windows.Controls.Grid]::SetColumn($right, 1); $right.Margin = '14,14,14,14'
+    $rb = New-Object System.Windows.Controls.Border; $rb.CornerRadius = '16'; $rb.Margin = '0,12,0,0'; $rb.Padding = '18,10'; $rb.Visibility = 'Collapsed'
+    $rb.Background = Br '#B8123826'; $rb.BorderBrush = Br '#5534D399'; $rb.BorderThickness = '1'
     [System.Windows.Controls.DockPanel]::SetDock($rb, 'Bottom')
     $rdp = New-Object System.Windows.Controls.DockPanel
     $rbtn = New-SetButton 'Перезапустить сейчас' 'restart' 'BtnGreen'; $rbtn.Margin = '12,0,0,0'; [System.Windows.Controls.DockPanel]::SetDock($rbtn, 'Right')
     $rtx = New-Tb (T 'Тема, шрифт и анимация применятся после перезапуска программы.') 13 '#4BE38A'; $rtx.VerticalAlignment = 'Center'
     [void]$rdp.Children.Add($rbtn); [void]$rdp.Children.Add($rtx); $rb.Child = $rdp
     [void]$right.Children.Add($rb)
-    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Padding = '26,20,26,20'
-    [void]$right.Children.Add($sv); [void]$g.Children.Add($right)
+    # Содержимое раздела - в стеклянной карточке.
+    $card = New-Object System.Windows.Controls.Border; $card.CornerRadius = '22'; $card.BorderThickness = '1'; $card.Padding = '6'
+    try { $card.BorderBrush = $script:Window.FindResource('GlassBorder'); $card.Background = $script:Window.FindResource('GlassBg') } catch { $card.Background = Br '#B8102521' }
+    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Padding = '22,18,22,18'
+    $card.Child = $sv
+    [void]$right.Children.Add($card); [void]$g.Children.Add($right)
     $win.Content = $g
     $script:SetW = @{ Win = $win; Host = $sv; Nav = $nav; Restart = $rb; Cur = '' }
     $win.Add_Closed({ $script:SetW = $null })
@@ -236,19 +251,19 @@ $script:UI.BtnHelpTop.Add_Click({ try { Show-SettingsWindow 'help' } catch { Sho
 # ------------------------------------------------------------------------------------
 $script:TourSteps = @(
     @('', 'Какой режим вам удобнее?', 'Простой - большие кнопки и только безопасные действия, если вы не разбираетесь в компьютерах. Pro - все инструменты для мастера: диски, принтеры, сеть, реестр. Выбор можно поменять в любой момент кнопкой внизу меню или в настройках.'),
-    @('BtnSimpleCheck', 'Проверить компьютер', 'Главная кнопка. За минуту Syswell проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.'),
-    @('BtnSimpleProblem', 'Что-то не работает', 'Выберите, что случилось: тормозит, нет интернета, не печатает. Syswell пойдёт по шагам от простого к сложному и спросит, помогло ли.'),
-    @('ExpLog', 'Журнал', 'Здесь видно, что программа делает прямо сейчас. Если что-то пошло не так, кнопка «Сообщить об ошибке» соберёт сведения для мастера.'),
+    @('BtnHeroCheck', 'Проверить компьютер', 'Главная кнопка. За минуту Supernova проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.'),
+    @('BtnSimpleProblem', 'Что-то не работает', 'Выберите, что случилось: тормозит, нет интернета, не печатает. Supernova пойдёт по шагам от простого к сложному и спросит, помогло ли.'),
+    @('StatusBar', 'Журнал', 'Здесь видно, что программа делает прямо сейчас. Если что-то пошло не так, кнопка «Сообщить об ошибке» соберёт сведения для мастера.'),
     @('BtnMode', 'Простой режим и Pro', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть, реестр, «Переезд».'),
     @('NavNet', 'Сетевое обслуживание', 'В режиме Pro раздел «Сеть» находит компьютеры вашей сети и обслуживает их все сразу: исправление Windows, драйверы, программы, принтеры, выключение после работы. Можно поставить по расписанию и получать отчёты в Telegram.', 'pro'),
     @('LangPanel', 'Язык программы', 'Здесь можно переключить язык: русский, казахский или английский. Язык меняется сразу.'),
     @('TopIcons', 'Настройки и помощь', 'Значок «⚙» справа вверху открывает настройки: тема, уведомления, обновления и безопасность. Значок «?» рядом - помощь и ответы на частые вопросы.'),
-    @('TbAppVersionFooter', 'Версия и обновления', 'Syswell обновляется сам при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».')
+    @('TbAppVersionFooter', 'Версия и обновления', 'Supernova обновляется сама при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».')
 )
 function Get-TourElement([string]$name) {
     if (-not $name) { return $null }
     if ($name -eq 'LangPanel') { try { return $script:UI.BtnLangRu.Parent } catch { return $null } }
-    if ($name -eq 'NavNet') { foreach ($it in $script:UI.Nav.Items) { if ([string]$it.Tag -eq 'Net') { return $it } }; return $null }
+    if ($name -eq 'NavNet') { foreach ($it in $script:UI.Nav.Items) { if ([string]$it.Tag -eq 'Tools') { return $it } }; return $null }
     return $script:UI[$name]
 }
 function Start-Tour([bool]$NoSave = $false) {
@@ -280,7 +295,7 @@ function Start-Tour([bool]$NoSave = $false) {
             $t = $script:Tour; if (-not $t) { return }
             $m = [string]$this.Tag; $t.Chosen = $m
             # Выбор режима в обучении только для текущего запуска; настройка открытия остаётся в «Общих».
-            # Чтобы Syswell всегда открывался в этом режиме, выберите его в «Настройки → Общие → При запуске открывать».
+            # Чтобы Supernova всегда открывался в этом режиме, выберите его в «Настройки → Общие → При запуске открывать».
             foreach ($x in $this.Parent.Children) { try { $x.Style = $script:Window.FindResource($(if ($x -eq $this) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} }
             Show-TourStep ($t.I + 1)
         })

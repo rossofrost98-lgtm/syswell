@@ -2,15 +2,15 @@
 """Сборка dist/WinHelper.ps1 из модулей src/ (UTF-8 с BOM, CRLF).
 
 Крупные данные (иконка, базы, recovery-помощники) НЕ встраиваются в скрипт, а
-выносятся в dist/Syswell.dat. Иначе антивирус (AMSI) видит в скрипте большие
+выносятся в dist/Supernova.dat. Иначе антивирус (AMSI) видит в скрипте большие
 base64/JSON-блоки и блокирует запуск (ScriptContainedMaliciousContent). Файл
-Syswell.dat читается скриптом как данные (см. src/00b_loader.ps1) и не
+Supernova.dat читается скриптом как данные (см. src/00b_loader.ps1) и не
 разбирается как код, поэтому ложного срабатывания нет."""
 import os, re, sys, base64
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = os.path.join(ROOT, 'src')
-# SYSWELL_MIN=1: та же сборка, но без строк-комментариев (dist/Syswell.min.ps1, встраивается в Syswell.exe).
-MIN = os.environ.get('SYSWELL_MIN') == '1'
+# SUPERNOVA_MIN=1: та же сборка, но без строк-комментариев (dist/Supernova.min.ps1, встраивается в Supernova.exe).
+MIN = os.environ.get('SUPERNOVA_MIN') == '1'
 if MIN:
     sys.path.insert(0, os.path.join(ROOT, 'tools'))
     from minify_ps import minify
@@ -33,7 +33,7 @@ def embed(var, body):
     assert not re.search(r"(?m)^'@", body), 'here-string terminator inside ' + var
     return "$script:%s = @'\n%s\n'@\n" % (var, body)
 
-# --- Крупные данные выносятся в Syswell.dat; в скрипте остаётся вызов Get-SwAsset. ---
+# --- Крупные данные выносятся в Supernova.dat; в скрипте остаётся вызов Get-SwAsset. ---
 ASSETS = []  # (name, value) в порядке добавления
 def asset(name, value):
     for ln in value.split('\n'):
@@ -41,7 +41,7 @@ def asset(name, value):
     ASSETS.append((name, value))
     return "$script:%s = (Get-SwAsset '%s')\n" % (name, name)
 
-# Базы (ошибки/команды/программы): в Syswell.dat как JSON, в скрипте читаются через Get-SwAsset (см. 20_data.ps1).
+# Базы (ошибки/команды/программы): в Supernova.dat как JSON, в скрипте читаются через Get-SwAsset (см. 20_data.ps1).
 for name, f in (('ErrorDb', 'data/err.json'), ('WinRDb', 'data/winr.json'), ('AppDb', 'data/apps.json')):
     j = open(os.path.join(S, f), encoding='utf-8').read().strip()
     ASSETS.append((name, j))
@@ -51,24 +51,24 @@ assert 'Get-SwAsset' in data, '20_data.ps1 должен читать базы ч
 icon_png = os.path.join(S, 'data', 'icon.png')
 icon_part = ''
 if os.path.exists(icon_png):
-    icon_part = "# Иконка программы (PNG 256x256, base64 в Syswell.dat)\n" + \
+    icon_part = "# Иконка программы (PNG 256x256, base64 в Supernova.dat)\n" + \
         asset('IconB64', base64.b64encode(open(icon_png, 'rb').read()).decode('ascii'))
 
 lang_part = embed('LangJson', open(os.path.join(S, 'data', 'lang.json'), encoding='utf-8').read())
-# Меню восстановления (WinPE/WinRE): .cmd в кодировке русской консоли CP866, CRLF, внутри base64 (в Syswell.dat).
+# Меню восстановления (WinPE/WinRE): .cmd в кодировке русской консоли CP866, CRLF, внутри base64 (в Supernova.dat).
 def rec_b64(name):
     t = open(os.path.join(S, 'recovery', name), encoding='utf-8').read().replace('\r\n', '\n').replace('\n', '\r\n')
     return base64.b64encode(t.encode('cp866')).decode('ascii')
-lang_part += "# Меню восстановления и сборщик флешки (CP866, base64 в Syswell.dat)\n"
+lang_part += "# Меню восстановления и сборщик флешки (CP866, base64 в Supernova.dat)\n"
 lang_part += asset('RecoveryCmdB64', rec_b64('recovery.cmd'))
 lang_part += asset('MakeUsbB64', rec_b64('make_usb.cmd'))
 # Сервер сетевой загрузки (C#, компилируется Add-Type при включении)
-lang_part += embed('PxeCs', rd('pxe/SyswellPxe.cs'))
+lang_part += embed('PxeCs', rd('pxe/SupernovaPxe.cs'))
 # Анимация «паутина» во время работы (C#, компилируется в фоне при старте)
-lang_part += embed('WebCs', rd('web/SyswellWeb.cs'))
+lang_part += embed('WebCs', rd('web/SupernovaWeb.cs'))
 # Что нового в этой версии (окно после обновления)
 lang_part += embed('WhatsNew', open(os.path.join(S, 'data', 'whatsnew.txt'), encoding='utf-8').read())
-# Окно Syswell Recovery (HTA, UTF-8 с BOM) — base64 в Syswell.dat
+# Окно Supernova Recovery (HTA, UTF-8 с BOM) — base64 в Supernova.dat
 lang_part += asset('RecoveryHtaB64', base64.b64encode(open(os.path.join(S, 'recovery', 'recovery.hta'), 'rb').read()).decode('ascii'))
 parts = [rd('00_header.ps1').rstrip() + '\n', rd('00b_loader.ps1'), rd('10_core.ps1'), icon_part, data, lang_part, rd('30_actions.ps1'),
          '\n# ------------------------------------------------------------------------------------\n#  Фоновый исполнитель (отдельный поток)\n# ------------------------------------------------------------------------------------\n' + embed('WorkerCode', rd('40_worker.ps1')),
@@ -78,7 +78,7 @@ full = '\n'.join(p.rstrip('\n') + '\n' for p in parts)
 
 # Выносим из собранного скрипта встроенный C# (компилируется Add-Type) и шаблоны сетевой
 # переустановки. Иначе антивирус (AMSI) видит «C#-сервер + загрузку-и-запуск» и считает
-# скрипт RAT-вирусом (Trojan:Win32/AsyncRAT). В Syswell.dat это просто данные.
+# скрипт RAT-вирусом (Trojan:Win32/AsyncRAT). В Supernova.dat это просто данные.
 #   HERE_EXT  - текст, где перевод строк не важен (C#, PS, XML): читается Get-SwAsset.
 #   BIN_EXT   - .cmd для WinPE, где важны CRLF: хранится base64, читается Get-SwText.
 HERE_EXT = ['PxeCs', 'WebCs', 'StressCs', 'PxeClient', 'PxeUnattend', 'PxeReadyPs', 'PxeNextBoot']
@@ -112,18 +112,18 @@ for _need in HERE_EXT + BIN_EXT:
     assert _got.count(_need) == 1, 'ассет %s встречается %d раз' % (_need, _got.count(_need))
 
 full = full.replace('\n', '\r\n')
-out = os.path.join(ROOT, 'dist', 'Syswell.min.ps1' if MIN else 'WinHelper.ps1')
+out = os.path.join(ROOT, 'dist', 'Supernova.min.ps1' if MIN else 'WinHelper.ps1')
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, 'w', encoding='utf-8-sig', newline='') as f:
     f.write(full)
 
-# dist/Syswell.dat: крупные данные, одинаковы для обычной и минифицированной сборки (UTF-8 без BOM, LF).
+# dist/Supernova.dat: крупные данные, одинаковы для обычной и минифицированной сборки (UTF-8 без BOM, LF).
 datlines = []
 for name, value in ASSETS:
     datlines.append('===SWASSET %s===' % name)
     datlines.append(value)
 datlines.append('===SWASSET END===')
-dat = os.path.join(ROOT, 'dist', 'Syswell.dat')
+dat = os.path.join(ROOT, 'dist', 'Supernova.dat')
 with open(dat, 'w', encoding='utf-8', newline='\n') as f:
     f.write('\n'.join(datlines) + '\n')
 
@@ -133,4 +133,4 @@ assert maxlen < 4000, 'слишком длинная строка в сборк�
 print('built', out, full.count('\r\n'), 'lines; dat', len(ASSETS), 'assets; maxline', maxlen)
 if not MIN:
     import subprocess
-    subprocess.check_call([sys.executable, '-I', os.path.abspath(__file__)], env=dict(os.environ, SYSWELL_MIN='1'))
+    subprocess.check_call([sys.executable, '-I', os.path.abspath(__file__)], env=dict(os.environ, SUPERNOVA_MIN='1'))

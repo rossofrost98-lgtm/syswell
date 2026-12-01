@@ -67,16 +67,15 @@ function Set-AppLang([string]$lang) {
     try { Set-UiTextsLang $from $lang } catch { Append-Log ('Смена языка: ' + $_.Exception.Message) }
     try { Set-ActionsLang } catch {}
     # Тексты, которые программа ставит сама.
-    try { $script:UI.TbAppVersionFooter.Text = (T 'Версия') + ' ' + $script:AppVersion } catch {}
-    try {
-        if ($script:Mode -eq 'pro') { $script:UI.TbModeName.Text = (T 'Режим: Pro. Доступны все инструменты.'); $script:UI.BtnMode.Content = (T 'Перейти в простой режим') }
-        else { $script:UI.TbModeName.Text = (T 'Режим: простой. Большие кнопки и только безопасные действия.'); $script:UI.BtnMode.Content = (T 'Перейти в режим Pro') }
-    } catch {}
+    try { $script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + '  ' + [char]0x2022 + '  Windows 10/11' } catch {}
+    try { Update-ModeCard } catch {}
+    $script:SearchIdx = $null
+    try { Update-Overview } catch {}
     try { if ($script:FixReady) { Build-FixList } } catch {}
     foreach ($p in @(@('BtnLangRu', 'ru'), @('BtnLangKk', 'kk'), @('BtnLangEn', 'en'))) {
         $b = $script:UI[$p[0]]
         if ($p[1] -eq $lang) { $b.Foreground = Br '#3DDC84'; $b.BorderBrush = Br '#3DDC84'; $b.FontWeight = 'Bold' }
-        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.ClearValue([System.Windows.Controls.Control]::FontWeightProperty) }
+        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.FontWeight = 'SemiBold' }
     }
     try { Write-SpeedLog ('смена языка ' + $from + ' -> ' + $lang + ': ' + $sw.ElapsedMilliseconds + ' мс') } catch {}
 }

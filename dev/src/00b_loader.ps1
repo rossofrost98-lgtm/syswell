@@ -1,17 +1,17 @@
 ﻿# ------------------------------------------------------------------------------------
-#  Загрузка крупных данных из файла Syswell.dat (рядом со скриптом)
+#  Загрузка крупных данных из файла Supernova.dat (рядом со скриптом)
 # ------------------------------------------------------------------------------------
 #  Иконка, базы (ошибки/команды/программы) и recovery-помощники (.cmd/.hta) хранятся
-#  НЕ внутри этого скрипта, а в отдельном файле Syswell.dat. Иначе антивирус (AMSI)
+#  НЕ внутри этого скрипта, а в отдельном файле Supernova.dat. Иначе антивирус (AMSI)
 #  видит в скрипте большие base64/JSON-блоки и принимает его за вредоносный, блокируя
-#  запуск ещё до разбора (ScriptContainedMaliciousContent). Файл Syswell.dat просто
+#  запуск ещё до разбора (ScriptContainedMaliciousContent). Файл Supernova.dat просто
 #  читается как данные и не разбирается как код, поэтому ложного срабатывания нет.
 function Get-SwData {
     if ($null -ne $script:SwData) { return }
     $script:SwData = @{}
     $swBase = if ($PSCommandPath) { Split-Path -LiteralPath $PSCommandPath } else { $PSScriptRoot }
     if (-not $swBase) { return }
-    $swFile = Join-Path $swBase 'Syswell.dat'
+    $swFile = Join-Path $swBase 'Supernova.dat'
     if (-not (Test-Path -LiteralPath $swFile)) { return }
     try {
         $cur = $null
@@ -36,7 +36,7 @@ function Get-SwAsset([string]$swName) {
     return $swV
 }
 # Get-SwText: для данных, где важны точные байты и переводы строк (CRLF в .cmd для WinPE).
-# Такие активы хранятся в Syswell.dat как base64 и распаковываются байт-в-байт.
+# Такие активы хранятся в Supernova.dat как base64 и распаковываются байт-в-байт.
 function Get-SwText([string]$swName) {
     $swB = Get-SwAsset $swName
     if (-not $swB) { return '' }

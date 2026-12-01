@@ -396,7 +396,7 @@ function ConvertTo-ReportHtml {
     $html = @"
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<title>Отчёт Syswell</title>
+<title>Отчёт Supernova</title>
 <style>
 body { font-family: Segoe UI, Arial, sans-serif; background:#F3F5F9; color:#1F2A44; margin:0; padding:24px; }
 .card { background:#fff; border:1px solid #DDE3EE; border-radius:8px; padding:18px 22px; max-width:900px; margin:0 auto 16px auto; }
@@ -409,7 +409,7 @@ td.mk { color:#6B7488; width:220px; }
 </style></head>
 <body>
 <div class="card">
-<h1>Отчёт Syswell</h1>
+<h1>Отчёт Supernova</h1>
 <div class="sub">Этот файл можно открыть в любом браузере, сохранить или отправить.</div>
 <table>$($metaText)</table>
 </div>

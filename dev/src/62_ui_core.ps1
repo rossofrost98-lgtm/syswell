@@ -3,6 +3,8 @@
 # ------------------------------------------------------------------------------------
 $script:UiCfg = Get-Cfg
 $script:Theme = [string]$script:UiCfg['Theme']; if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
+# Фон: живая «туманность» или строгий (неподвижный градиент без анимации).
+$script:BgPlain = ([string]$script:UiCfg['Bg'] -eq 'plain')
 $script:Lang = [string]$script:UiCfg['Lang']; if ($script:Lang -notin 'en', 'kk') { $script:Lang = 'ru' }
 $script:LightMap = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 foreach ($pair in @(
@@ -14,12 +16,58 @@ foreach ($pair in @(
     '#2A0F0F=#FDEAEA', '#0C1F14=#E1F2E8', '#A3E635=#5E8F0A', '#22D3EE=#0E8FA6', '#38BDF8=#0B7FB8', '#0EA5E9=#0B7FB8')) {
     $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
 }
+# Дизайн 2026, светлая тема: серо-зелёный фон окна, белые стеклянные карточки и меню.
+foreach ($pair in @('#040A09=#E3EAE7', '#071311=#E9F0ED', '#030706=#DFE7E3', '#102521=#FFFFFF', '#0A1714=#FAFCFB', '#0C1A17=#FFFFFF', '#081110=#FAFCFB', '#123826=#E6F5EC', '#0A1D15=#F2FAF5')) {
+    $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
+}
+# Светлая тема, стекло: карточки и меню полупрозрачные белые, сквозь них виден фон (точное совпадение #AARRGGBB).
+$script:LightMapA = @{ '#B8102521' = '#8CFFFFFF'; '#A60A1714' = '#70FAFCFB'; '#C80C1A17' = '#94FFFFFF'; '#C8081110' = '#78FAFCFB'; '#4D0A1714' = '#52FFFFFF' }
+# Светлая тема для цветов, которых нет в таблице (дизайн 2026, в том числе полупрозрачные #AARRGGBB):
+# тёмные фоны становятся светлыми, светлый текст - тёмным, яркие акценты остаются как есть.
+function Convert-HueToRgb([double]$p, [double]$q, [double]$t) {
+    if ($t -lt 0.0) { $t = $t + 1.0 }
+    if ($t -gt 1.0) { $t = $t - 1.0 }
+    if ($t -lt (1.0 / 6.0)) { return ($p + ($q - $p) * 6.0 * $t) }
+    if ($t -lt 0.5) { return $q }
+    if ($t -lt (2.0 / 3.0)) { return ($p + ($q - $p) * ((2.0 / 3.0) - $t) * 6.0) }
+    return $p
+}
+function Convert-ToLightColor([string]$rgb) {
+    $r = [Convert]::ToInt32($rgb.Substring(0, 2), 16) / 255.0; $g = [Convert]::ToInt32($rgb.Substring(2, 2), 16) / 255.0; $b = [Convert]::ToInt32($rgb.Substring(4, 2), 16) / 255.0
+    $mx = [Math]::Max($r, [Math]::Max($g, $b)); $mn = [Math]::Min($r, [Math]::Min($g, $b)); $l = ($mx + $mn) / 2
+    $h = 0.0; $s = 0.0
+    if ($mx -ne $mn) {
+        $d = $mx - $mn; $s = $(if ($l -gt 0.5) { $d / (2 - $mx - $mn) } else { $d / ($mx + $mn) })
+        if ($mx -eq $r) { $h = ($g - $b) / $d + $(if ($g -lt $b) { 6 } else { 0 }) } elseif ($mx -eq $g) { $h = ($b - $r) / $d + 2 } else { $h = ($r - $g) / $d + 4 }
+        $h = $h / 6
+    }
+    if ($l -lt 0.36) { $l = 0.985 - $l * 0.55; $s = [Math]::Min($s, 0.35) }
+    elseif ($l -gt 0.84 -or ($l -gt 0.62 -and $s -lt 0.45)) { $l = [Math]::Max(0.10, 1.04 - $l); $s = [Math]::Min($s, 0.3) }
+    elseif ($s -ge 0.45) { $l = [Math]::Max(0.30, [Math]::Min(0.42, $l - 0.12)); $s = [Math]::Min($s, 0.62) }
+    else { return $rgb }
+    $q = $(if ($l -lt 0.5) { $l * (1 + $s) } else { $l + $s - $l * $s }); $p = 2 * $l - $q
+    $o = @((Convert-HueToRgb $p $q ($h + (1.0 / 3.0))), (Convert-HueToRgb $p $q $h), (Convert-HueToRgb $p $q ($h - (1.0 / 3.0))))
+    $o = foreach ($c0 in $o) { [int][Math]::Round(255.0 * [Math]::Max(0.0, [Math]::Min(1.0, [double]$c0))) }
+    return ('{0:X2}{1:X2}{2:X2}' -f $o[0], $o[1], $o[2])
+}
+# Цвета прежних версий, которых нет в таблице, в светлой теме не меняются (как раньше).
+foreach ($c0 in @('#030504', '#03140B', '#0B7A3B', '#0B7FB8', '#0E8FA6', '#0F1412', '#13201A', '#138A4A', '#15803D', '#17944F', '#1B3427', '#1E3A2A', '#1F2A44', '#1F9D55', '#1FBF64', '#1FBF68', '#22C55E', '#2BB866', '#2E7D32', '#3B4942', '#47564F', '#4A5952', '#56655E', '#5E6E66', '#5E8F0A', '#65736C', '#66746D', '#6B7488', '#6F8A7C', '#7A4800', '#7F9A8B', '#9AD3B1', '#9FB5A8', '#A86400', '#C0392B', '#C2410C', '#C3CFC8', '#C55A11', '#C62828', '#C9D6CF', '#D2DCD6', '#D3EFDF', '#D9534A', '#D9F7E5', '#DAE3DD', '#DDE3EE', '#E1EDE6', '#E1F2E8', '#E3EBE6', '#E5484D', '#E5C285', '#E8EEEA', '#E8F5EE', '#EEF1F6', '#F3F5F9', '#F3F6F4', '#F3F7F4', '#F7FAF8', '#FDEAEA', '#FFF2D9', '#FFFFFF')) { if (-not $script:LightMap.ContainsKey($c0)) { $script:LightMap[$c0] = $c0 } }
 function Get-ThemeColor([string]$hex) {
-    if ($script:Theme -eq 'light') { $k = $hex.ToUpperInvariant(); if ($script:LightMap.ContainsKey($k)) { return $script:LightMap[$k] } }
+    if ($script:Theme -eq 'light') {
+        $k = $hex.ToUpperInvariant()
+        if ($script:LightMapA.ContainsKey($k)) { return $script:LightMapA[$k] }
+        if ($k.Length -eq 9) {
+            $rgb = '#' + $k.Substring(3)
+            if ($script:LightMap.ContainsKey($rgb)) { return '#' + $k.Substring(1, 2) + $script:LightMap[$rgb].Substring(1) }
+            return '#' + $k.Substring(1, 2) + (Convert-ToLightColor $k.Substring(3))
+        }
+        if ($script:LightMap.ContainsKey($k)) { return $script:LightMap[$k] }
+        if ($k.Length -eq 7) { return '#' + (Convert-ToLightColor $k.Substring(1)) }
+    }
     return $hex
 }
 if ($script:Theme -eq 'light') {
-    $script:Xaml = [regex]::Replace($script:Xaml, '#[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
+    $script:Xaml = [regex]::Replace($script:Xaml, '#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
 }
 # Раздел словаря переводов (например 'kk' или 'actions_en') копируется в словарь $to (ключ -> значение).
 # Ускорение: JavaScriptSerializer разбирает lang.json в разы быстрее, чем ConvertFrom-Json в Windows PowerShell 5.1
@@ -76,9 +124,9 @@ if ($script:Lang -ne 'ru') { try { Set-ActionsLang } catch {} }
 
 [xml]$xamlDoc = $script:Xaml
 $xmlReader = New-Object System.Xml.XmlNodeReader $xamlDoc
-# Своя группа на панели задач: без этого Windows показывает значок powershell.exe, а не Syswell.
+# Своя группа на панели задач: без этого Windows показывает значок powershell.exe, а не Supernova.
 # Компиляция C# при каждом запуске занимает до секунды, поэтому готовая библиотека
-# сохраняется в %LOCALAPPDATA%\Syswell\cache и со второго запуска просто загружается.
+# сохраняется в %LOCALAPPDATA%\Supernova\cache и со второго запуска просто загружается.
 # Имя пользователя на любом языке: пути с буквами не из латиницы компилятору C# (Add-Type) отдаём
 # в коротком виде 8.3 (C:\Users\9B4F~1\...). Если короткого имени нет, кэш не используется.
 function Get-AsciiPath([string]$p) {
@@ -90,7 +138,7 @@ try { foreach ($v in 'TEMP', 'TMP') { $tv = [Environment]::GetEnvironmentVariabl
 function Get-TypeCachePath([string]$name, [string]$code) {
     $md5 = [System.Security.Cryptography.MD5]::Create()
     $h = ([BitConverter]::ToString($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($code))) -replace '-', '').Substring(0, 12)
-    $dir = Join-Path $env:LOCALAPPDATA 'Syswell\cache'
+    $dir = Join-Path $env:LOCALAPPDATA 'Supernova\cache'
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
     $dir = Get-AsciiPath $dir; if (-not $dir) { return $null }
     return (Join-Path $dir ($name + '_' + $h + '.dll'))
@@ -105,7 +153,7 @@ $script:LoadCachedType = {
     }
     $p = @{ ErrorAction = 'Stop' }
     if ($refs) { $p['ReferencedAssemblies'] = $refs }
-    if ($isMember) { $p['Namespace'] = 'Syswell'; $p['Name'] = 'Shell'; $p['MemberDefinition'] = $code } else { $p['TypeDefinition'] = $code }
+    if ($isMember) { $p['Namespace'] = 'Supernova'; $p['Name'] = 'Shell'; $p['MemberDefinition'] = $code } else { $p['TypeDefinition'] = $code }
     if ($dll) {
         try { Add-Type @p -OutputAssembly $dll -OutputType Library } catch { $dll = $null }
         if ($dll -and -not ($typeName -as [type]) -and (Test-Path -LiteralPath $dll)) { try { Add-Type -Path $dll -ErrorAction Stop } catch {} }
@@ -114,17 +162,136 @@ $script:LoadCachedType = {
     Add-Type @p
     return 'собран без кэша'
 }
-$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'
+$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size);'
 try {
     $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
-    [void](& $script:LoadCachedType 'Syswell.Shell' $dllShell $script:ShellCs $null $true)
-    [void][Syswell.Shell]::SetCurrentProcessExplicitAppUserModelID('Syswell.App')
+    [void](& $script:LoadCachedType 'Supernova.Shell' $dllShell $script:ShellCs $null $true)
+    [void][Supernova.Shell]::SetCurrentProcessExplicitAppUserModelID('Supernova.App')
+    # Чёткий текст на любом мониторе: программа сама масштабируется под каждый экран (Per-Monitor v2),
+    # а не растягивается Windows картинкой (из-за этого шрифт был размыт на втором мониторе с другим масштабом).
+    # Работает в паре с переключателем DoNotScaleForDpiChanges=false в начале программы.
+    $script:DpiMode = 'system'
+    try { if ([Supernova.Shell]::SetProcessDpiAwarenessContext([IntPtr](-4))) { $script:DpiMode = 'pmv2' } } catch {}
+    if ($script:DpiMode -eq 'system') { try { if ([Supernova.Shell]::SetProcessDpiAwareness(2) -eq 0) { $script:DpiMode = 'pm' } } catch {} }
 } catch {}
 Mark-Boot 'shell'
+# Тёмная полоса заголовка окна (Windows 10 20H1+ и 11) в тёмной теме, чтобы окно не выглядело белым сверху.
+function Set-DarkTitleBar($win) {
+    if ($script:Theme -eq 'light') { return }
+    try {
+        $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+        $v = 1; if ([Supernova.Shell]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) -ne 0) { [void][Supernova.Shell]::DwmSetWindowAttribute($h, 19, [ref]$v, 4) }
+        $c = 0x00090A04; [void][Supernova.Shell]::DwmSetWindowAttribute($h, 35, [ref]$c, 4)
+    } catch {}
+}
+# Прозрачная верхняя полоса окна: фон приложения идёт до самого верха, системная полоса скрыта.
+# Свои кнопки-кружки справа: жёлтая сворачивает, синяя разворачивает, красная закрывает.
+$script:CapH = 40
+$script:CapBtnXaml = @'
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Border x:Name="bd" Width="34" Height="32" CornerRadius="10" Margin="3,0" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="bd" Property="Background" Value="HOVERBG"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="White" BlurRadius="14" ShadowDepth="0" Opacity="0.18"/></Setter.Value></Setter>
+    </Trigger>
+    <MultiTrigger>
+      <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="close"/></MultiTrigger.Conditions>
+      <Setter TargetName="bd" Property="Background" Value="#E8484D"/>
+      <Setter TargetName="bd" Property="BorderBrush" Value="#F06A6E"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#E8484D" BlurRadius="18" ShadowDepth="0" Opacity="0.55"/></Setter.Value></Setter>
+    </MultiTrigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.8"/></Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+'@
+function Set-GlassChrome($win) {
+    try {
+        $wc = New-Object System.Windows.Shell.WindowChrome
+        $wc.CaptionHeight = $script:CapH - 4; $wc.ResizeBorderThickness = '6'; $wc.GlassFrameThickness = '0,0,0,1'
+        $wc.UseAeroCaptionButtons = $false; $wc.CornerRadius = '0'
+        [System.Windows.Shell.WindowChrome]::SetWindowChrome($win, $wc)
+        return $true
+    } catch { return $false }
+}
+function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
+    if (-not ($root -is [System.Windows.Controls.Grid])) { return }
+    if (-not (Set-GlassChrome $win)) { return }
+    # Содержимое опускаем на высоту полосы, фон (прямоугольники и туманность) остаётся во всё окно.
+    foreach ($c in @($root.Children)) {
+        if ($c -is [System.Windows.Shapes.Rectangle] -or ($c -is [System.Windows.Controls.ContentControl] -and $c.Name -eq 'AuroraHost') -or $c.GetType().FullName -like 'SupernovaUi.*') { continue }
+        $m = $c.Margin; $c.Margin = New-Object System.Windows.Thickness($m.Left, ($m.Top + $script:CapH - 8), $m.Right, $m.Bottom)
+    }
+    $bar = New-Object System.Windows.Controls.DockPanel
+    $bar.Height = $script:CapH; $bar.VerticalAlignment = 'Top'; $bar.LastChildFill = $true
+    [System.Windows.Controls.Panel]::SetZIndex($bar, 1000)
+    if ($root.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($bar, $root.ColumnDefinitions.Count) }
+    if ($root.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($bar, $root.RowDefinitions.Count) }
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,4,10,0'; $btns.VerticalAlignment = 'Center'
+    [System.Windows.Controls.DockPanel]::SetDock($btns, 'Right')
+    $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml.Replace('HOVERBG', $(if ($script:Theme -eq 'light') { '#F2FFFFFF' } else { '#3DFFFFFF' })))
+    # Стеклянные квадратные кнопки со значками (нейтральное стекло, без оттенка); «Закрыть» краснеет при наведении.
+    $defs = @(@('min', [string][char]0xE921, 'Свернуть', 'Убрать окно вниз, на панель задач'), @('max', [string][char]0xE922, 'Развернуть', 'Развернуть окно на весь экран'), @('close', [string][char]0xE8BB, 'Закрыть', 'Закрыть окно'))
+    $lightCap = ($script:Theme -eq 'light')
+    $capBg = $script:BC.ConvertFromString($(if ($lightCap) { '#A6FFFFFF' } else { '#1FFFFFFF' }))
+    $capBd = $script:BC.ConvertFromString($(if ($lightCap) { '#E6FFFFFF' } else { '#33FFFFFF' }))
+    $capFg = $script:BC.ConvertFromString($(if ($lightCap) { '#1E2A25' } else { '#E6F0EB' }))
+    foreach ($d in $defs) {
+        if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
+        if ($d[0] -eq 'max' -and $win.ResizeMode -eq 'CanMinimize') { continue }
+        $b = New-Object System.Windows.Controls.Button
+        $b.Template = $tpl; $b.Background = $capBg; $b.BorderBrush = $capBd; $b.Foreground = $capFg; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
+        $hasT = [bool](Get-Command T -ErrorAction SilentlyContinue)
+        $cp = New-Object System.Windows.Controls.StackPanel; $cp.Orientation = 'Horizontal'
+        $gi = New-Object System.Windows.Controls.TextBlock; $gi.Text = $d[1]; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.FontSize = 11; $gi.VerticalAlignment = 'Center'
+        $lt = New-Object System.Windows.Controls.TextBlock; $lt.Text = $(if ($hasT) { T $d[2] } else { $d[2] }); $lt.Visibility = 'Collapsed'
+        [void]$cp.Children.Add($gi); [void]$cp.Children.Add($lt); $b.Content = $cp
+        $b.ToolTip = $(if ($hasT) { T $d[3] } else { $d[3] })
+        [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
+        $b.Add_Click({ param($s, $e)
+            $w = [System.Windows.Window]::GetWindow($s)
+            switch ([string]$s.Tag) {
+                'min' { $w.WindowState = 'Minimized' }
+                'max' { if ($w.WindowState -eq 'Maximized') { $w.WindowState = 'Normal' } else { $w.WindowState = 'Maximized' } }
+                'close' { $w.Close() }
+            } })
+        [void]$btns.Children.Add($b)
+    }
+    [void]$bar.Children.Add($btns)
+    # Заголовок: искра, «Supernova» крупно и название окна.
+    $tp = New-Object System.Windows.Controls.StackPanel; $tp.Orientation = 'Horizontal'; $tp.VerticalAlignment = 'Center'; $tp.Margin = '16,2,0,0'; $tp.IsHitTestVisible = $false
+    if ($showTitle) {
+        $light = ($script:Theme -eq 'light')
+        $star = New-Object System.Windows.Shapes.Path; $star.Width = 15; $star.Height = 15; $star.Stretch = 'Fill'; $star.Margin = '0,0,8,0'; $star.VerticalAlignment = 'Center'
+        $star.Data = [System.Windows.Media.Geometry]::Parse('M 50,0 L 55.7,44.3 L 100,50 L 55.7,55.7 L 50,100 L 44.3,55.7 L 0,50 L 44.3,44.3 Z')
+        $sg = New-Object System.Windows.Media.LinearGradientBrush; $sg.StartPoint = '0,0'; $sg.EndPoint = '1,1'
+        [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#33F28C').Color), 0)); [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#996BFF').Color), 1))
+        $star.Fill = $sg; [void]$tp.Children.Add($star)
+        $name = New-Object System.Windows.Controls.TextBlock; $name.Text = 'Supernova'; $name.FontSize = 14; $name.FontWeight = 'SemiBold'; $name.VerticalAlignment = 'Center'
+        $name.Foreground = $script:BC.ConvertFromString($(if ($light) { '#1A2420' } else { '#F2FBF6' })); [void]$tp.Children.Add($name)
+        $rest = [string]$win.Title
+        foreach ($pre in @(($script:AppTitle + ': '), 'Supernova: ', 'Supernova')) { if ($rest.StartsWith($pre)) { $rest = $rest.Substring($pre.Length); break } }
+        if ($rest) {
+            $rest = $rest.Substring(0, 1).ToUpper() + $rest.Substring(1)
+            $sub = New-Object System.Windows.Controls.TextBlock; $sub.Text = '   ' + [char]0x2022 + '   ' + $rest; $sub.FontSize = 14; $sub.VerticalAlignment = 'Center'; $sub.TextTrimming = 'CharacterEllipsis'
+            $sub.Foreground = $script:BC.ConvertFromString($(if ($light) { '#3F4E48' } else { '#B9CCC2' })); [void]$tp.Children.Add($sub)
+        }
+    }
+    [void]$bar.Children.Add($tp)
+    [void]$root.Children.Add($bar)
+    # Развёрнутое окно Windows выдвигает за край экрана на толщину рамки: отступаем, чтобы ничего не обрезалось.
+    $win.Add_StateChanged({ param($s, $e)
+        try { foreach ($c in $s.Content.Children) { if ($c -is [System.Windows.Controls.DockPanel] -and $c.Height -eq $script:CapH) { foreach ($bb in $c.Children[0].Children) { if ([string]$bb.Tag -eq 'max') { $bb.Content.Children[0].Text = $(if ($s.WindowState -eq 'Maximized') { [string][char]0xE923 } else { [string][char]0xE922 }); $bb.Content.Children[1].Text = $(if ($s.WindowState -eq 'Maximized') { T 'Уменьшить' } else { T 'Развернуть' }) } } } } } catch {}
+        try { $r = $s.Content; if ($s.WindowState -eq 'Maximized') { $t = [System.Windows.SystemParameters]::WindowResizeBorderThickness; $r.Margin = New-Object System.Windows.Thickness(($t.Left + 4), ($t.Top + 4), ($t.Right + 4), ($t.Bottom + 4)) } else { $r.Margin = '0' } } catch {} })
+}
 # Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.
 $script:OsPs = $null
 try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
 $script:Window = [Windows.Markup.XamlReader]::Load($xmlReader)
+$script:Window.Add_SourceInitialized({ Set-DarkTitleBar $script:Window })
 Mark-Boot 'xaml'
 $script:UI = @{}
 foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="([^"]+)"')) {
@@ -237,7 +404,9 @@ function Open-Win([string]$cmd) {
 #  Запуск задач в фоне
 # ------------------------------------------------------------------------------------
 $script:dtChecks = New-DT -Names @('Level', 'Title', 'Details', 'Brush', 'ActionId', 'ActionLabel', 'ActionVis')
-$script:UI.LbChecks.ItemsSource = $script:dtChecks.DefaultView
+# В Pro свой вид списка: после проверки он сворачивается до замечаний и проблем.
+$script:dvChecksPro = New-Object System.Data.DataView($script:dtChecks)
+$script:UI.LbChecks.ItemsSource = $script:dvChecksPro
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
 # Понятные подписи кнопок для частых действий (вместо общего «Исправить»).
@@ -253,7 +422,7 @@ function Invoke-NextStep([string]$aid, [string]$checkTitle = '') {
     if ($aid -eq 'ui:clean') { Start-CleanScan; return }
     if ($aid -eq 'ui:eds') { Show-EdsDialog; return }
     if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)); return }
-    # Исправление из списка проверки: после него Syswell проверяет ещё раз и честно говорит, ушла ли проблема.
+    # Исправление из списка проверки: после него Supernova проверяет ещё раз и честно говорит, ушла ли проблема.
     if ($checkTitle -and $aid -ne 'reboot-now') { $script:FixBefore = @($checkTitle); $script:RecheckAfterJob = $true }
     Invoke-FixAction $aid
     if (-not ($script:Job -and -not $script:Job.Done)) { $script:FixBefore = $null; $script:RecheckAfterJob = $false }
@@ -336,7 +505,7 @@ function Process-Line([string]$s) {
 }
 
 # ------------------------------------------------------------------------------------
-#  Анимация «паутина» (src/web/SyswellWeb.cs): компилируется в фоне, чтобы не тормозить запуск.
+#  Анимация «паутина» (src/web/SupernovaWeb.cs): компилируется в фоне, чтобы не тормозить запуск.
 #  Если ещё не готова или не скомпилировалась - просто нет анимации, работа идёт как обычно.
 # ------------------------------------------------------------------------------------
 $script:WebView = $null
@@ -344,19 +513,21 @@ try {
     $script:WebRs = [runspacefactory]::CreateRunspace(); $script:WebRs.Open()
     $script:WebPs = [powershell]::Create(); $script:WebPs.Runspace = $script:WebRs
     $dllWeb = $null; try { $dllWeb = Get-TypeCachePath 'web' $script:WebCs } catch {}
-    [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SyswellUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
+    [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SupernovaUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
     $script:WebH = $script:WebPs.BeginInvoke()
 } catch {}
 # Журнал-паутина: создаётся, как только анимация скомпилировалась; уже написанные строки переносятся в неё.
 $script:AnimOn = ($script:UiCfg['Anim'] -ne $false)
 function Enable-WebLog {
     if ($null -ne $script:WebView -or -not $script:AnimOn) { return }
-    if (-not ('SyswellUi.WebView' -as [type])) { return }
+    if (-not ('SupernovaUi.WebView' -as [type])) { return }
     try {
-        $v = New-Object SyswellUi.WebView
+        $v = New-Object SupernovaUi.WebView
         # Высота журнала растёт со строками: короткая проверка - низкая полоса, длинная задача - до 230 px, дальше прокрутка.
-        $v.LogMode = $true; $v.Fill = $false; $v.MinH = 96; $v.MaxH = 230; $v.Height = 96
+        $v.LogMode = $true; $v.Fill = $true; $v.MinH = 96; $v.MaxH = 4000; $v.Height = [double]::NaN
         $v.Top = 16; $v.MaxSteps = 3000
+        # Только цепочка у строк, без летающих точек справа.
+        $v.AmbientCount = 0
         $v.Accent = (Br '#3DDC84').Color
         $v.TextColor = (Br '#E6EFEA').Color
         $script:UI.WebHost.Content = $v
@@ -373,9 +544,9 @@ function New-WebLogBox([double]$height, [string[]]$lines) {
     $g = New-Object System.Windows.Controls.Grid
     $g.Height = $height; $g.Background = Br '#030504'; $g.ClipToBounds = $true
     $box = @{ Host = $g; View = $null; Tb = $null }
-    if ($script:AnimOn -and ('SyswellUi.WebView' -as [type])) {
+    if ($script:AnimOn -and ('SupernovaUi.WebView' -as [type])) {
         try {
-            $v = New-Object SyswellUi.WebView
+            $v = New-Object SupernovaUi.WebView
             $v.LogMode = $true; $v.Fill = $true; $v.Height = [double]::NaN; $v.Top = 16; $v.MaxSteps = 3000
             $v.Accent = (Br '#3DDC84').Color; $v.TextColor = (Br '#E6EFEA').Color
             foreach ($l in $lines) { $v.AddNode([string]$l) }
@@ -412,7 +583,7 @@ function Stop-WebAnim {
 $script:WebBoot = New-Object System.Windows.Threading.DispatcherTimer
 $script:WebBoot.Interval = [TimeSpan]::FromMilliseconds(150)
 $script:WebBoot.Add_Tick({
-    if ('SyswellUi.WebView' -as [type]) { $script:WebBoot.Stop(); Enable-WebLog }
+    if ('SupernovaUi.WebView' -as [type]) { $script:WebBoot.Stop(); Enable-WebLog }
     elseif ($script:WebH -and $script:WebH.IsCompleted) { $script:WebBoot.Stop() }
 })
 if ($script:AnimOn) { $script:WebBoot.Start() }
@@ -442,6 +613,8 @@ function Complete-Job {
         $script:RecheckAfterJob = $false
         Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
         Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
+        $script:OvChecking = $false
+        try { Add-RecentAction $j.Title 'stop'; Update-Overview } catch {}
         return
     }
     $v = $j.Verdict
@@ -465,6 +638,11 @@ function Complete-Job {
         $ui.BtnUndoLast.Visibility = 'Collapsed'
     }
     Append-Log ('=== Завершено: ' + $j.Title + ' ===')
+    # «Последние действия» на экране «Обзор».
+    try {
+        $rl = 'info'; if ($null -ne $v) { $rl = [string]$v.Level }
+        if ($j.ActionId -ne 'quick') { Add-RecentAction $j.Title $rl }
+    } catch {}
     if ($null -ne $j.OnDone) {
         try { & $j.OnDone $text $j.Exits } catch { Append-Log ('Ошибка обработки результата: ' + $_.Exception.Message) }
     }
