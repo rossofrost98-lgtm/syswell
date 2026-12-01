@@ -193,14 +193,34 @@ function Start-BotShot($p, [string]$chat) {
     Start-NetShot $ip @{ Kind = 'bot'; Chat = $chat; Label = $p.Label }
 }
 
+# --- Иконка плитки в цветном квадрате со свечением (дизайн 2026); цвет выбирается по имени кнопки ---
+$script:IcoPalette = @(@('#22E07A', '#1E7A4A', '#0C3520'), @('#5EC8F2', '#1F5168', '#0C2330'), @('#B26BFF', '#4A2A7C', '#22123F'), @('#F5A524', '#6E4710', '#2F1F08'), @('#2EE6B0', '#1A6B55', '#0B2E26'), @('#4C8DFF', '#1E3A70', '#0D1B3A'))
+function New-IcoBox([string]$icon, [string]$key) {
+    $h = 0; foreach ($ch in $key.ToCharArray()) { $h = ($h * 31 + [int]$ch) % 9973 }
+    $c = $script:IcoPalette[$h % $script:IcoPalette.Count]
+    $bx = New-Object System.Windows.Controls.Border
+    try { $bx.Style = $script:Window.FindResource('IcoBox') } catch {}
+    $bx.Width = 48; $bx.Height = 48; $bx.VerticalAlignment = 'Center'
+    $bx.BorderBrush = Br ('#55' + $c[0].Substring(1))
+    $g = New-Object System.Windows.Media.LinearGradientBrush; $g.StartPoint = '0,0'; $g.EndPoint = '1,1'
+    [void]$g.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br $c[1]).Color), 0))
+    [void]$g.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br $c[2]).Color), 1))
+    $bx.Background = $g
+    $fx = New-Object System.Windows.Media.Effects.DropShadowEffect; $fx.Color = (Br $c[0]).Color; $fx.BlurRadius = 20; $fx.ShadowDepth = 0; $fx.Opacity = 0.4; $bx.Effect = $fx
+    $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = $icon
+    try { $tb.Style = $script:Window.FindResource('Ico') } catch {}
+    $tb.FontSize = 21; $tb.Foreground = Br $c[0]
+    $bx.Child = $tb
+    return $bx
+}
 # --- Кнопки-плитки (как в разметке окна) ---
 function New-FeatTile([string]$name, [string]$icon, [string]$title, [string]$sub, [string]$style = 'Tile') {
     $b = New-Object System.Windows.Controls.Button; $b.Name = $name
     try { $b.Style = $script:Window.FindResource($style) } catch {}
     $dp = New-Object System.Windows.Controls.DockPanel
-    $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $icon; try { $ic.Style = $script:Window.FindResource('TileIcon') } catch {}
-    [System.Windows.Controls.DockPanel]::SetDock($ic, 'Top'); [void]$dp.Children.Add($ic)
-    $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Bottom'; $sp.Margin = '0,12,0,0'
+    $ic = New-IcoBox $icon $name
+    [System.Windows.Controls.DockPanel]::SetDock($ic, 'Left'); [void]$dp.Children.Add($ic)
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'; $sp.Margin = '14,0,0,0'
     $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = (T $title); try { $t1.Style = $script:Window.FindResource('TileTitle') } catch {}
     $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = (T $sub); try { $t2.Style = $script:Window.FindResource('TileSub') } catch {}
     [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2); [void]$dp.Children.Add($sp)
