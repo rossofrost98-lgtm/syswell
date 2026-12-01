@@ -40,6 +40,21 @@ jobs:
             if (-not $p.WaitForExit(120000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }
           }
           Get-ChildItem -Recurse $out | ForEach-Object { Write-Host $_.FullName $_.Length }
+      - name: Dump shots to log (JPEG, base64)
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+          $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 88L
+          Get-ChildItem -Recurse shots -Filter *.png | ForEach-Object {
+            $name = $_.Directory.Name + '_' + $_.BaseName
+            $img = [System.Drawing.Image]::FromFile($_.FullName)
+            $ms = New-Object IO.MemoryStream
+            $img.Save($ms, $codec, $ep); $img.Dispose()
+            $b = [Convert]::ToBase64String($ms.ToArray())
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('SHOT ' + $name + ' ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
