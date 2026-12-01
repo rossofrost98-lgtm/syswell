@@ -223,7 +223,37 @@ function New-IcoBox([string]$icon, [string]$title) {
     try { $tb.Style = $script:Window.FindResource('Ico') } catch {}
     $tb.FontSize = 21; $tb.Foreground = Br $c[0]
     $bx.Child = $tb
+    if ($script:IconsPlain) { Set-IcoBoxPlain $bx $true }
     return $bx
+}
+# --- Стиль значков: цветные или обычные (одного спокойного цвета) ---
+$script:IcoOrig = @{}
+function Get-PlainIcoBrushes {
+    $l = ($script:Theme -eq 'light')
+    return @{ Bg = $script:BC.ConvertFromString($(if ($l) { '#B3FFFFFF' } else { '#14FFFFFF' })); Bd = $script:BC.ConvertFromString($(if ($l) { '#1F000000' } else { '#2EFFFFFF' })); Fg = $script:BC.ConvertFromString($(if ($l) { '#2A3631' } else { '#DCE8E2' })) }
+}
+function Set-IcoBoxPlain($bx, [bool]$plain) {
+    if (-not ($bx -is [System.Windows.Controls.Border])) { return }
+    $tb = $bx.Child
+    if ($plain) {
+        if (-not $script:IcoOrig.ContainsKey($bx)) { $script:IcoOrig[$bx] = @($bx.Background, $bx.BorderBrush, $bx.Effect, $(if ($tb -is [System.Windows.Controls.TextBlock]) { $tb.Foreground } else { $null })) }
+        $pb = Get-PlainIcoBrushes
+        $bx.Background = $pb.Bg; $bx.BorderBrush = $pb.Bd; $bx.Effect = $null
+        if ($tb -is [System.Windows.Controls.TextBlock]) { $tb.Foreground = $pb.Fg }
+    } elseif ($script:IcoOrig.ContainsKey($bx)) {
+        $o = $script:IcoOrig[$bx]; $bx.Background = $o[0]; $bx.BorderBrush = $o[1]; $bx.Effect = $o[2]
+        if ($tb -is [System.Windows.Controls.TextBlock] -and $o[3]) { $tb.Foreground = $o[3] }
+    }
+}
+function Set-IconStyle([bool]$plain) {
+    $script:IconsPlain = $plain
+    $st = $null; try { $st = $script:Window.FindResource('IcoBox') } catch { return }
+    $stack = New-Object System.Collections.Stack; $stack.Push($script:Window)
+    while ($stack.Count) {
+        $e = $stack.Pop()
+        if ($e -is [System.Windows.Controls.Border] -and $e.Style -eq $st) { Set-IcoBoxPlain $e $plain }
+        if ($e -is [System.Windows.DependencyObject]) { foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $stack.Push($c) } } }
+    }
 }
 # --- Кнопки-плитки (как в разметке окна) ---
 function New-FeatTile([string]$name, [string]$icon, [string]$title, [string]$sub, [string]$style = 'Tile') {

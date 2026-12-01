@@ -21,10 +21,17 @@
 |---|---|
 | [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
+| [Прошлая версия 3.0.0](release/3.0.0/) | Если новая версия не подошла: [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/Supernova.exe) и [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/setup_syswell.exe). |
 
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
 Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
+
+## Что нового в 3.0.1
+
+- Обучение из 9 шагов: что где находится, на трёх языках. Пройти снова можно в «Помощь и FAQ».
+- Значки цветные или обычные, одного спокойного цвета: «Настройки → Общие → Значки».
+- «Строгий» фон сразу меняет все открытые окна.
 
 ## Что нового в 3.0
 
