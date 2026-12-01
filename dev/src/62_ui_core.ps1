@@ -5,6 +5,8 @@ $script:UiCfg = Get-Cfg
 $script:Theme = [string]$script:UiCfg['Theme']; if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
 # Фон: живая «туманность» или строгий (неподвижный градиент без анимации).
 $script:BgPlain = ([string]$script:UiCfg['Bg'] -eq 'plain')
+# Значки плиток: цветные (по смыслу) или обычные (спокойные, одного цвета).
+$script:IconsPlain = ([string]$script:UiCfg['Icons'] -eq 'plain')
 $script:Lang = [string]$script:UiCfg['Lang']; if ($script:Lang -notin 'en', 'kk') { $script:Lang = 'ru' }
 $script:LightMap = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 foreach ($pair in @(

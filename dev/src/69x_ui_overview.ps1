@@ -365,3 +365,4 @@ $script:Window.Add_PreviewKeyDown({
 Update-Greeting
 try { Update-Overview } catch {}
 $script:Window.Add_ContentRendered({ try { Update-Overview } catch {} })
+$script:Window.Add_ContentRendered({ if ($script:IconsPlain) { try { Set-IconStyle $true } catch {} } })
