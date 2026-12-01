@@ -19,6 +19,11 @@ jobs:
         run: |
           python build/build.py
           if (-not (Test-Path dist\WinHelper.ps1)) { throw 'build failed' }
+      - name: Compile C# (sphere, web)
+        run: |
+          Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase, System.Xaml
+          Add-Type -TypeDefinition ([IO.File]::ReadAllText((Resolve-Path src\web\SyswellWeb.cs))) -ReferencedAssemblies PresentationCore, PresentationFramework, WindowsBase, System.Xaml
+          Write-Host ('types ok: ' + [bool]('SyswellUi.Sphere' -as [type]))
       - name: Shots
         run: |
           $out = Join-Path $PWD 'shots'
@@ -31,11 +36,12 @@ jobs:
             [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), ('{"Theme":"' + $t + '","Lang":"' + $l + '","TourDone2":true,"LastVersion":"x"}'))
             $o = Join-Path $out $t
             New-Item -ItemType Directory -Force -Path $o | Out-Null
-            $p = Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File','dist\WinHelper.ps1','-Shot',$pages,'-ShotOut',$o) -PassThru -Wait -NoNewWindow
-            Write-Host ($combo + ' exit ' + $p.ExitCode)
+            $p = Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File','dist\WinHelper.ps1','-Shot',$pages,'-ShotOut',$o) -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(120000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }
           }
           Get-ChildItem -Recurse $out | ForEach-Object { Write-Host $_.FullName $_.Length }
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: shots
           path: dev/shots

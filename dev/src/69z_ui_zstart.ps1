@@ -250,7 +250,7 @@ if ($Shot) {
         try {
             if ($script:ShotCur) { Save-WindowShot (Join-Path $ShotOut ($script:ShotCur + '.png')); Write-Host ('shot ' + $script:ShotCur) }
         } catch { Write-Host ('shot failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
-        if ($script:ShotQ.Count -eq 0) { $script:ShotTimer.Stop(); $script:Window.Close(); return }
+        if ($script:ShotQ.Count -eq 0) { $script:ShotTimer.Stop(); try { Flush-LogFile } catch {}; [System.Environment]::Exit(0) }
         $script:ShotCur = [string]$script:ShotQ[0]; $script:ShotQ.RemoveAt(0)
         try {
             if ($script:ShotCur -eq 'Simple') { Set-AppMode 'simple' } else { Set-NavTo $script:ShotCur }

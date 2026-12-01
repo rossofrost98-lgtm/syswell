@@ -297,4 +297,123 @@ namespace SyswellUi
             }
         }
     }
+
+    // Светящаяся сфера из точек и линий на экране «Обзор» (дизайн 2026). Медленно вращается,
+    // ближние точки ярче и крупнее, дальние тусклее. Animate=false: неподвижная картинка.
+    public class Sphere : FrameworkElement
+    {
+        struct P3 { public double X, Y, Z; }
+        readonly List<P3> pts = new List<P3>();
+        readonly List<int[]> edges = new List<int[]>();
+        public Color Accent = Color.FromRgb(0x2E, 0xE6, 0xB0);
+        public bool Animate = true;
+        public double Speed = 0.10;
+        double angle = 0.6, tilt = 0.38;
+        bool hooked; TimeSpan last = TimeSpan.Zero;
+        Pen[] pens; SolidColorBrush[] dots; SolidColorBrush[] halo; Color built;
+
+        public Sphere()
+        {
+            IsHitTestVisible = false;
+            Random rnd = new Random(7);
+            int n = 190;
+            double ga = Math.PI * (3 - Math.Sqrt(5));
+            for (int i = 0; i < n; i++)
+            {
+                double y = 1 - (i + 0.5) * 2.0 / n;
+                double r = Math.Sqrt(1 - y * y);
+                double th = ga * i + (rnd.NextDouble() - 0.5) * 0.35;
+                double k = 1 + (rnd.NextDouble() - 0.5) * 0.04;
+                P3 p; p.X = Math.Cos(th) * r * k; p.Y = y * k; p.Z = Math.Sin(th) * r * k;
+                pts.Add(p);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                // Каждая точка соединяется с тремя ближайшими: получается сетка-паутина.
+                int[] best = new int[] { -1, -1, -1 }; double[] bd = new double[] { 9, 9, 9 };
+                for (int j = 0; j < n; j++)
+                {
+                    if (j == i) continue;
+                    double dx = pts[i].X - pts[j].X, dy = pts[i].Y - pts[j].Y, dz = pts[i].Z - pts[j].Z;
+                    double d = dx * dx + dy * dy + dz * dz;
+                    for (int q = 0; q < 3; q++) { if (d < bd[q]) { for (int s = 2; s > q; s--) { bd[s] = bd[s - 1]; best[s] = best[s - 1]; } bd[q] = d; best[q] = j; break; } }
+                }
+                for (int q = 0; q < 3; q++) { int j = best[q]; if (j > i || (j >= 0 && !Has(j, i))) edges.Add(new int[] { i, j }); }
+            }
+            IsVisibleChanged += (s, e) => Hook();
+            Loaded += (s, e) => Hook();
+            Unloaded += (s, e) => { if (hooked) { hooked = false; CompositionTarget.Rendering -= OnFrame; } };
+        }
+        bool Has(int a, int b) { foreach (int[] e in edges) if ((e[0] == a && e[1] == b) || (e[0] == b && e[1] == a)) return true; return false; }
+
+        void Hook()
+        {
+            bool want = Animate && IsVisible;
+            if (want && !hooked) { hooked = true; last = TimeSpan.Zero; CompositionTarget.Rendering += OnFrame; }
+            else if (!want && hooked) { hooked = false; CompositionTarget.Rendering -= OnFrame; }
+        }
+        public void SetAnimate(bool on) { Animate = on; Hook(); InvalidateVisual(); }
+
+        void OnFrame(object sender, EventArgs e)
+        {
+            TimeSpan now = ((RenderingEventArgs)e).RenderingTime;
+            if (last == TimeSpan.Zero) { last = now; return; }
+            double dt = (now - last).TotalSeconds;
+            if (dt < 0.033) return;
+            last = now;
+            if (dt > 0.2) dt = 0.2;
+            angle += Speed * dt;
+            InvalidateVisual();
+        }
+
+        void Build()
+        {
+            if (pens != null && built == Accent) return;
+            built = Accent; pens = new Pen[16]; dots = new SolidColorBrush[16]; halo = new SolidColorBrush[16];
+            for (int i = 0; i < 16; i++)
+            {
+                SolidColorBrush b = new SolidColorBrush(Color.FromArgb((byte)(8 + i * 7), Accent.R, Accent.G, Accent.B)); b.Freeze();
+                pens[i] = new Pen(b, 0.9); pens[i].Freeze();
+                dots[i] = new SolidColorBrush(Color.FromArgb((byte)(50 + i * 13), Accent.R, Accent.G, Accent.B)); dots[i].Freeze();
+                halo[i] = new SolidColorBrush(Color.FromArgb((byte)(i * 3), Accent.R, Accent.G, Accent.B)); halo[i].Freeze();
+            }
+        }
+        static int Lvl(double f) { int i = (int)(f * 15.99); return i < 0 ? 0 : (i > 15 ? 15 : i); }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double w = ActualWidth, h = ActualHeight;
+            if (w < 20 || h < 20) return;
+            Build();
+            double R = Math.Min(w, h) * 0.46, cx = w / 2, cy = h / 2;
+            // Мягкое свечение позади сферы.
+            RadialGradientBrush g = new RadialGradientBrush();
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(60, Accent.R, Accent.G, Accent.B), 0));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(18, Accent.R, Accent.G, Accent.B), 0.6));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0, Accent.R, Accent.G, Accent.B), 1));
+            dc.DrawEllipse(g, null, new Point(cx, cy), R * 1.25, R * 1.25);
+            int n = pts.Count;
+            double[] sx = new double[n], sy = new double[n], sz = new double[n];
+            double ca = Math.Cos(angle), sa = Math.Sin(angle), ct = Math.Cos(tilt), st = Math.Sin(tilt);
+            for (int i = 0; i < n; i++)
+            {
+                P3 p = pts[i];
+                double x = p.X * ca + p.Z * sa, z = -p.X * sa + p.Z * ca, y = p.Y;
+                double y2 = y * ct - z * st, z2 = y * st + z * ct;
+                sx[i] = cx + x * R; sy[i] = cy + y2 * R; sz[i] = z2;
+            }
+            foreach (int[] e in edges)
+            {
+                double f = ((sz[e[0]] + sz[e[1]]) / 2 + 1) / 2;
+                dc.DrawLine(pens[Lvl(0.15 + f * 0.85)], new Point(sx[e[0]], sy[e[0]]), new Point(sx[e[1]], sy[e[1]]));
+            }
+            for (int i = 0; i < n; i++)
+            {
+                double f = (sz[i] + 1) / 2;
+                double r = 0.8 + f * 1.9;
+                if (f > 0.55) dc.DrawEllipse(halo[Lvl(f)], null, new Point(sx[i], sy[i]), r * 3.2, r * 3.2);
+                dc.DrawEllipse(dots[Lvl(0.1 + f * 0.9)], null, new Point(sx[i], sy[i]), r, r);
+            }
+        }
+    }
 }
