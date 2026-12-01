@@ -44,7 +44,7 @@ namespace SupernovaUi
         public double RowH = 22, Top = 40, ColW = 360;
         void Target(int idx, out double tx, out double ty)
         {
-            if (LogMode) { tx = 22 + steps[idx].TX + ((idx % 2) == 0 ? 0 : 12); ty = Top + idx * RowH - scroll; return; }
+            if (LogMode) { tx = 20 + steps[idx].TX; ty = Top + idx * RowH - scroll; return; }
             if (!Labels) { Node s = steps[idx]; tx = s.TX * ActualWidth; ty = s.TY * ActualHeight; return; }
             double h = Math.Max(ActualHeight, MinH);
             int rows = Math.Max(1, (int)((h - Top - 10) / RowH));
@@ -58,6 +58,11 @@ namespace SupernovaUi
         }
 
         Pen[] pens; SolidColorBrush[] glows, halos, texts; SolidColorBrush core, coreStep; Pen chain; Color built;
+        // Журнал: цвета цепочки плавно переходят от зелёного к фиолетовому, как в туманности.
+        SolidColorBrush[] logCore, logHalo; Pen[] logChain;
+        static readonly Color Violet = Color.FromRgb(0x99, 0x6B, 0xFF), Teal = Color.FromRgb(0x2E, 0xE6, 0xBF);
+        static Color Mix(Color a, Color b, double f) { return Color.FromRgb((byte)(a.R + (b.R - a.R) * f), (byte)(a.G + (b.G - a.G) * f), (byte)(a.B + (b.B - a.B) * f)); }
+        int LogIdx(int i) { return Lvl(0.5 + 0.5 * Math.Sin(i * 0.33)); }
         readonly Typeface face = new Typeface("Segoe UI");
 
         public WebView()
@@ -91,6 +96,15 @@ namespace SupernovaUi
             coreStep = new SolidColorBrush(Color.FromArgb(255, Accent.R, Accent.G, Accent.B)); coreStep.Freeze();
             SolidColorBrush cb = new SolidColorBrush(Color.FromArgb(190, Accent.R, Accent.G, Accent.B)); cb.Freeze();
             chain = new Pen(cb, 1.6); chain.Freeze();
+            logCore = new SolidColorBrush[16]; logHalo = new SolidColorBrush[16]; logChain = new Pen[16];
+            for (int i = 0; i < 16; i++)
+            {
+                double f = i / 15.0; Color c = f < 0.5 ? Mix(Accent, Teal, f * 2) : Mix(Teal, Violet, (f - 0.5) * 2);
+                logCore[i] = new SolidColorBrush(Color.FromArgb(230, c.R, c.G, c.B)); logCore[i].Freeze();
+                logHalo[i] = new SolidColorBrush(Color.FromArgb(34, c.R, c.G, c.B)); logHalo[i].Freeze();
+                SolidColorBrush lb = new SolidColorBrush(Color.FromArgb(95, c.R, c.G, c.B)); lb.Freeze();
+                logChain[i] = new Pen(lb, 1.1); logChain[i].Freeze();
+            }
         }
         static int Lvl(double f) { int i = (int)(f * 15.99); return i < 0 ? 0 : (i > 15 ? 15 : i); }
 
@@ -150,7 +164,7 @@ namespace SupernovaUi
             if (text.Length > cap) text = text.Substring(0, cap - 3) + "...";
             Node n = new Node();
             if (LogMode) n.TX = Math.Min(40, indent * 6);
-            n.Text = text; n.Born = time; n.R = 3.2;
+            n.Text = text; n.Born = time; n.R = LogMode ? 2.4 : 3.2;
             // Появляется рядом с предыдущим шагом и плавно встаёт на своё место в очереди.
             if (steps.Count == 0) { n.X = 30; n.Y = Top - scroll; }
             else { Node p = steps[steps.Count - 1]; n.X = p.X + 10; n.Y = p.Y + 6; }
@@ -212,7 +226,7 @@ namespace SupernovaUi
             {
                 Node a = steps[i];
                 double tx, ty; Target(i, out tx, out ty);
-                double wob = Labels ? 1 : 4;
+                double wob = LogMode ? 0.12 : (Labels ? 1 : 4);
                 tx += Math.Sin(time * 0.9 + i * 1.7) * 3 * wob; ty += Math.Cos(time * 1.1 + i * 2.3) * 1.5 * wob;
                 a.X += (tx - a.X) * Math.Min(1, dt * 6); a.Y += (ty - a.Y) * Math.Min(1, dt * 6);
             }
@@ -253,7 +267,7 @@ namespace SupernovaUi
             List<Node> all = new List<Node>(ambient);
             foreach (Node s in steps) if (InView(s)) all.Add(s);
             // Связи по близости (тонкие).
-            for (int i = 0; i < all.Count; i++)
+            for (int i = 0; i < all.Count && !LogMode; i++)
             {
                 Node a = all[i];
                 for (int j = i + 1; j < all.Count; j++)
@@ -266,7 +280,7 @@ namespace SupernovaUi
             }
             // Цепочка шагов по порядку (яркая).
             for (int i = 1; i < steps.Count; i++)
-                if (InView(steps[i]) || InView(steps[i - 1])) dc.DrawLine(chain, new Point(steps[i - 1].X, steps[i - 1].Y), new Point(steps[i].X, steps[i].Y));
+                if (InView(steps[i]) || InView(steps[i - 1])) dc.DrawLine(LogMode ? logChain[LogIdx(i)] : chain, new Point(steps[i - 1].X, steps[i - 1].Y), new Point(steps[i].X, steps[i].Y));
             foreach (Pulse pu in pulses)
             {
                 double x = pu.A.X + (pu.B.X - pu.A.X) * pu.T, y = pu.A.Y + (pu.B.Y - pu.A.Y) * pu.T;
@@ -288,13 +302,22 @@ namespace SupernovaUi
                 int age = steps.Count - 1 - i;
                 double appear = Math.Min(1, (time - n.Born) * 3);
                 double r = n.R * (0.4 + 0.6 * appear) + (age == 0 && running ? 1.2 * Math.Sin(time * 5) + 1.2 : 0);
-                dc.DrawEllipse(halos[Lvl(age == 0 ? 0.9 : 0.5)], null, new Point(n.X, n.Y), r * 2.8, r * 2.8);
-                dc.DrawEllipse(coreStep, null, new Point(n.X, n.Y), r, r);
+                if (LogMode)
+                {
+                    int li = LogIdx(i);
+                    dc.DrawEllipse(logHalo[li], null, new Point(n.X, n.Y), r * (age == 0 ? 3.4 : 2.6), r * (age == 0 ? 3.4 : 2.6));
+                    dc.DrawEllipse(logCore[li], null, new Point(n.X, n.Y), r, r);
+                }
+                else
+                {
+                    dc.DrawEllipse(halos[Lvl(age == 0 ? 0.9 : 0.5)], null, new Point(n.X, n.Y), r * 2.8, r * 2.8);
+                    dc.DrawEllipse(coreStep, null, new Point(n.X, n.Y), r, r);
+                }
                 double vis = LogMode ? (age == 0 ? 1.0 : 0.86) : (age < 8 ? 1.0 - age * 0.06 : Math.Max(0.15, 0.5 - (age - 8) * 0.05));
                 n.Ft.SetForegroundBrush(texts[Lvl(vis * appear)]);
                 n.Ft.MaxTextWidth = LogMode ? Math.Max(60, ActualWidth - n.X - 24) : Math.Max(40, ColW - 40); n.Ft.MaxLineCount = 1; n.Ft.Trimming = TextTrimming.CharacterEllipsis;
                 if (!Labels || n.X < -ColW) continue;
-                dc.DrawText(n.Ft, new Point(n.X + 10, n.Y - n.Ft.Height / 2));
+                dc.DrawText(n.Ft, new Point(n.X + (LogMode ? 14 : 10), n.Y - n.Ft.Height / 2));
             }
         }
     }
