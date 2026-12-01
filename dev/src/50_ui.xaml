@@ -987,16 +987,62 @@
               <TextBlock Text="Режим Pro" FontSize="22" FontWeight="SemiBold"/>
               <TextBlock Text="Все инструменты Syswell. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже." Foreground="#8C9A93" TextWrapping="Wrap"/>
             </StackPanel>
-          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
-            <UniformGrid Columns="2">
-              <StackPanel Margin="0,0,16,8"><TextBlock Style="{StaticResource Lbl}" Text="Система"/><TextBlock x:Name="TbOS" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,0,8"><TextBlock Style="{StaticResource Lbl}" Text="Процессор и память"/><TextBlock x:Name="TbCpuRam" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,16,8"><TextBlock Style="{StaticResource Lbl}" Text="Системный диск"/><TextBlock x:Name="TbDisk" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,0,8"><TextBlock Style="{StaticResource Lbl}" Text="Время работы без перезагрузки"/><TextBlock x:Name="TbUptime" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,16,0"><TextBlock Style="{StaticResource Lbl}" Text="Права программы"/><TextBlock x:Name="TbAdmin" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel><TextBlock Style="{StaticResource Lbl}" Text="winget / служба печати"/><TextBlock x:Name="TbTools" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-            </UniformGrid>
-          </Border>
+          <UniformGrid Columns="3" Margin="0,0,0,12">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#5522E07A" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE7F8;" Foreground="#22E07A"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Система"/><TextBlock x:Name="TbOS" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#554C8DFF" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE950;" Foreground="#4C8DFF"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Процессор и память"/><TextBlock x:Name="TbCpuRam" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55B26BFF" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xEDA2;" Foreground="#B26BFF"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Системный диск"/><TextBlock x:Name="TbDisk" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55F5A524" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#6E4710" Offset="0"/><GradientStop Color="#2F1F08" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE823;" Foreground="#F5A524"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Время работы без перезагрузки"/><TextBlock x:Name="TbUptime" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#552EE6B0" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE72E;" Foreground="#2EE6B0"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Права программы"/><TextBlock x:Name="TbAdmin" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#555EC8F2" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE90F;" Foreground="#5EC8F2"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="winget / служба печати"/><TextBlock x:Name="TbTools" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+          </UniformGrid>
             <Border x:Name="ProChecksCard" Visibility="Collapsed" Style="{StaticResource Card}" Margin="0,0,12,12">
               <StackPanel>
                 <TextBlock Text="Результаты диагностики" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
