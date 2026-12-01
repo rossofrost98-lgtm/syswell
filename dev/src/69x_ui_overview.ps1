@@ -257,7 +257,7 @@ $script:AuroraBoot.Start()
 
 # --- Кнопки «Обзора» нажимают те же плитки, что и раньше: обработчики не дублируются ---
 $script:UI.BtnHeroCheck.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleCheck })
-$script:UI.BtnHeroResults.Add_Click({ Set-NavTo 'Diag' })
+$script:UI.BtnHeroResults.Add_Click({ Set-NavTo 'Diag'; try { if ($script:Mode -eq 'simple') { $script:UI.SimpleResults.Visibility = 'Visible' } else { $script:UI.ProChecksCard.Visibility = 'Visible' } } catch {} })
 $script:UI.BtnOvClean.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleClean })
 $script:UI.BtnOvNet.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleSpeed })
 $script:UI.BtnOvUpdate.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleUpdateApps })

@@ -14,7 +14,8 @@ xaml = re.search(r"\$script:Xaml = @'\n(.*?)\n'@", src, re.S).group(1)
 try: ET.fromstring(xaml); ok('XAML well-formed')
 except Exception as e: fail('XAML: ' + str(e))
 names = re.findall(r'x:Name="([^"]+)"', xaml)
-d = {n for n in names if names.count(n) > 1}
+# PART_* - обязательные имена частей шаблонов WPF (Track, ProgressBar): в разных шаблонах они повторяются законно.
+d = {n for n in names if names.count(n) > 1 and not n.startswith('PART_')}
 (fail('duplicate x:Name: %s' % d) if d else ok('x:Name unique (%d)' % len(names)))
 refs = set(re.findall(r'\$script:UI\.([A-Za-z_]\w*)', src)) | set(re.findall(r'\$ui\.([A-Za-z_]\w*)', src))
 miss = sorted(r for r in refs if r not in names)
