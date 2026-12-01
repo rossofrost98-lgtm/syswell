@@ -11,14 +11,14 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("Syswell")]
 [assembly: AssemblyProduct("Syswell")]
 [assembly: AssemblyDescription("Syswell - помощник для исправления ошибок Windows 10/11")]
-[assembly: AssemblyVersion("2.2.2.0")]
-[assembly: AssemblyFileVersion("2.2.2.0")]
-[assembly: AssemblyInformationalVersion("2.2.2")]
+[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyFileVersion("2.3.0.0")]
+[assembly: AssemblyInformationalVersion("2.3.0")]
 
 static class SyswellLauncher
 {
     // Версия для автообновления. Меняет инструмент выпуска (tools/make_release.py).
-    public const string AppVer = "2.2.2";
+    public const string AppVer = "2.3.0";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);

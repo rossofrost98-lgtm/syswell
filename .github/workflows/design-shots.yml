@@ -19,6 +19,16 @@ jobs:
         run: |
           python build/build.py
           if (-not (Test-Path dist\WinHelper.ps1)) { throw 'build failed' }
+      - name: Build Syswell.exe (test, unsigned) and dump to log
+        run: |
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          Push-Location exe
+          & $csc /nologo /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:Syswell.ico /resource:..\dist\Syswell.min.ps1,Syswell.ps1 /resource:..\dist\Syswell.dat,Syswell.dat /out:..\dist\Syswell.exe SyswellLauncher.cs SyswellUpdate.cs UpdateKey.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\Syswell.exe)))
+          Write-Host ('EXESHA ' + (Get-FileHash dist\Syswell.exe -Algorithm SHA256).Hash)
+          for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('EXE ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
       - name: Compile C# (sphere, web)
         run: |
           Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase, System.Xaml

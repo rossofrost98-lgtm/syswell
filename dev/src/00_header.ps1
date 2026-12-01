@@ -49,7 +49,7 @@ Mark-Boot 'wpf'
 #  Глобальные значения
 # ------------------------------------------------------------------------------------
 $script:AppTitle   = 'Syswell'
-$script:AppVersion = '2.2.2'
+$script:AppVersion = '2.3.0'
 # Адрес файла с описанием последней версии (JSON: {"version":"2.1","url":"https://...","notes":"..."}).
 # Пусто, пока у программы нет страницы для скачивания (например, на GitHub).
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'
