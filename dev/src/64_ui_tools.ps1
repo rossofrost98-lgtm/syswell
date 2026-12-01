@@ -161,6 +161,23 @@ function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     return $win
 }
 # Живая «паутина» на фоне окна (как в окнах-вопросах): видна в пустых местах под содержимым.
+$script:BgGrids = New-Object System.Collections.ArrayList
+# Смена фона во всех открытых окнах: строгий прячет туманность, «Туманность» возвращает её.
+function Update-WindowBackgrounds {
+    foreach ($g in @($script:BgGrids)) {
+        try {
+            $neb = $null; foreach ($c in $g.Children) { $tn = $c.GetType().FullName; if ($tn -eq 'SupernovaUi.Nebula' -or $tn -eq 'SupernovaUi.WebView') { $neb = $c } }
+            if ($script:BgPlain) { if ($neb) { $neb.Visibility = 'Collapsed' } }
+            elseif ($neb) { $neb.Visibility = 'Visible' }
+            elseif ('SupernovaUi.Nebula' -as [type]) {
+                $au = New-Object SupernovaUi.Nebula
+                $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
+                if ($au.Light) { $au.Opacity = 0.9 } else { $au.Opacity = 1.0 }
+                $g.Children.Insert([math]::Min(1, $g.Children.Count), $au)
+            }
+        } catch {}
+    }
+}
 function Set-WebBackground($win, $content) {
     # Содержимое - в стеклянной карточке, как в главном окне (кроме окон со своими карточками).
     if ($content -is [System.Windows.FrameworkElement] -and [string]$content.Tag -ne 'noglass') {
@@ -171,6 +188,8 @@ function Set-WebBackground($win, $content) {
         } catch {}
     }
     $g = New-Object System.Windows.Controls.Grid; $g.ClipToBounds = $true; $g.Tag = 'swweb'
+    # Запоминаем открытые окна, чтобы смена «Фон» сразу меняла и их.
+    [void]$script:BgGrids.Add($g); $win.Add_Closed({ param($s, $e) try { [void]$script:BgGrids.Remove($s.Content) } catch {} })
     # Дизайн 2026: тёмно-зелёный фон и живое северное сияние, как в главном окне.
     try {
         $bg = New-Object System.Windows.Shapes.Rectangle; $bg.IsHitTestVisible = $false

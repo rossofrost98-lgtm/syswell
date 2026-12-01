@@ -269,7 +269,10 @@ if ($Shot) {
             $sp0 = $script:ShotCur.Split('+')
             # set+раздел: окно настроек на этом разделе.
             # ui+раздел: окно без фона (прозрачный PNG), чтобы примерить другие фоны.
-            if ($sp0[0] -eq 'ui') {
+            # tour+N: шаг N обучения поверх главного окна.
+            if ($sp0[0] -ne 'tour' -and $script:Tour) { Stop-Tour }
+            if ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
+            elseif ($sp0[0] -eq 'ui') {
                 Set-AppMode 'pro'; Set-NavTo $sp0[1]; $script:ShotClear = $true
                 foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Hidden' } }
             }

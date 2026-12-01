@@ -85,7 +85,7 @@ function Set-SetOption([string]$key, $val) {
     switch ($key) {
         'Theme' { Set-CfgValue 'Theme' $val; Show-SetRestart }
         'Icons' { Set-CfgValue 'Icons' $val; try { Set-IconStyle ([string]$val -eq 'plain') } catch {} }
-        'Bg' { Set-CfgValue 'Bg' $val; $script:BgPlain = ([string]$val -eq 'plain'); try { Show-Nebula } catch {} }
+        'Bg' { Set-CfgValue 'Bg' $val; $script:BgPlain = ([string]$val -eq 'plain'); try { Show-Nebula } catch {}; try { Update-WindowBackgrounds } catch {} }
         'BigFont' { Set-CfgValue 'BigFont' $val; Show-SetRestart }
         'Anim' { Set-CfgValue 'Anim' $val; Show-SetRestart }
         'Voice' { Set-CfgValue 'Voice' $val; $script:Voice = [bool]$val }
@@ -252,15 +252,15 @@ $script:UI.BtnHelpTop.Add_Click({ try { Show-SettingsWindow 'help' } catch { Sho
 #  Обучение: затемнение всего окна, кроме одного элемента, и подсказка рядом
 # ------------------------------------------------------------------------------------
 $script:TourSteps = @(
-    @('', 'Какой режим вам удобнее?', 'Простой - большие кнопки и только безопасные действия, если вы не разбираетесь в компьютерах. Pro - все инструменты для мастера: диски, принтеры, сеть, реестр. Выбор можно поменять в любой момент кнопкой внизу меню или в настройках.'),
+    @('', 'Добро пожаловать в Supernova', 'Supernova проверяет и чинит Windows простыми кнопками. Сначала выберите режим. Простой: большие кнопки и только безопасные действия. Pro: все инструменты для мастера. Режим можно поменять в любой момент.'),
     @('BtnHeroCheck', 'Проверить компьютер', 'Главная кнопка. За минуту Supernova проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.'),
-    @('BtnSimpleProblem', 'Что-то не работает', 'Выберите, что случилось: тормозит, нет интернета, не печатает. Supernova пойдёт по шагам от простого к сложному и спросит, помогло ли.'),
-    @('StatusBar', 'Журнал', 'Здесь видно, что программа делает прямо сейчас. Если что-то пошло не так, кнопка «Сообщить об ошибке» соберёт сведения для мастера.'),
-    @('BtnMode', 'Простой режим и Pro', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть, реестр, «Переезд».'),
-    @('NavNet', 'Сетевое обслуживание', 'В режиме Pro раздел «Сеть» находит компьютеры вашей сети и обслуживает их все сразу: исправление Windows, драйверы, программы, принтеры, выключение после работы. Можно поставить по расписанию и получать отчёты в Telegram.', 'pro'),
+    @('Nav', 'Главное меню', 'Слева четыре раздела: Обзор, Диагностика, Инструменты и Журнал. Если открыть Журнал и нажать на него ещё раз, вы вернётесь туда, где были.'),
+    @('OvTools', 'Быстрые действия', 'Частые дела в один клик: очистка диска, проверка сети, обновления и восстановление. Перед изменениями Supernova сохраняет копию, чтобы всё можно было вернуть.'),
+    @('SearchBox', 'Поиск', 'Не знаете, где нужная кнопка? Напишите слово, например «принтер» или «интернет». Поиск открывается и сочетанием Ctrl+K.'),
+    @('ModeCard', 'Простой режим и Pro', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть, реестр, «Переезд».'),
+    @('BtnGearTop', 'Настройки', 'Шестерёнка справа вверху открывает настройки: тема, фон, цветные или обычные значки, уведомления, обновления и безопасность.'),
     @('LangPanel', 'Язык программы', 'Здесь можно переключить язык: русский, казахский или английский. Язык меняется сразу.'),
-    @('TopIcons', 'Настройки и помощь', 'Значок «⚙» справа вверху открывает настройки: тема, уведомления, обновления и безопасность. Значок «?» рядом - помощь и ответы на частые вопросы.'),
-    @('TbAppVersionFooter', 'Версия и обновления', 'Supernova обновляется сама при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».')
+    @('StatusBar', 'Что происходит сейчас', 'Внизу видно, что Supernova делает прямо сейчас. Программа обновляется сама, а обучение можно пройти снова в «Помощь и FAQ».')
 )
 function Get-TourElement([string]$name) {
     if (-not $name) { return $null }
@@ -273,16 +273,36 @@ function Start-Tour([bool]$NoSave = $false) {
     $w = $script:Window; $root = $w.Content
     if (-not ($root -is [System.Windows.Controls.Grid])) { return }
     $prevMode = $script:Mode
+    # Обучение всегда идёт по главной странице «Обзор».
+    try { Set-NavTo 'Overview' } catch {}
     $cv = New-Object System.Windows.Controls.Canvas; $cv.Background = [System.Windows.Media.Brushes]::Transparent
     [System.Windows.Controls.Panel]::SetZIndex($cv, 1000)
     if ($root.ColumnDefinitions.Count -gt 0) { [System.Windows.Controls.Grid]::SetColumnSpan($cv, $root.ColumnDefinitions.Count) }
     if ($root.RowDefinitions.Count -gt 0) { [System.Windows.Controls.Grid]::SetRowSpan($cv, $root.RowDefinitions.Count) }
-    $dim = New-Object System.Windows.Shapes.Path; $dim.Fill = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(200, 0, 0, 0))
-    $ring = New-Object System.Windows.Controls.Border; $ring.BorderBrush = Br '#3DDC84'; $ring.BorderThickness = '2'; $ring.CornerRadius = '8'; $ring.IsHitTestVisible = $false
-    $box = New-Object System.Windows.Controls.Border; $box.Background = Br '#111513'; $box.BorderBrush = Br '#3DDC84'; $box.BorderThickness = '1'; $box.CornerRadius = '12'; $box.Padding = '18,14'; $box.Width = 380
-    $box.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 24; ShadowDepth = 0; Opacity = 0.7; Color = [System.Windows.Media.Colors]::Black }
+    # Стекло Supernova: мягкое затемнение, светящаяся рамка (зелёный -> фиолетовый), полупрозрачная карточка.
+    $lt = ($script:Theme -eq 'light'); $cs = { param($h) $script:BC.ConvertFromString($h) }
+    $dim = New-Object System.Windows.Shapes.Path
+    $dim.Fill = New-Object System.Windows.Media.SolidColorBrush ($(if ($lt) { [System.Windows.Media.Color]::FromArgb(120, 24, 44, 38) } else { [System.Windows.Media.Color]::FromArgb(175, 2, 8, 7) }))
+    $rg = New-Object System.Windows.Media.LinearGradientBrush; $rg.StartPoint = '0,0'; $rg.EndPoint = '1,1'
+    [void]$rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString('#34F08E')), 0))
+    [void]$rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString('#8B7CFF')), 1))
+    $ring = New-Object System.Windows.Controls.Border; $ring.BorderBrush = $rg; $ring.BorderThickness = '2'; $ring.CornerRadius = '14'; $ring.IsHitTestVisible = $false
+    $ring.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 22; ShadowDepth = 0; Opacity = 0.85; Color = [System.Windows.Media.ColorConverter]::ConvertFromString('#22E07A') }
+    $bg = New-Object System.Windows.Media.LinearGradientBrush; $bg.StartPoint = '0,0'; $bg.EndPoint = '1,1'
+    [void]$bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString($(if ($lt) { '#F5FFFFFF' } else { '#EC132A24' }))), 0))
+    [void]$bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString($(if ($lt) { '#E8F3FAF7' } else { '#E60A1714' }))), 1))
+    $box = New-Object System.Windows.Controls.Border; $box.Background = $bg; $box.BorderThickness = '1'; $box.CornerRadius = '18'; $box.Padding = '22,18'; $box.Width = 400
+    $box.BorderBrush = $(if ($lt) { & $cs '#FFFFFFFF' } else { $script:Window.FindResource('GlassBorder') })
+    $box.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 30; ShadowDepth = 6; Opacity = $(if ($lt) { 0.25 } else { 0.6 }); Color = [System.Windows.Media.Colors]::Black }
     $bsp = New-Object System.Windows.Controls.StackPanel
-    $tStep = New-Tb '' 12 '#7F9A8B'; $tTitle = New-Tb '' 17 '#3DDC84' $true; $tTitle.Margin = '0,4,0,6'; $tText = New-Tb '' 13 '#E6EFEA'
+    # Верх карточки: искра, «Шаг N из M» и точки прогресса.
+    $head = New-Object System.Windows.Controls.DockPanel
+    $spk = New-Object System.Windows.Shapes.Path; $spk.Data = [System.Windows.Media.Geometry]::Parse('M 50,0 L 57,43 L 100,50 L 57,57 L 50,100 L 43,57 L 0,50 L 43,43 Z'); $spk.Stretch = 'Uniform'; $spk.Width = 14; $spk.Height = 14; $spk.Fill = $rg; $spk.Margin = '0,0,8,0'; $spk.VerticalAlignment = 'Center'
+    [System.Windows.Controls.DockPanel]::SetDock($spk, 'Left')
+    $tStep = New-Tb '' 12 '#7F9A8B'; $tStep.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($tStep, 'Left')
+    $dots = New-Object System.Windows.Controls.StackPanel; $dots.Orientation = 'Horizontal'; $dots.HorizontalAlignment = 'Right'; $dots.VerticalAlignment = 'Center'
+    [void]$head.Children.Add($spk); [void]$head.Children.Add($tStep); [void]$head.Children.Add($dots)
+    $tTitle = New-Tb '' 19 '#3DDC84' $true; $tTitle.Margin = '0,10,0,6'; $tText = New-Tb '' 13.5 '#E6EFEA'; $tText.LineHeight = 20
     $btns = New-Object System.Windows.Controls.DockPanel; $btns.Margin = '0,14,0,0'
     $bSkip = New-DlgButton (T 'Пропустить'); $bSkip.Margin = '0'; [System.Windows.Controls.DockPanel]::SetDock($bSkip, 'Left')
     $bNext = New-DlgButton (T 'Далее') 'BtnGreen'; [System.Windows.Controls.DockPanel]::SetDock($bNext, 'Right')
@@ -303,12 +323,12 @@ function Start-Tour([bool]$NoSave = $false) {
         })
         [void]$choice.Children.Add($cb)
     }
-    [void]$bsp.Children.Add($tStep); [void]$bsp.Children.Add($tTitle); [void]$bsp.Children.Add($tText); [void]$bsp.Children.Add($choice); [void]$bsp.Children.Add($btns)
+    [void]$bsp.Children.Add($head); [void]$bsp.Children.Add($tTitle); [void]$bsp.Children.Add($tText); [void]$bsp.Children.Add($choice); [void]$bsp.Children.Add($btns)
     $box.Child = $bsp
     [void]$cv.Children.Add($dim); [void]$cv.Children.Add($ring); [void]$cv.Children.Add($box)
     [void]$root.Children.Add($cv)
     $steps = @($script:TourSteps | Where-Object { -not $_[0] -or $null -ne (Get-TourElement $_[0]) })
-    $script:Tour = @{ Canvas = $cv; Dim = $dim; Ring = $ring; Box = $box; Step = $tStep; Title = $tTitle; Text = $tText; Next = $bNext; Back = $bBack; Choice = $choice; I = 0; Steps = $steps; NoSave = $NoSave; PrevMode = $prevMode; Chosen = '' }
+    $script:Tour = @{ Canvas = $cv; Dim = $dim; Ring = $ring; Box = $box; Step = $tStep; Dots = $dots; Grad = $rg; Title = $tTitle; Text = $tText; Next = $bNext; Back = $bBack; Choice = $choice; I = 0; Steps = $steps; NoSave = $NoSave; PrevMode = $prevMode; Chosen = '' }
     $bSkip.Add_Click({ Stop-Tour })
     $bNext.Add_Click({ $t = $script:Tour; if ($t.I -ge $t.Steps.Count - 1) { Stop-Tour } else { Show-TourStep ($t.I + 1) } })
     $bBack.Add_Click({ $t = $script:Tour; if ($t.I -gt 0) { Show-TourStep ($t.I - 1) } })
@@ -343,14 +363,14 @@ function Show-TourStep([int]$i) {
         $p = $el.TransformToAncestor($root).Transform((New-Object System.Windows.Point 0, 0))
         $x = $p.X; $y = $p.Y; $ew = [double]$el.ActualWidth; $eh = [double]$el.ActualHeight
     } catch { $noEl = $true } }
-    $pad = 6
+    $pad = 8
     $hx = [math]::Max(0, $x - $pad); $hy = [math]::Max(0, $y - $pad); $hw = $ew + 2 * $pad; $hh = $eh + 2 * $pad
     # Огромные элементы (журнал) подсвечиваем не выше 160 px.
     if ($hh -gt 300 -and $st[0] -eq 'ExpLog') { $hh = 160 }
     $full = New-Object System.Windows.Media.RectangleGeometry (New-Object System.Windows.Rect 0, 0, $W, $H)
     if ($noEl) { $t.Dim.Data = $full; $t.Ring.Visibility = 'Collapsed' }
     else {
-        $hole = New-Object System.Windows.Media.RectangleGeometry ((New-Object System.Windows.Rect $hx, $hy, $hw, $hh), 8, 8)
+        $hole = New-Object System.Windows.Media.RectangleGeometry ((New-Object System.Windows.Rect $hx, $hy, $hw, $hh), 14, 14)
         $t.Dim.Data = New-Object System.Windows.Media.CombinedGeometry ([System.Windows.Media.GeometryCombineMode]::Exclude, $full, $hole)
         $t.Ring.Visibility = 'Visible'
     }
@@ -358,6 +378,12 @@ function Show-TourStep([int]$i) {
     [System.Windows.Controls.Canvas]::SetLeft($t.Ring, $hx); [System.Windows.Controls.Canvas]::SetTop($t.Ring, $hy)
     $t.Step.Text = (T 'Шаг') + ' ' + ($i + 1) + ' ' + (T 'из') + ' ' + $t.Steps.Count
     $t.Title.Text = (T $st[1]); $t.Text.Text = (T $st[2])
+    $t.Dots.Children.Clear()
+    for ($d = 0; $d -lt $t.Steps.Count; $d++) {
+        $e = New-Object System.Windows.Controls.Border; $e.Height = 6; $e.CornerRadius = '3'; $e.Margin = '3,0,0,0'
+        if ($d -eq $i) { $e.Width = 18; $e.Background = $t.Grad } else { $e.Width = 6; $e.Background = $script:BC.ConvertFromString($(if ($d -lt $i) { '#9934F08E' } elseif ($script:Theme -eq 'light') { '#33000000' } else { '#40FFFFFF' })) }
+        [void]$t.Dots.Children.Add($e)
+    }
     $t.Back.Visibility = $(if ($i -gt 0) { 'Visible' } else { 'Hidden' })
     $t.Next.Content = $(if ($i -ge $t.Steps.Count - 1) { (T 'Готово') } else { (T 'Далее') })
     $t.Choice.Visibility = $(if (-not $st[0]) { 'Visible' } else { 'Collapsed' })
@@ -366,15 +392,15 @@ function Show-TourStep([int]$i) {
         foreach ($x2 in $t.Choice.Children) { try { $x2.Style = $script:Window.FindResource($(if ([string]$x2.Tag -eq $cur) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} }
     }
     # Подсказка: ниже элемента, если помещается, иначе выше; по горизонтали - в пределах окна.
-    $t.Box.Measure((New-Object System.Windows.Size 380, ([double]::PositiveInfinity)))
+    $t.Box.Measure((New-Object System.Windows.Size 400, ([double]::PositiveInfinity)))
     $bh = [double]$t.Box.DesiredSize.Height; if ($bh -le 0) { $bh = 190 }
-    if ($noEl) { $bx = ($W - 380) / 2; $by = ($H - $bh) / 2 }
+    if ($noEl) { $bx = ($W - 400) / 2; $by = ($H - $bh) / 2 }
     else {
         $by = $hy + $hh + 14
         if ($by + $bh -gt $H - 8) { $by = $hy - $bh - 14 }
         if ($by -lt 8) { $by = [math]::Max(8, [math]::Min($H - $bh - 8, $hy + 20)); $bx = $hx + $hw + 16 } else { $bx = $hx }
     }
-    if ($bx + 380 -gt $W - 8) { $bx = $W - 388 }
+    if ($bx + 400 -gt $W - 8) { $bx = $W - 408 }
     if ($bx -lt 8) { $bx = 8 }
     [System.Windows.Controls.Canvas]::SetLeft($t.Box, $bx); [System.Windows.Controls.Canvas]::SetTop($t.Box, $by)
     try { [void]$t.Next.Focus() } catch {}
