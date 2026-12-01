@@ -227,7 +227,7 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
         if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
         if ($d[0] -eq 'max' -and $win.ResizeMode -eq 'CanMinimize') { continue }
         $b = New-Object System.Windows.Controls.Button
-        $b.Template = $tpl; $b.Background = Br $d[1]; $b.Content = $d[2]; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
+        $b.Template = $tpl; $b.Background = $script:BC.ConvertFromString($d[1]); $b.Content = $d[2]; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
         $b.ToolTip = $(if (Get-Command T -ErrorAction SilentlyContinue) { T $d[3] } else { $d[3] })
         [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
         $b.Add_Click({ param($s, $e)
@@ -250,13 +250,13 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
         [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#33F28C').Color), 0)); [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#996BFF').Color), 1))
         $star.Fill = $sg; [void]$tp.Children.Add($star)
         $name = New-Object System.Windows.Controls.TextBlock; $name.Text = 'Supernova'; $name.FontSize = 14; $name.FontWeight = 'SemiBold'; $name.VerticalAlignment = 'Center'
-        $name.Foreground = $(if ($light) { Br '#1A2420' } else { Br '#F2FBF6' }); [void]$tp.Children.Add($name)
+        $name.Foreground = $script:BC.ConvertFromString($(if ($light) { '#1A2420' } else { '#F2FBF6' })); [void]$tp.Children.Add($name)
         $rest = [string]$win.Title
         foreach ($pre in @(($script:AppTitle + ': '), 'Supernova: ', 'Supernova')) { if ($rest.StartsWith($pre)) { $rest = $rest.Substring($pre.Length); break } }
         if ($rest) {
             $rest = $rest.Substring(0, 1).ToUpper() + $rest.Substring(1)
             $sub = New-Object System.Windows.Controls.TextBlock; $sub.Text = '   ' + [char]0x2022 + '   ' + $rest; $sub.FontSize = 14; $sub.VerticalAlignment = 'Center'; $sub.TextTrimming = 'CharacterEllipsis'
-            $sub.Foreground = $(if ($light) { Br '#3F4E48' } else { Br '#B9CCC2' }); [void]$tp.Children.Add($sub)
+            $sub.Foreground = $script:BC.ConvertFromString($(if ($light) { '#3F4E48' } else { '#B9CCC2' })); [void]$tp.Children.Add($sub)
         }
     }
     [void]$bar.Children.Add($tp)
