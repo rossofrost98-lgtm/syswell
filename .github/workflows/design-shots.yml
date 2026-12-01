@@ -56,12 +56,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,menu+Apps,menu+Backup,ui+Overview,ui+Tools'
-          foreach ($combo in @('dark|ru', 'light|ru')) {
+          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,menu+Apps,menu+Backup,pro+Net,pro+Err,pro+Print,pro+WinR,set+security,set+about,set+help,menu+Wizards,menu+Info,menu+Recovery,menu+Restore,ui+Overview,ui+Tools'
+          foreach ($combo in @('dark|ru', 'light|ru', 'dark|en')) {
             $t, $l = $combo.Split('|')
             $demo = ''
             Remove-Item (Join-Path $cfgDir 'recent.json') -ErrorAction SilentlyContinue
-            if ($t -eq 'dark') {
+            if ($t -eq 'dark' -and $l -eq 'ru') {
               # Пример для снимка: оценка и последние действия, как после проверки.
               $demo = ',"LastScore":97,"LastBad":0,"LastWarn":1,"LastScoreAt":"' + (Get-Date).ToString('yyyy-MM-dd HH:mm') + '"'
               $now = Get-Date
@@ -69,10 +69,10 @@ jobs:
               [IO.File]::WriteAllText((Join-Path $cfgDir 'recent.json'), $rj, (New-Object Text.UTF8Encoding $false))
             }
             [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), ('{"Theme":"' + $t + '","Lang":"' + $l + '","TourDone2":true,"LastVersion":"x"' + $demo + '}'))
-            $o = Join-Path $out $t
+            $o = Join-Path $out $(if ($l -eq 'ru') { $t } else { $t + '_' + $l })
             New-Item -ItemType Directory -Force -Path $o | Out-Null
             $p = Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File','dist\WinHelper.ps1','-Shot',$pages,'-ShotOut',$o) -PassThru -NoNewWindow
-            if (-not $p.WaitForExit(120000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }
+            if (-not $p.WaitForExit(240000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }
           }
           Get-ChildItem -Recurse $out | ForEach-Object { Write-Host $_.FullName $_.Length }
           Get-ChildItem -Recurse $out -Filter dpi.txt | ForEach-Object { Write-Host ('DPI ' + (Get-Content -Raw $_.FullName)) }
