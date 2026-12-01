@@ -9,7 +9,7 @@
 =====================================================================================
 #>
 
-param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch]$StartPro, [switch]$RemoteJob, [string]$Opts = 'dpr', [switch]$RemoteView, [switch]$NetAuto, [switch]$Tray, [switch]$Uninstall)
+param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch]$StartPro, [switch]$RemoteJob, [string]$Opts = 'dpr', [switch]$RemoteView, [switch]$NetAuto, [switch]$Tray, [switch]$Uninstall, [string]$Then = '')
 
 
 $ErrorActionPreference = 'Continue'
@@ -24,18 +24,32 @@ if (-not $RemoteJob -and [System.Threading.Thread]::CurrentThread.GetApartmentSt
     if ($NetAuto) { $argLine += ' -NetAuto' }
     if ($Tray) { $argLine += ' -Tray' }
     if ($Uninstall) { $argLine += ' -Uninstall' }
+    if ($Then -match '^[a-z0-9:-]+$') { $argLine += ' -Then ' + $Then }
     if ($ExePath) { $argLine += ' -ExePath "' + $ExePath + '"' }
     Start-Process -FilePath 'conhost.exe' -ArgumentList $argLine
     exit
 }
 
+# Замер скорости запуска: этапы пишутся в %LOCALAPPDATA%\Syswell\speed.txt.
+$script:BootSw = [System.Diagnostics.Stopwatch]::StartNew()
+$script:BootPre = -1; try { $script:BootPre = [int]((Get-Date) - [System.Diagnostics.Process]::GetCurrentProcess().StartTime).TotalMilliseconds } catch {}
+$script:BootMarks = New-Object System.Collections.ArrayList
+function Mark-Boot([string]$n) { [void]$script:BootMarks.Add($n + ' ' + $script:BootSw.ElapsedMilliseconds) }
+function Write-SpeedLog([string]$line) {
+    try {
+        $f = Join-Path $env:LOCALAPPDATA 'Syswell\speed.txt'
+        if ((Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).Length -gt 200KB) { Remove-Item -LiteralPath $f -Force }
+        [System.IO.File]::AppendAllText($f, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $script:AppVersion + ' ' + $line + "`r`n")
+    } catch {}
+}
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Data, System.Drawing
+Mark-Boot 'wpf'
 
 # ------------------------------------------------------------------------------------
 #  Глобальные значения
 # ------------------------------------------------------------------------------------
 $script:AppTitle   = 'Syswell'
-$script:AppVersion = '2.0.3'
+$script:AppVersion = '2.2.2'
 # Адрес файла с описанием последней версии (JSON: {"version":"2.1","url":"https://...","notes":"..."}).
 # Пусто, пока у программы нет страницы для скачивания (например, на GitHub).
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'
@@ -72,6 +86,21 @@ function Save-Cfg($h) {
     } catch {}
 }
 function Set-CfgValue([string]$k, $v) { $c = Get-Cfg; $c[$k] = $v; Save-Cfg $c }
+# Срок ЭЦП (Казахстан): сертификаты НУЦ в хранилище Windows (ключи на токенах) и дата, которую человек указал сам.
+# Файл ключа .p12 без пароля не прочитать, поэтому его срок Syswell один раз спрашивает в окне «ЭЦП».
+function Get-EdsExpiry {
+    $r = New-Object System.Collections.ArrayList
+    $rx = '(?i)ҰЛТТЫҚ КУӘЛАНДЫРУШЫ|НАЦИОНАЛЬНЫЙ УДОСТОВЕРЯЮЩИЙ|NATIONAL CERTIFICATION AUTHORITY|KISC|\bNCA\b'
+    foreach ($st in 'Cert:\CurrentUser\My', 'Cert:\LocalMachine\My') {
+        foreach ($x in @(Get-ChildItem -Path $st -ErrorAction SilentlyContinue | Where-Object { $_.Issuer -match $rx })) {
+            $cn = ''; if ($x.Subject -match 'CN=([^,]+)') { $cn = $Matches[1] }
+            [void]$r.Add(@{ Name = $cn; Until = $x.NotAfter; Src = 'cert' })
+        }
+    }
+    $c = Get-Cfg
+    if ([string]$c['EdsUntil']) { try { [void]$r.Add(@{ Name = [string]$c['EdsName']; Until = [datetime]::ParseExact([string]$c['EdsUntil'], 'yyyy-MM-dd', $null); Src = 'user' }) } catch {} }
+    return $r
+}
 function Protect-Secret([string]$t) { if (-not $t) { return '' }; try { return (ConvertTo-SecureString $t -AsPlainText -Force | ConvertFrom-SecureString) } catch { return '' } }
 function Send-TgMain([string]$text) {
     $c = Get-Cfg; $tok = Unprotect-Secret ([string]$c['TgToken']); $chat = [string]$c['TgChat']

@@ -111,13 +111,6 @@ function Resolve-BotTarget([string]$s) {
     $s = $s.Trim().TrimEnd('?', '.', '!', ' ')
     if ($s -match '^(все|всё|all|везде|все пк|все компьютеры)$') { return @{ Label = 'все компьютеры'; Text = $script:UI.TbNetIps.Text } }
     if ($s -match '^\d+\.\d+\.\d+\.\d+$') { return @{ Label = $s; Text = $s; Ip = $s } }
-    if ($s -match '^(свой|мой|этот|главный|локальный)(\s+(ip|ип|пк|компьютер))?$') {
-        $my = @(try { [Net.Dns]::GetHostAddresses($env:COMPUTERNAME) | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('127.') } | ForEach-Object { $_.ToString() } } catch {})
-        if (-not $my.Count) { $my = @(try { Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | ForEach-Object { $_.IPAddress } } catch {}) }
-        # Свой ПК всегда есть: без IP работаем по 127.0.0.1, а не падаем в поиск группы.
-        if (-not $my.Count) { $my = @('127.0.0.1') }
-        return @{ Label = $env:COMPUTERNAME + ' (' + $my[0] + ')'; Text = $my[0]; Ip = $my[0] }
-    }
     $groups = @(Get-NetGroups)
     $hit = @($groups | Where-Object { $_ -ieq $s })
     if (-not $hit.Count) { $hit = @($groups | Where-Object { $_.ToLower().Contains($s.ToLower()) }) }
@@ -128,8 +121,7 @@ function Resolve-BotTarget([string]$s) {
     foreach ($r in $script:dtNet.Rows) { if ([string]$r['Name'] -and (ConvertTo-PcKey ([string]$r['Name'])) -eq $key) { return @{ Label = [string]$r['Name']; Text = [string]$r['Ip']; Ip = [string]$r['Ip'] } } }
     $h = Get-NetHistoryData
     foreach ($k in $h.Keys) { if ((ConvertTo-PcKey $k) -eq $key) { $last = $h[$k][$h[$k].Count - 1]; return @{ Label = $k; Text = [string]$last.ip; Ip = [string]$last.ip } } }
-    $known = if ($groups.Count) { ' Есть группы: ' + (($groups | Select-Object -First 15) -join ', ') + '.' } else { '' }
-    return @{ Error = ('Не нашёл «' + $s + '». Напишите номер кабинета, имя ПК, IP или «свой».' + $known) }
+    return @{ Error = ('Не нашёл «' + $s + '». Напишите номер кабинета, имя ПК или IP. Список групп: «кабинеты».') }
 }
 function Get-BotStatus {
     $t = 'Syswell на ' + $env:COMPUTERNAME + "`n"
@@ -179,10 +171,10 @@ $script:BotHelp = @'
 перезагрузи кабинет 12 / все / ПК-05 - нужен PIN-код
 выключи кабинет 12 - нужен PIN-код
 обслужи кабинет 12 - проверка, починка, драйверы, программы (нужен PIN-код)
-обслужи / обслужи свой IP - обслужить этот ПК (где стоит бот)
 разбуди кабинет 12 - включить по сети (Wake-on-LAN)
 отмени кабинет 12 - отменить перезагрузку или выключение
 напиши кабинет 12: текст - сообщение на экраны (нужен PIN-код)
+экран ПК-05 - снимок экрана компьютера (нужен PIN-код)
 Бот отвечает только в личном чате и только разрешённым людям.
 '@
 function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
@@ -202,15 +194,16 @@ function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     }
     if ($l -match '^(что с|что на|пк|pc|комп\w*|инфо)\s+(.+)$') { Send-BotMsg $chat (Get-BotPcInfo $t.Substring($Matches[1].Length)); return }
     if ($l -match '^(напиши|сообщение|msg)\s+(.+?)\s*:\s*(.+)$') { Request-BotAction $chat 'msg' $t.Substring($Matches[1].Length).Split(':')[0] ($t.Substring($t.IndexOf(':') + 1).Trim()) $true $from; return }
+    if ($l -match '^(экран|снимок|скриншот|screen|screenshot|shot)\s+(.+)$') { Request-BotAction $chat 'shot' $t.Substring($Matches[1].Length).Trim() '' $true $from; return }
     $map = @(@('^(перезагрузи\w*|перезапусти\w*|reboot|restart)\s+(.+)$', 'reboot', $true), @('^(выключи\w*|off|shutdown)\s+(.+)$', 'off', $true),
-        @('^(обслужи\w*|почини\w*|запусти\w*|service)\s*(.*)$', 'service', $true), @('^(разбуди\w*|включи\w*|wake)\s+(.+)$', 'wake', $false),
+        @('^(обслужи\w*|почини\w*|service)\s+(.+)$', 'service', $true), @('^(разбуди\w*|включи\w*|wake)\s+(.+)$', 'wake', $false),
         @('^(отмени\w*|cancel)\s*(.*)$', 'cancel', $false))
     foreach ($m in $map) {
-        if ($l -match $m[0]) { $tg = $t.Substring($Matches[1].Length).Trim(); if (-not $tg) { $tg = if ($m[1] -eq 'service') { 'свой' } else { 'все' } }; Request-BotAction $chat $m[1] $tg '' $m[2] $from; return }
+        if ($l -match $m[0]) { $tg = $t.Substring($Matches[1].Length).Trim(); if (-not $tg) { $tg = 'все' }; Request-BotAction $chat $m[1] $tg '' $m[2] $from; return }
     }
     Send-BotMsg $chat 'Не понял команду. Напишите «помощь».'
 }
-$script:BotKindRu = @{ reboot = 'Перезагрузить'; off = 'Выключить'; service = 'Обслужить'; wake = 'Включить'; cancel = 'Отменить перезагрузку/выключение'; msg = 'Показать сообщение' }
+$script:BotKindRu = @{ reboot = 'Перезагрузить'; off = 'Выключить'; service = 'Обслужить'; wake = 'Включить'; cancel = 'Отменить перезагрузку/выключение'; msg = 'Показать сообщение'; shot = 'Снимок экрана' }
 function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$confirm, [string]$from = '') {
     $r = Resolve-BotTarget $target
     if ($r.Error) { Send-BotMsg $chat $r.Error; return }
@@ -228,6 +221,7 @@ function Request-BotAction([string]$chat, [string]$kind, [string]$target, [strin
 }
 function Invoke-BotAction($p, [string]$chat) {
     if (-not $script:IsAdmin) { Send-BotMsg $chat 'Syswell на главном ПК запущен без прав администратора: команды по сети недоступны. Запустите Syswell от имени администратора.'; return }
+    if ($p.Kind -eq 'shot') { Start-BotShot $p $chat; return }
     if ($script:Job -and -not $script:Job.Done) { Send-BotMsg $chat ('Сейчас выполняется: ' + $script:Job.Title + '. Повторите команду, когда закончится.'); return }
     $o = Get-NetCfgJson | ConvertFrom-Json
     $o.ips = $p.Text; $o.wol = $false
@@ -312,7 +306,7 @@ $script:BotTimer.Add_Tick({
 })
 $script:BotTimer.Start()
 $script:Window.Add_Closed({ $script:Bot.Run = $false; try { if ($script:PxeSrv) { $script:PxeSrv.Stop() } } catch {} })
-if (-not $NetAuto) { try { Start-Bot } catch {} }
+if (-not $NetAuto -and -not $SelfTest) { try { Start-Bot } catch {} }
 
 # ------------------------------------------------------------------------------------
 #  Сетевая загрузка Syswell Recovery (PXE) и переустановка Windows на кабинет
@@ -738,18 +732,13 @@ function Show-PxeDialog {
     [void]$win.ShowDialog()
 }
 $script:UI.BtnPxe.Add_Click({ try { Show-PxeDialog } catch { Show-Msg ('Ошибка: ' + $_.Exception.Message) '' 'Warning' } })
-if ($script:IsAdmin -and -not $NetAuto -and (Get-Cfg)['PxeOn']) { try { $e = Start-PxeServer; if ($e) { Add-PxeLog ('Сервер не запущен: ' + $e) } } catch {} }
+if ($script:IsAdmin -and -not $NetAuto -and -not $SelfTest -and (Get-Cfg)['PxeOn']) { try { $e = Start-PxeServer; if ($e) { Add-PxeLog ('Сервер не запущен: ' + $e) } } catch {} }
 
 # ------------------------------------------------------------------------------------
 #  Запуск окна (должен идти последним: всё выше подключено к окну до показа)
 # ------------------------------------------------------------------------------------
-# Программа всегда открывается в простом режиме; в режим Pro можно перейти кнопкой внизу левого меню.
-if ($StartPro -and $script:IsAdmin) { Set-AppMode 'pro' } else { Set-AppMode 'simple' }
+# Режим при запуске: как в настройках (простой, Pro или как в прошлый раз).
+$sm0 = 'simple'
+try { $c0 = Get-Cfg; $sm0 = [string]$c0['StartMode']; if ($sm0 -eq 'last') { $sm0 = [string]$c0['LastMode'] } } catch {}
+if ($StartPro -or $sm0 -eq 'pro') { Set-AppMode 'pro' } else { Set-AppMode 'simple' }
 # Запуск по расписанию сетевого обслуживания: открываем раздел «Сеть» и сразу начинаем.
-if ($NetAuto -and $script:IsAdmin) {
-    $script:NetAutoRun = $true
-    Set-AppMode 'pro'
-    Set-NavTo 'Net'
-    $script:Window.Add_ContentRendered({ if ($script:NetAutoRun) { $script:NetAutoRun = $false; Start-NetRun } })
-}
-[void]$script:Window.ShowDialog()

@@ -1,0 +1,486 @@
+diff --git a/exe/SyswellLauncher.cs b/exe/SyswellLauncher.cs
+index a85f674..22b3bb9 100644
+--- a/exe/SyswellLauncher.cs
++++ b/exe/SyswellLauncher.cs
+@@ -27,6 +27,8 @@ static class SyswellLauncher
+     [STAThread]
+     static int Main(string[] args)
+     {
++        // Замер скорости: время запуска exe; окно программы пишет в speed.txt, сколько прошло до его появления.
++        try { Environment.SetEnvironmentVariable("SYSWELL_T0", DateTime.UtcNow.Ticks.ToString()); } catch { }
+         try
+         {
+             if (args.Length >= 1 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))
+@@ -80,7 +82,7 @@ static class SyswellLauncher
+ 
+             string exe = Assembly.GetExecutingAssembly().Location;
+             bool selftest = Array.Exists(args, a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
+-            // Сначала быстрая проверка обновлений (не дольше ~2.5 с), потом запуск.
++            // Обновление, найденное прошлым запуском, ставится сразу; иначе проверка уходит в фон и запуск не ждёт сеть.
+             if (!selftest && SyswellUpdate.Run(exe, args, AppVer)) return 0;
+ 
+             string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+@@ -140,6 +142,8 @@ static class SyswellLauncher
+                 bool rolledBack = SyswellUpdate.Watch(p, exe, AppVer, 90);
+                 if (!rolledBack && readErr) { SyswellUpdate.CurrentVer = AppVer; SyswellUpdate.WatchStart(p, t0, err); }
+             }
++            // Запускатель закрывается раньше окна (запуск от администратора): даём фоновой проверке обновлений закончить.
++            SyswellUpdate.WaitBackground(15000);
+             return 0;
+         }
+         catch (System.ComponentModel.Win32Exception ex)
+diff --git a/exe/SyswellUpdate.cs b/exe/SyswellUpdate.cs
+index be0deb0..d3236d0 100644
+--- a/exe/SyswellUpdate.cs
++++ b/exe/SyswellUpdate.cs
+@@ -1,6 +1,7 @@
+ ﻿// Проверка обновлений при запуске Syswell.exe (до запуска самой программы).
+ // 1. Читает version.json (адрес из UpdateKey.DefaultUrl или из settings.json -> UpdateUrl).
+-//    На всю проверку отведено не больше ~2.5 секунд: нет интернета или сайт медленный - Syswell просто запускается.
++//    Запуск сеть не ждёт: проверка идёт в фоне, пока открывается окно. Найденная новая версия
++//    запоминается (update_found.json) и ставится при следующем запуске Syswell.exe.
+ // 2. Если версия новее, проверяет подпись version.json открытым ключом, зашитым в exe
+ //    (подделать обновление без закрытого ключа нельзя, даже захватив сайт или репозиторий).
+ // 3. Скачивает Syswell.exe с окном прогресса, сверяет размер и SHA-256, подменяет файл и запускает новую версию.
+@@ -191,6 +192,50 @@ static class SyswellUpdate
+         return url;
+     }
+ 
++    // --- Фоновая проверка обновлений (не задерживает запуск) ---
++    static string FoundPath() { return DataPath("update_found.json"); }
++    static Thread bgCheck;
++
++    // Подписанное описание новой версии, найденное прошлым запуском в фоне, или null.
++    // Подпись проверяется заново: файл лежит в папке пользователя и сам по себе не доверенный.
++    static Manifest TakeFound(string currentVersion)
++    {
++        try
++        {
++            if (!File.Exists(FoundPath())) return null;
++            Manifest m = CheckManifest(File.ReadAllText(FoundPath()), currentVersion);
++            if (m == null) TryDelete(FoundPath());
++            return m;
++        }
++        catch { TryDelete(FoundPath()); return null; }
++    }
++
++    static void StartBackgroundCheck(string url, string currentVersion)
++    {
++        bgCheck = new Thread(() =>
++        {
++            try
++            {
++                Tls();
++                string json = FetchText(url + (url.IndexOf('?') >= 0 ? "&" : "?") + "t=" + DateTime.UtcNow.Ticks, 15000);
++                Manifest m = CheckManifest(json, currentVersion);
++                if (m == null) { TryDelete(FoundPath()); return; }
++                Directory.CreateDirectory(Path.GetDirectoryName(FoundPath()));
++                File.WriteAllText(FoundPath(), json, Encoding.UTF8);
++                Log("найдена версия " + m.Version + ": установится при следующем запуске");
++            }
++            catch (Exception ex) { Log("фоновая проверка пропущена: " + ex.Message); }
++        });
++        bgCheck.IsBackground = true;
++        try { bgCheck.Start(); } catch { bgCheck = null; }
++    }
++
++    // Запускатель скоро закроется (запуск от администратора, самопроверка): даём фоновой проверке закончить.
++    public static void WaitBackground(int ms)
++    {
++        try { if (bgCheck != null) bgCheck.Join(ms); } catch { }
++    }
++
+     // Подписанное описание новой версии или null (нет новее, нет ответа, подпись не та).
+     static Manifest GetNewer(string url, string currentVersion)
+     {
+@@ -206,6 +251,13 @@ static class SyswellUpdate
+             Log("проверка пропущена: " + (err != null ? err.Message : "нет ответа за " + CheckTimeoutMs + " мс"));
+             return null;
+         }
++        return CheckManifest(json, currentVersion);
++    }
++
++    // Разбор и проверка version.json: новее текущей, не пропущена после неудачи, подпись верна, ссылка https.
++    static Manifest CheckManifest(string json, string currentVersion)
++    {
++        if (string.IsNullOrEmpty(json)) return null;
+         Manifest m = ParseManifest(json);
+         if (CompareVer(m.Version, currentVersion) <= 0) return null;
+         try
+@@ -307,12 +359,16 @@ static class SyswellUpdate
+             }
+             string url = ResolveUrl();
+             if (url == null) return false;
+-            Manifest m = GetNewer(url, currentVersion);
+-            if (m == null) return false;
++            // Ускорение запуска: сеть при запуске не ждём. Проверка идёт в фоне, пока открывается окно;
++            // найденная новая версия (подписанный version.json) запоминается и ставится при следующем запуске.
++            Manifest m = TakeFound(currentVersion);
++            if (m == null) { StartBackgroundCheck(url, currentVersion); return false; }
+             string dir = Path.GetDirectoryName(exe);
++            // Найденная версия пробуется один раз; при неудаче фоновая проверка найдёт её снова к следующему запуску.
++            TryDelete(FoundPath());
+             if (Writable(dir))
+             {
+-                if (!Apply(exe, m, currentVersion, false)) return false;
++                if (!Apply(exe, m, currentVersion, false)) { StartBackgroundCheck(url, currentVersion); return false; }
+             }
+             else
+             {
+@@ -322,10 +378,10 @@ static class SyswellUpdate
+                 psi.UseShellExecute = true; psi.Verb = "runas";
+                 Process p;
+                 try { p = Process.Start(psi); }
+-                catch (Exception ex) { Log("обновление " + m.Version + " отложено: " + ex.Message); return false; }
++                catch (Exception ex) { Log("обновление " + m.Version + " отложено: " + ex.Message); StartBackgroundCheck(url, currentVersion); return false; }
+                 if (p == null) return false;
+                 p.WaitForExit();
+-                if (p.ExitCode != 0) { Log("обновление " + m.Version + " не установлено (код " + p.ExitCode + ")"); return false; }
++                if (p.ExitCode != 0) { Log("обновление " + m.Version + " не установлено (код " + p.ExitCode + ")"); StartBackgroundCheck(url, currentVersion); return false; }
+             }
+             StartNew(exe, args);
+             return true;
+diff --git a/src/00b_loader.ps1 b/src/00b_loader.ps1
+index aef2c45..3783e0a 100644
+--- a/src/00b_loader.ps1
++++ b/src/00b_loader.ps1
+@@ -17,8 +17,9 @@ function Get-SwData {
+         $cur = $null
+         $buf = New-Object System.Collections.Generic.List[string]
+         foreach ($swLn in [System.IO.File]::ReadAllLines($swFile, [System.Text.Encoding]::UTF8)) {
+-            $hm = [regex]::Match($swLn, '^===SWASSET (.+?)===$')
+-            if ($hm.Success) {
++            # Быстрая предпроверка: регулярное выражение только для строк-заголовков.
++            $hm = $null; if ($swLn.StartsWith('===SWASSET ', [System.StringComparison]::Ordinal)) { $hm = [regex]::Match($swLn, '^===SWASSET (.+?)===$') }
++            if ($hm -and $hm.Success) {
+                 if ($cur) { $script:SwData[$cur] = [string]::Join("`n", $buf) }
+                 $cur = $hm.Groups[1].Value
+                 $buf.Clear()
+diff --git a/src/20_data.ps1 b/src/20_data.ps1
+index cb61f4d..ca33e78 100644
+--- a/src/20_data.ps1
++++ b/src/20_data.ps1
+@@ -2,37 +2,65 @@
+ #  Данные из документа (справочник ошибок, команды Win+R, каталог winget)
+ # ------------------------------------------------------------------------------------
+ # Базы берём из Syswell.dat (см. 00b_loader.ps1), а не из встроенного текста - чтобы антивирус не блокировал скрипт.
+-$script:ErrorDb = @(); $swj = Get-SwAsset 'ErrorDb'; if ($swj) { $script:ErrorDb = $swj | ConvertFrom-Json }
+-$script:WinRDb  = @(); $swj = Get-SwAsset 'WinRDb';  if ($swj) { $script:WinRDb  = $swj | ConvertFrom-Json }
+-$script:AppDb   = @(); $swj = Get-SwAsset 'AppDb';   if ($swj) { $script:AppDb   = $swj | ConvertFrom-Json }
++# Ускорение запуска: разбор JSON и таблицы готовятся в отдельном потоке, пока строится окно (XAML).
++# Результат забирает Wait-SwData перед первым использованием (начало 63_ui_tabs.ps1).
++$script:SwDataLoad = {
++    param($jErr, $jWinR, $jApp)
++    $o = @{ ErrorDb = @(); WinRDb = @(); AppDb = @() }
++    # Без @(...): в Windows PowerShell 5.1 ConvertFrom-Json отдаёт массив одним объектом.
++    if ($jErr) { $o.ErrorDb = $jErr | ConvertFrom-Json }
++    if ($jWinR) { $o.WinRDb = $jWinR | ConvertFrom-Json }
++    if ($jApp) { $o.AppDb = $jApp | ConvertFrom-Json }
++    # Строки добавляются массивом значений (порядок колонок как ниже) - это в разы быстрее, чем NewRow по полям.
++    $t = New-Object System.Data.DataTable
++    foreach ($n in 'Group', 'Code', 'Meaning', 'Action') { [void]$t.Columns.Add($n, [string]) }
++    $t.BeginLoadData()
++    foreach ($r in $o.ErrorDb) { [void]$t.Rows.Add([object[]]@([string]$r.g, [string]$r.c, [string]$r.m, [string]$r.a)) }
++    $t.EndLoadData(); $o.dtErr = $t
+ 
++    $t = New-Object System.Data.DataTable
++    foreach ($n in 'Group', 'Command', 'Description', 'Can') { [void]$t.Columns.Add($n, [string]) }
++    $t.BeginLoadData()
++    foreach ($r in $o.WinRDb) {
++        $cmd = [string]$r.c
++        $can = 'Y'
++        if ($cmd -match '<' -or $cmd -match ',\s' -or $cmd -match '^verifier' -or $cmd -match '\$') { $can = 'N' }
++        if ($cmd -match '^(calc|msdt)' -and $cmd -match ',') { $can = 'N' }
++        [void]$t.Rows.Add([object[]]@([string]$r.g, $cmd, [string]$r.d, $can))
++    }
++    $t.EndLoadData(); $o.dtWinR = $t
+ 
+-$script:dtErr = New-DT -Names @('Group', 'Code', 'Meaning', 'Action')
+-# Строки добавляются массивом значений (порядок как в New-DT) - это в разы быстрее, чем NewRow по полям.
+-$script:dtErr.BeginLoadData()
+-foreach ($r in $script:ErrorDb) {
+-    [void]$script:dtErr.Rows.Add([object[]]@([string]$r.g, [string]$r.c, [string]$r.m, [string]$r.a))
++    $t = New-Object System.Data.DataTable
++    [void]$t.Columns.Add('Sel', [bool])
++    foreach ($n in 'Category', 'Id', 'Name') { [void]$t.Columns.Add($n, [string]) }
++    $t.BeginLoadData()
++    foreach ($r in $o.AppDb) { [void]$t.Rows.Add([object[]]@($false, [string]$r.k, [string]$r.i, [string]$r.n)) }
++    $t.EndLoadData(); $o.dtCatalog = $t
++    return $o
+ }
+-$script:dtErr.EndLoadData()
+-
+-$script:dtWinR = New-DT -Names @('Group', 'Command', 'Description', 'Can')
+-$script:dtWinR.BeginLoadData()
+-foreach ($r in $script:WinRDb) {
+-    $cmd = [string]$r.c
+-    $can = 'Y'
+-    if ($cmd -match '<' -or $cmd -match ',\s' -or $cmd -match '^verifier' -or $cmd -match '\$') { $can = 'N' }
+-    if ($cmd -match '^(calc|msdt)' -and $cmd -match ',') { $can = 'N' }
+-    [void]$script:dtWinR.Rows.Add([object[]]@([string]$r.g, $cmd, [string]$r.d, $can))
++$script:ErrorDb = @(); $script:WinRDb = @(); $script:AppDb = @()
++$script:SwDataPs = $null; $script:SwDataH = $null; $script:SwDataReady = $false
++# Фоновые режимы (сетевое задание, значок у часов, проверка по расписанию, удаление) окна не строят: им поток не нужен.
++if (-not ($RemoteJob -or $ScheduledCheck -or $Tray -or $Uninstall)) {
++    try {
++        $script:SwDataPs = [powershell]::Create()
++        [void]$script:SwDataPs.AddScript([string]$script:SwDataLoad).AddArgument((Get-SwAsset 'ErrorDb')).AddArgument((Get-SwAsset 'WinRDb')).AddArgument((Get-SwAsset 'AppDb'))
++        $script:SwDataH = $script:SwDataPs.BeginInvoke()
++    } catch { $script:SwDataPs = $null }
+ }
+-$script:dtWinR.EndLoadData()
+-
+-$script:dtCatalog = New-DT -Names @('Sel', 'Category', 'Id', 'Name') -Bools @('Sel')
+-$script:dtCatalog.BeginLoadData()
+-foreach ($r in $script:AppDb) {
+-    [void]$script:dtCatalog.Rows.Add([object[]]@($false, [string]$r.k, [string]$r.i, [string]$r.n))
++function Wait-SwData {
++    if ($script:SwDataReady) { return }
++    $script:SwDataReady = $true
++    $o = $null
++    if ($script:SwDataPs) {
++        try { $o = @($script:SwDataPs.EndInvoke($script:SwDataH))[0]; if ($null -ne $o) { $o = $o.PSObject.BaseObject } } catch { $o = $null }
++        try { $script:SwDataPs.Dispose() } catch {}
++        $script:SwDataPs = $null
++    }
++    # Поток не запускался или упал: то же самое прямо здесь.
++    if (-not ($o -is [hashtable]) -or $null -eq $o.dtCatalog) { $o = & $script:SwDataLoad (Get-SwAsset 'ErrorDb') (Get-SwAsset 'WinRDb') (Get-SwAsset 'AppDb') }
++    $script:ErrorDb = $o.ErrorDb; $script:WinRDb = $o.WinRDb; $script:AppDb = $o.AppDb
++    $script:dtErr = $o.dtErr; $script:dtWinR = $o.dtWinR; $script:dtCatalog = $o.dtCatalog
++    Initialize-ErrorIndex -ErrorDb $script:ErrorDb
+ }
+-$script:dtCatalog.EndLoadData()
+-
+-
+-Initialize-ErrorIndex -ErrorDb $script:ErrorDb
+ Mark-Boot '20'
+diff --git a/src/62_ui_core.ps1 b/src/62_ui_core.ps1
+index 4130a3a..5722629 100644
+--- a/src/62_ui_core.ps1
++++ b/src/62_ui_core.ps1
+@@ -21,9 +21,36 @@ function Get-ThemeColor([string]$hex) {
+ if ($script:Theme -eq 'light') {
+     $script:Xaml = [regex]::Replace($script:Xaml, '#[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
+ }
++# Раздел словаря переводов (например 'kk' или 'actions_en') копируется в словарь $to (ключ -> значение).
++# Ускорение: JavaScriptSerializer разбирает lang.json в разы быстрее, чем ConvertFrom-Json в Windows PowerShell 5.1
++# (тот превращает каждую строку в объект PowerShell). Если его нет (PowerShell 7), берём ConvertFrom-Json.
++$script:LangDict = $null
++function Copy-LangSection([string]$name, $to) {
++    if ($null -eq $script:LangDict) {
++        $script:LangDict = $false
++        try {
++            Add-Type -AssemblyName System.Web.Extensions -ErrorAction Stop
++            $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
++            $js.MaxJsonLength = [int]::MaxValue
++            $d = $js.DeserializeObject([string]$script:LangJson)
++            if ($d -is [System.Collections.IDictionary]) { $script:LangDict = $d }
++        } catch { $script:LangDict = $false }
++    }
++    if ($script:LangDict -is [System.Collections.IDictionary]) {
++        if ($script:LangDict.ContainsKey($name) -and $script:LangDict[$name] -is [System.Collections.IDictionary]) {
++            foreach ($kv in $script:LangDict[$name].GetEnumerator()) { $to[$kv.Key] = $kv.Value }
++        }
++        return
++    }
++    try {
++        if (-not $script:LangObj) { $script:LangObj = $script:LangJson | ConvertFrom-Json }
++        $sec = $script:LangObj.$name
++        if ($sec) { foreach ($p in $sec.PSObject.Properties) { $to[$p.Name] = $p.Value } }
++    } catch {}
++}
+ $script:Tr = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+ if ($script:Lang -ne 'ru') {
+-    try { $script:LangObj = $script:LangJson | ConvertFrom-Json; $lj = $script:LangObj; foreach ($p in $lj.($script:Lang).PSObject.Properties) { $script:Tr[$p.Name] = [string]$p.Value } } catch {}
++    try { Copy-LangSection $script:Lang $script:Tr } catch {}
+     $script:Xaml = [regex]::Replace($script:Xaml, '\b(Text|Content|Header|Title|ToolTip)="([^"]*)"', [System.Text.RegularExpressions.MatchEvaluator] {
+         param($m)
+         $v = $m.Groups[2].Value
+@@ -38,10 +65,10 @@ function T([string]$s) { if ($script:Tr.ContainsKey($s)) { return $script:Tr[$s]
+ foreach ($a in $script:Actions) { if (-not $a.ContainsKey('TitleRu')) { $a.TitleRu = $a.Title; $a.DescRu = $a.Desc; $a.GroupRu = $a.Group } }
+ function Set-ActionsLang {
+     $at = $null
+-    if ($script:Lang -ne 'ru') { try { if (-not $script:LangObj) { $script:LangObj = $script:LangJson | ConvertFrom-Json }; $at = $script:LangObj.('actions_' + $script:Lang) } catch {} }
++    if ($script:Lang -ne 'ru') { try { $at = New-Object 'System.Collections.Generic.Dictionary[string,object]'; Copy-LangSection ('actions_' + $script:Lang) $at } catch {} }
+     foreach ($a in $script:Actions) {
+         $a.Title = $a.TitleRu; $a.Desc = $a.DescRu; $a.Group = $a.GroupRu
+-        if ($at) { $tt = $at.([string]$a.Id); if ($tt) { $a.Title = [string]$tt[0]; $a.Desc = [string]$tt[1] } }
++        if ($null -ne $at -and $at.ContainsKey([string]$a.Id)) { $tt = $at[[string]$a.Id]; if ($tt) { $a.Title = [string]$tt[0]; $a.Desc = [string]$tt[1] } }
+         if ($script:Tr.ContainsKey([string]$a.GroupRu)) { $a.Group = $script:Tr[[string]$a.GroupRu] }
+     }
+ }
+@@ -130,14 +157,39 @@ function Confirm-Msg([string]$text, [string]$title = '') {
+     $r = (Show-SwDialog $script:Window $text $title 'OKCancel' 'Warning')
+     return ($r -eq 'OK')
+ }
++# Журнал. Ускорение: задача может выдать сотни строк в секунду. Раньше на каждую строку файл журнала
++# открывался заново (Add-Content), весь текст окна копировался ради длины, и окно прокручивалось.
++# Теперь строки копятся и пишутся в файл и прокручиваются одним разом, когда окно освободится.
++$script:LogPend = New-Object System.Text.StringBuilder
++$script:LogFlushQueued = $false
++$script:LogLen = 0
++$script:LogEnc = New-Object System.Text.UTF8Encoding $true
++function Flush-LogFile {
++    $script:LogFlushQueued = $false
++    if ($script:LogPend.Length -eq 0) { return }
++    $s = $script:LogPend.ToString(); [void]$script:LogPend.Clear()
++    try { [System.IO.File]::AppendAllText($script:LogFile, $s, $script:LogEnc) } catch {}
++}
+ function Append-Log([string]$text) {
+     $tb = $script:UI.TbLog
+     $tb.AppendText($text + "`r`n")
+-    if ($tb.Text.Length -gt 400000) { $tb.Text = $tb.Text.Substring(200000) }
+-    $tb.ScrollToEnd()
++    $script:LogLen += $text.Length + 2
++    if ($script:LogLen -gt 400000) {
++        $all = $tb.Text
++        if ($all.Length -gt 400000) { $tb.Text = $all.Substring(200000) }
++        $script:LogLen = $tb.Text.Length
++    }
+     if ($script:WebView) { try { $script:WebView.AddNode($text) } catch {} }
+-    try { Add-Content -Path $script:LogFile -Value ('[' + (Get-Date).ToString('HH:mm:ss') + '] ' + $text) -Encoding UTF8 } catch {}
++    [void]$script:LogPend.Append('[' + [DateTime]::Now.ToString('HH:mm:ss') + '] ' + $text + "`r`n")
++    if ($script:LogPend.Length -gt 65536) { Flush-LogFile }
++    if (-not $script:LogFlushQueued) {
++        $script:LogFlushQueued = $true
++        try {
++            [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { Flush-LogFile; try { $script:UI.TbLog.ScrollToEnd() } catch {} })
++        } catch { Flush-LogFile; $tb.ScrollToEnd() }
++    }
+ }
++$script:Window.Add_Closed({ Flush-LogFile })
+ function Set-Status([string]$text) { $script:UI.TbStatus.Text = $text }
+ function Show-Verdict([string]$level, [string]$text, [string]$hints) {
+     $ui = $script:UI
+@@ -424,6 +476,17 @@ function Tick-Job {
+     }
+ }
+ 
++# Запасной поток для следующей задачи: открывается в фоне (OpenAsync), окно не ждёт.
++$script:SpareRs = $null
++function Open-SpareRunspace {
++    if ($script:SpareRs) { return }
++    try {
++        $r = [runspacefactory]::CreateRunspace()
++        $r.ApartmentState = [System.Threading.ApartmentState]::MTA
++        $r.OpenAsync()
++        $script:SpareRs = $r
++    } catch {}
++}
+ $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
+ $script:Timer.Interval = [TimeSpan]::FromMilliseconds(200)
+ $script:Timer.Add_Tick({ Tick-Job })
+@@ -474,9 +537,16 @@ function Start-WorkJob {
+     }
+     $queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
+     $cancel = [hashtable]::Synchronized(@{ Stop = $false })
+-    $rs = [runspacefactory]::CreateRunspace()
+-    $rs.ApartmentState = [System.Threading.ApartmentState]::MTA
+-    $rs.Open()
++    # Ускорение: поток для задачи открыт заранее, в фоне (Open-SpareRunspace). Иначе окно замирает на время его открытия.
++    $rs = $null
++    $sp = $script:SpareRs; $script:SpareRs = $null
++    if ($sp) { try { if ($sp.RunspaceStateInfo.State -eq 'Opened') { $rs = $sp } elseif ($sp.RunspaceStateInfo.State -eq 'Opening') { $script:SpareRs = $sp } } catch {} }
++    if (-not $rs) {
++        $rs = [runspacefactory]::CreateRunspace()
++        $rs.ApartmentState = [System.Threading.ApartmentState]::MTA
++        $rs.Open()
++    }
++    try { [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { Open-SpareRunspace }) } catch {}
+     $rs.SessionStateProxy.SetVariable('IsAdmin', $script:IsAdmin)
+     $rs.SessionStateProxy.SetVariable('IsWin11', $script:IsWin11)
+     $ps = [powershell]::Create()
+diff --git a/src/63_ui_tabs.ps1 b/src/63_ui_tabs.ps1
+index 54127ef..63f3da9 100644
+--- a/src/63_ui_tabs.ps1
++++ b/src/63_ui_tabs.ps1
+@@ -1,6 +1,8 @@
+ ﻿# ------------------------------------------------------------------------------------
+ #  Вкладка «Главная»
+ # ------------------------------------------------------------------------------------
++# Базы (ошибки, Win+R, каталог программ) готовились в фоне, пока строилось окно: забираем результат.
++Wait-SwData
+ function Update-HomeInfo {
+     $ui = $script:UI
+     try {
+@@ -909,6 +911,7 @@ function New-BugReport {
+         }
+         Set-Content -Path (Join-Path $tmp 'info.txt') -Value (Protect-Text ($lines -join "`r`n")) -Encoding UTF8
+         $log = ''
++        Flush-LogFile
+         if (Test-Path $script:LogFile) { $log = (Get-Content -Path $script:LogFile -Tail 500 -Encoding UTF8) -join "`r`n" }
+         Set-Content -Path (Join-Path $tmp 'log_tail.txt') -Value (Protect-Text $log) -Encoding UTF8
+         if ($null -ne $script:Job) {
+diff --git a/src/64l_ui_lang.ps1 b/src/64l_ui_lang.ps1
+index 0bb9ebe..3553c88 100644
+--- a/src/64l_ui_lang.ps1
++++ b/src/64l_ui_lang.ps1
+@@ -8,8 +8,8 @@ function Get-LangReverse([string]$lang) {
+     $rev = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+     if ($lang -eq 'ru') { return $rev }
+     try {
+-        if (-not $script:LangObj) { $script:LangObj = $script:LangJson | ConvertFrom-Json }
+-        foreach ($p in $script:LangObj.$lang.PSObject.Properties) { $v = [string]$p.Value; if ($v -and -not $rev.ContainsKey($v)) { $rev[$v] = $p.Name } }
++        $sec = New-Object 'System.Collections.Generic.Dictionary[string,object]'; Copy-LangSection $lang $sec
++        foreach ($kv in $sec.GetEnumerator()) { $v = [string]$kv.Value; if ($v -and -not $rev.ContainsKey($v)) { $rev[$v] = $kv.Key } }
+     } catch {}
+     return $rev
+ }
+@@ -62,7 +62,7 @@ function Set-AppLang([string]$lang) {
+     # Новый словарь.
+     $script:Tr.Clear()
+     if ($lang -ne 'ru') {
+-        try { if (-not $script:LangObj) { $script:LangObj = $script:LangJson | ConvertFrom-Json }; foreach ($p in $script:LangObj.$lang.PSObject.Properties) { $script:Tr[$p.Name] = [string]$p.Value } } catch {}
++        try { Copy-LangSection $lang $script:Tr } catch {}
+     }
+     try { Set-UiTextsLang $from $lang } catch { Append-Log ('Смена языка: ' + $_.Exception.Message) }
+     try { Set-ActionsLang } catch {}
+diff --git a/src/65_ui_start.ps1 b/src/65_ui_start.ps1
+index 635b7c9..d71cf89 100644
+--- a/src/65_ui_start.ps1
++++ b/src/65_ui_start.ps1
+@@ -33,10 +33,13 @@ $script:Window.Add_ContentRendered({
+     # они готовятся при первом открытии раздела (или в свободное время после показа окна).
+     if ($script:Mode -eq 'pro' -and -not $script:HomeReady) { $script:HomeReady = $true; try { Update-HomeInfo } catch { Append-Log ('Сведения о системе: ' + $_.Exception.Message) } }
+     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { if (-not $script:FixReady) { $script:FixReady = $true; try { Build-FixList } catch { Append-Log ('Список исправлений: ' + $_.Exception.Message) } } })
++    # Поток для первой задачи открываем заранее, когда окно свободно: кнопки запускают задачу без задержки.
++    [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { Open-SpareRunspace })
+     try { Start-AutoUpdate } catch {}
+     Append-Log ('Окно открылось через ' + $shownMs + ' мс после запуска, подготовка вкладок ' + $sw.ElapsedMilliseconds + ' мс.')
+     Mark-Boot 'shown'
+-    Write-SpeedLog ('запуск: окно ' + $shownMs + ' мс; до скрипта ' + $script:BootPre + ' мс; этапы: ' + ($script:BootMarks -join ', ') + '; вкладки ' + $sw.ElapsedMilliseconds + ' мс; режим ' + $script:Mode)
++    $exeMs = -1; try { $t0 = [long]$env:SYSWELL_T0; if ($t0 -gt 0) { $exeMs = [int](([DateTime]::UtcNow.Ticks - $t0) / 10000) } } catch {}
++    Write-SpeedLog ('запуск: от Syswell.exe ' + $exeMs + ' мс; окно ' + $shownMs + ' мс; до скрипта ' + $script:BootPre + ' мс; этапы: ' + ($script:BootMarks -join ', ') + '; вкладки ' + $sw.ElapsedMilliseconds + ' мс; режим ' + $script:Mode)
+     # Сигнал запускателю: окно этой версии открылось (иначе после обновления он вернёт прошлую).
+     try { [System.IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'Syswell\started.ok'), $script:AppVersion) } catch {}
+     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] {
+diff --git a/src/69z_ui_zstart.ps1 b/src/69z_ui_zstart.ps1
+index e8e8b93..1e4ec10 100644
+--- a/src/69z_ui_zstart.ps1
++++ b/src/69z_ui_zstart.ps1
+@@ -168,9 +168,25 @@ if ($SelfTest) {
+     } catch { [void]$problems.Add('новые функции: ' + $_.Exception.Message) }
+     try { $f22 = Test-Features22Ui; foreach ($x in $f22.Ok) { [void]$uiRes.Add($x) }; foreach ($x in $f22.Bad) { [void]$problems.Add($x) } } catch { [void]$problems.Add('функции 2.2: ' + $_.Exception.Message) }
+ 
++    # Ускорение 2.2: базы из фонового потока, быстрый разбор переводов, заранее открытый поток для задач.
++    try {
++        if ($script:dtErr.Rows.Count -ne @($script:ErrorDb).Count -or $script:dtWinR.Rows.Count -ne @($script:WinRDb).Count -or $script:dtCatalog.Rows.Count -ne @($script:AppDb).Count) { [void]$problems.Add('базы: таблицы не совпадают с данными') }
++        else { [void]$uiRes.Add('базы из фона: ошибок ' + $script:dtErr.Rows.Count + ', команд ' + $script:dtWinR.Rows.Count + ', программ ' + $script:dtCatalog.Rows.Count) }
++        $kk = New-Object 'System.Collections.Generic.Dictionary[string,object]'; Copy-LangSection 'kk' $kk
++        if ($kk.Count -lt 100) { [void]$problems.Add('переводы kk: мало строк (' + $kk.Count + ')') }
++        $fast = 'обычный'; if ($script:LangDict -is [System.Collections.IDictionary]) { $fast = 'быстрый' }
++        [void]$uiRes.Add('переводы: ' + $fast + ' разбор, строк kk ' + $kk.Count)
++        $sw6 = [System.Diagnostics.Stopwatch]::StartNew(); Open-SpareRunspace
++        while ($script:SpareRs -and $script:SpareRs.RunspaceStateInfo.State -eq 'Opening' -and $sw6.ElapsedMilliseconds -lt 15000) { Start-Sleep -Milliseconds 50 }
++        if (-not $script:SpareRs -or $script:SpareRs.RunspaceStateInfo.State -ne 'Opened') { [void]$problems.Add('запасной поток для задач не открылся') }
++        else { [void]$uiRes.Add('запасной поток для задач: открыт за ' + $sw6.ElapsedMilliseconds + ' мс') }
++        Append-Log 'проверка журнала'; Flush-LogFile
++        if (-not ((Get-Content -LiteralPath $script:LogFile -Tail 3 -Encoding UTF8) -match 'проверка журнала')) { [void]$problems.Add('журнал: строка не записалась в файл') } else { [void]$uiRes.Add('журнал в файл: ok') }
++    } catch { [void]$problems.Add('ускорение 2.2: ' + $_.Exception.Message) }
+     $rep = Join-Path $env:LOCALAPPDATA 'Syswell\selftest.txt'
+     $txt = @('Syswell ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
+     try { [System.IO.File]::WriteAllLines($rep, [string[]]$txt) } catch {}
++    Flush-LogFile
+     Write-Host ('Syswell ' + $script:AppVersion + ' SelfTest')
+     Write-Host ('Actions: ' + $script:Actions.Count + ', wizards: ' + $script:Wizards.Count + ', error-db rows: ' + $script:ErrorDb.Count + ', WinR commands: ' + $script:WinRDb.Count + ', catalog apps: ' + $script:AppDb.Count)
+     Write-Host ('Admin: ' + $script:IsAdmin + '; winget: ' + [bool](Get-Command winget -ErrorAction SilentlyContinue) + '; Windows build: ' + $script:OsBuild)

@@ -1,10 +1,13 @@
-// Проверка обновлений при запуске Syswell.exe (до запуска самой программы).
+﻿// Проверка обновлений при запуске Syswell.exe (до запуска самой программы).
 // 1. Читает version.json (адрес из UpdateKey.DefaultUrl или из settings.json -> UpdateUrl).
-//    На всю проверку отведено не больше ~2.5 секунд: нет интернета или сайт медленный - Syswell просто запускается.
+//    Проверка ждёт ответа не дольше ~2.5 секунд: успела - новая версия ставится сразу; нет -
+//    найденная версия запоминается (update_found.json) и ставится при следующем запуске Syswell.exe.
 // 2. Если версия новее, проверяет подпись version.json открытым ключом, зашитым в exe
 //    (подделать обновление без закрытого ключа нельзя, даже захватив сайт или репозиторий).
 // 3. Скачивает Syswell.exe с окном прогресса, сверяет размер и SHA-256, подменяет файл и запускает новую версию.
 // Любая ошибка = запуск текущей версии, программа никогда не ломается из-за обновления.
+// 4. Откат: прошлая версия остаётся рядом (Syswell.exe.old). Если новая версия не открыла окно за 90 с,
+//    запускатель возвращает прошлую и больше не предлагает эту версию (update_skip.txt).
 // Синтаксис C# 5: собирается и встроенным в Windows csc.exe.
 using System;
 using System.Diagnostics;
@@ -152,8 +155,18 @@ static class SyswellUpdate
         catch { }
     }
 
+    static string DataPath(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syswell", name); }
+    static string PendingPath() { return DataPath("update_pending.txt"); }
+    static string OkPath() { return DataPath("started.ok"); }
+    static string SkipPath() { return DataPath("update_skip.txt"); }
+    public static bool Quiet; // для тестов: без окон-сообщений
+
     static void CleanupOld(string exe)
     {
+        string bad = exe + ".bad";
+        if (File.Exists(bad)) { try { File.Delete(bad); } catch { } }
+        // Пока новая версия не подтвердила запуск, прошлую не трогаем: она нужна для отката.
+        if (File.Exists(PendingPath())) return;
         string old = exe + ".old";
         if (!File.Exists(old)) return;
         // Старая версия могла ещё не закрыться: пробуем несколько раз в фоне.
@@ -179,6 +192,50 @@ static class SyswellUpdate
         return url;
     }
 
+    // --- Фоновая проверка обновлений (не задерживает запуск) ---
+    static string FoundPath() { return DataPath("update_found.json"); }
+    static Thread bgCheck;
+
+    // Подписанное описание новой версии, найденное прошлым запуском в фоне, или null.
+    // Подпись проверяется заново: файл лежит в папке пользователя и сам по себе не доверенный.
+    static Manifest TakeFound(string currentVersion)
+    {
+        try
+        {
+            if (!File.Exists(FoundPath())) return null;
+            Manifest m = CheckManifest(File.ReadAllText(FoundPath()), currentVersion);
+            if (m == null) TryDelete(FoundPath());
+            return m;
+        }
+        catch { TryDelete(FoundPath()); return null; }
+    }
+
+    static void StartBackgroundCheck(string url, string currentVersion)
+    {
+        bgCheck = new Thread(() =>
+        {
+            try
+            {
+                Tls();
+                string json = FetchText(url + (url.IndexOf('?') >= 0 ? "&" : "?") + "t=" + DateTime.UtcNow.Ticks, 15000);
+                Manifest m = CheckManifest(json, currentVersion);
+                if (m == null) { TryDelete(FoundPath()); return; }
+                Directory.CreateDirectory(Path.GetDirectoryName(FoundPath()));
+                File.WriteAllText(FoundPath(), json, Encoding.UTF8);
+                Log("найдена версия " + m.Version + ": установится при следующем запуске");
+            }
+            catch (Exception ex) { Log("фоновая проверка пропущена: " + ex.Message); }
+        });
+        bgCheck.IsBackground = true;
+        try { bgCheck.Start(); } catch { bgCheck = null; }
+    }
+
+    // Запускатель скоро закроется (запуск от администратора, самопроверка): даём фоновой проверке закончить.
+    public static void WaitBackground(int ms)
+    {
+        try { if (bgCheck != null) bgCheck.Join(ms); } catch { }
+    }
+
     // Подписанное описание новой версии или null (нет новее, нет ответа, подпись не та).
     static Manifest GetNewer(string url, string currentVersion)
     {
@@ -186,7 +243,7 @@ static class SyswellUpdate
         string json = null; Exception err = null;
         Thread th = new Thread(() =>
         {
-            try { Tls(); json = FetchText(url, CheckTimeoutMs); } catch (Exception ex) { err = ex; }
+            try { Tls(); json = FetchText(url + (url.IndexOf('?') >= 0 ? "&" : "?") + "t=" + DateTime.UtcNow.Ticks, CheckTimeoutMs); } catch (Exception ex) { err = ex; }
         });
         th.IsBackground = true; th.Start();
         if (!th.Join(CheckTimeoutMs + 300) || json == null)
@@ -194,8 +251,24 @@ static class SyswellUpdate
             Log("проверка пропущена: " + (err != null ? err.Message : "нет ответа за " + CheckTimeoutMs + " мс"));
             return null;
         }
+        return CheckManifest(json, currentVersion);
+    }
+
+    // Разбор и проверка version.json: новее текущей, не пропущена после неудачи, подпись верна, ссылка https.
+    static Manifest CheckManifest(string json, string currentVersion)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
         Manifest m = ParseManifest(json);
         if (CompareVer(m.Version, currentVersion) <= 0) return null;
+        try
+        {
+            if (File.Exists(SkipPath()) && File.ReadAllText(SkipPath()).Trim() == m.Version)
+            {
+                Log("версия " + m.Version + " пропущена: она уже не запустилась на этом ПК (дождитесь следующей)");
+                return null;
+            }
+        }
+        catch { }
         if (!VerifySig(m, UpdateKey.PublicKeyXml))
         {
             Log("версия " + m.Version + " отклонена: подпись version.json не подходит");
@@ -238,6 +311,14 @@ static class SyswellUpdate
         catch { File.Move(old, exe); TryDelete(tmp); throw; }
         // Старый файл ещё занят запущенной копией: от администратора просим Windows удалить его при перезагрузке.
         if (elevated) { try { MoveFileEx(old, null, 4); } catch { } }
+        // Отметка для отката: какая версия поставлена и где лежит прошлая.
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PendingPath()));
+            TryDelete(OkPath());
+            File.WriteAllText(PendingPath(), old + "\n" + currentVersion + "\n" + m.Version + "\n" + exe);
+        }
+        catch { }
         Log("обновлено: " + currentVersion + " -> " + m.Version + (elevated ? " (с правами администратора)" : ""));
         return true;
     }
@@ -271,19 +352,34 @@ static class SyswellUpdate
         try
         {
             CleanupOld(exe);
+            bool now = false;
             foreach (string a in args)
             {
                 string l = a.ToLowerInvariant();
                 if (l == "--updated" || l == "--no-update" || l == "--check" || l == "--net" || l == "--uninstall" || l == "--tray") return false;
+                if (l == "--update-now") now = true;
             }
+            if (now) args = Array.FindAll(args, a => !string.Equals(a, "--update-now", StringComparison.OrdinalIgnoreCase));
             string url = ResolveUrl();
             if (url == null) return false;
-            Manifest m = GetNewer(url, currentVersion);
-            if (m == null) return false;
+            // Проверка идёт в фоне, пока открывается окно. Ответила быстро (обычно за доли секунды) -
+            // новая версия ставится сразу, при этом же запуске. Сеть медленная - не ждём дольше CheckTimeoutMs:
+            // найденная версия запоминается (update_found.json) и ставится при следующем запуске.
+            // «--update-now» (кнопка «Обновить сейчас» в окне): ждём ответа до 15 секунд.
+            Manifest m = TakeFound(currentVersion);
+            if (m == null)
+            {
+                StartBackgroundCheck(url, currentVersion);
+                WaitBackground(now ? 15000 : CheckTimeoutMs);
+                m = TakeFound(currentVersion);
+                if (m == null) return false;
+            }
             string dir = Path.GetDirectoryName(exe);
+            // Найденная версия пробуется один раз; при неудаче фоновая проверка найдёт её снова к следующему запуску.
+            TryDelete(FoundPath());
             if (Writable(dir))
             {
-                if (!Apply(exe, m, currentVersion, false)) return false;
+                if (!Apply(exe, m, currentVersion, false)) { StartBackgroundCheck(url, currentVersion); return false; }
             }
             else
             {
@@ -293,10 +389,10 @@ static class SyswellUpdate
                 psi.UseShellExecute = true; psi.Verb = "runas";
                 Process p;
                 try { p = Process.Start(psi); }
-                catch (Exception ex) { Log("обновление " + m.Version + " отложено: " + ex.Message); return false; }
+                catch (Exception ex) { Log("обновление " + m.Version + " отложено: " + ex.Message); StartBackgroundCheck(url, currentVersion); return false; }
                 if (p == null) return false;
                 p.WaitForExit();
-                if (p.ExitCode != 0) { Log("обновление " + m.Version + " не установлено (код " + p.ExitCode + ")"); return false; }
+                if (p.ExitCode != 0) { Log("обновление " + m.Version + " не установлено (код " + p.ExitCode + ")"); StartBackgroundCheck(url, currentVersion); return false; }
             }
             StartNew(exe, args);
             return true;
@@ -309,6 +405,170 @@ static class SyswellUpdate
     }
 
     static void TryDelete(string p) { try { if (File.Exists(p)) File.Delete(p); } catch { } }
+
+    static void Say(string text, bool error)
+    {
+        if (Quiet) return;
+        try { MessageBox.Show(text, "Syswell", MessageBoxButtons.OK, error ? MessageBoxIcon.Warning : MessageBoxIcon.Information); } catch { }
+    }
+
+    static bool OkFor(string ver)
+    {
+        try { return File.Exists(OkPath()) && File.ReadAllText(OkPath()).Trim() == ver; } catch { return false; }
+    }
+
+    // Запуск окна после обновления: ждём, пока программа отметится (started.ok), иначе откат.
+    // p - процесс PowerShell с интерфейсом. Вызывается только для запуска с окном.
+    public static bool Watch(Process p, string exe, string ver, int timeoutSec)
+    {
+        string[] l;
+        try
+        {
+            if (!File.Exists(PendingPath())) return false;
+            l = File.ReadAllText(PendingPath()).Replace("\r", "").Split('\n');
+        }
+        catch { return false; }
+        if (l.Length < 3 || l[2].Trim() != ver) { TryDelete(PendingPath()); return false; }
+        // Отметка от обновления другого файла Syswell.exe (например, в Program Files): этот запуск её не касается.
+        if (l.Length >= 4 && l[3].Trim().Length > 0 && !string.Equals(Path.GetFullPath(l[3].Trim()), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase)) return false;
+        string old = l[0].Trim(), prev = l[1].Trim();
+        DateTime t0 = DateTime.Now;
+        bool exited = false;
+        while ((DateTime.Now - t0).TotalSeconds < timeoutSec)
+        {
+            if (OkFor(ver)) { Confirm(old, ver); return false; }
+            try { if (p != null && p.HasExited) { exited = true; break; } } catch { }
+            Thread.Sleep(400);
+        }
+        Thread.Sleep(600);
+        if (OkFor(ver)) { Confirm(old, ver); return false; }
+        if (!exited) { try { if (p != null && !p.HasExited) p.Kill(); } catch { } }
+        Log("версия " + ver + (exited ? " закрылась с ошибкой, не открыв окно" : " не открыла окно за " + timeoutSec + " с") + ", возвращаю " + prev);
+        Rollback(exe, old, prev, ver);
+        return true;
+    }
+
+    // Обычный запуск окна: если PowerShell закрылся, так и не открыв окно, показываем причину,
+    // а не молчим (раньше человек видел только «проверку обновлений», и дальше ничего).
+    // Запускатель ждёт до конца работы программы, чтобы дочитать её поток ошибок.
+    public static void WatchStart(Process p, DateTime t0, StringBuilder err)
+    {
+        bool shown = false;
+        try
+        {
+            bool slowTold = false;
+            while (!p.HasExited)
+            {
+                if (!shown) { try { shown = File.Exists(OkPath()) && File.GetLastWriteTime(OkPath()) >= t0.AddSeconds(-2); } catch { } }
+                // Окно не появилось за 2 минуты: процесс жив, но что-то держит запуск. Говорим об этом один раз.
+                if (!shown && !slowTold && (DateTime.Now - t0).TotalSeconds > 120)
+                {
+                    slowTold = true;
+                    Log("окно не открылось за 2 минуты");
+                    string e0; lock (err) { e0 = err.ToString().Trim(); }
+                    if (e0.Length > 1500) e0 = "..." + e0.Substring(e0.Length - 1500);
+                    if (!Quiet) new Thread(() => MessageBoxW(IntPtr.Zero, "Syswell запущен, но окно не открылось за 2 минуты." + (e0.Length > 0 ? "\n\n" + e0 : "") +
+                        "\n\nСфотографируйте это окно и отправьте разработчику.", "Syswell", 0x30)) { IsBackground = true }.Start();
+                }
+                Thread.Sleep(shown ? 1500 : 400);
+            }
+            p.WaitForExit();
+            if (!shown) { try { shown = File.Exists(OkPath()) && File.GetLastWriteTime(OkPath()) >= t0.AddSeconds(-2); } catch { } }
+        }
+        catch { return; }
+        if (shown) return;
+        string e; lock (err) { e = err.ToString().Trim(); }
+        if (e.Length > 1500) e = "..." + e.Substring(e.Length - 1500);
+        int code = 0; try { code = p.ExitCode; } catch { }
+        string rep = DataPath("start_error.txt");
+        try { Directory.CreateDirectory(Path.GetDirectoryName(rep)); File.WriteAllText(rep, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " Syswell " + CurrentVer + ", код " + code + "\r\n" + err.ToString()); } catch { }
+        Log("окно не открылось: PowerShell завершился с кодом " + code);
+        if (!Quiet)
+            MessageBoxW(IntPtr.Zero, "Syswell не смог открыть окно (код " + code + ").\n\n" + (e.Length > 0 ? e : "PowerShell закрылся без сообщения об ошибке.") +
+                "\n\nПодробности сохранены в файле:\n" + rep + "\n\nСфотографируйте это окно и отправьте разработчику.", "Syswell", 0x10);
+    }
+    public static string CurrentVer = "";
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    public static extern int GetOEMCP();
+
+    static void Confirm(string old, string ver)
+    {
+        TryDelete(PendingPath());
+        TryDelete(old);
+        Log("версия " + ver + " запустилась нормально, обновление подтверждено");
+    }
+
+    static bool Swap(string exe, string old)
+    {
+        if (!File.Exists(old)) return false;
+        string bad = exe + ".bad";
+        TryDelete(bad);
+        File.Move(exe, bad);
+        try { File.Move(old, exe); }
+        catch { File.Move(bad, exe); throw; }
+        return true;
+    }
+
+    static void Rollback(string exe, string old, string prev, string ver)
+    {
+        try { File.WriteAllText(SkipPath(), ver); } catch { }
+        bool ok = false;
+        try
+        {
+            if (Writable(Path.GetDirectoryName(exe))) ok = Swap(exe, old);
+            else
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(exe, "--rollback");
+                psi.UseShellExecute = true; psi.Verb = "runas";
+                Process e = Process.Start(psi);
+                if (e != null) { e.WaitForExit(); ok = e.ExitCode == 0; }
+            }
+        }
+        catch (Exception ex) { Log("откат не удался: " + ex.Message); }
+        TryDelete(PendingPath());
+        if (ok)
+        {
+            Log("откат выполнен: снова версия " + prev);
+            // Сообщение покажет сама возвращённая программа при запуске (окно Syswell, а не системное).
+            try { File.WriteAllText(DataPath("update_rollback.txt"), ver + "\n" + prev); } catch { }
+            try
+            {
+                ProcessStartInfo s = new ProcessStartInfo(exe, "--no-update");
+                s.UseShellExecute = false; s.WorkingDirectory = Path.GetDirectoryName(exe);
+                if (!Quiet) Process.Start(s);
+            }
+            catch { }
+        }
+        else Say("Новая версия Syswell " + ver + " не запустилась, а вернуть прошлую не получилось.\r\n\r\nПереустановите Syswell через setup_syswell.exe.", true);
+    }
+
+    // Режим «--rollback»: откат в Program Files, запускается с правами администратора.
+    public static int RollbackElevated(string exe)
+    {
+        try
+        {
+            string[] l = File.ReadAllText(PendingPath()).Replace("\r", "").Split('\n');
+            return Swap(exe, l[0].Trim()) ? 0 : 2;
+        }
+        catch (Exception ex) { Log("откат (администратор): " + ex.Message); return 5; }
+    }
+
+    // Самопроверка канала обновлений: version.json доступен и подпись верна. Строка для отчёта.
+    public static string SelfCheck(string currentVersion)
+    {
+        try
+        {
+            string url = ResolveUrl();
+            if (url == null) return "обновления: выключены в настройках";
+            Tls();
+            Manifest m = ParseManifest(FetchText(url, 10000));
+            bool sig = VerifySig(m, UpdateKey.PublicKeyXml);
+            return "обновления: на сервере " + m.Version + ", у вас " + currentVersion + ", подпись " + (sig ? "верна" : "НЕ ВЕРНА") + (sig ? "" : " PROBLEM");
+        }
+        catch (Exception ex) { return "обновления: PROBLEM " + ex.Message; }
+    }
 }
 
 // Небольшое окно с прогрессом скачивания и кнопкой «Пропустить».

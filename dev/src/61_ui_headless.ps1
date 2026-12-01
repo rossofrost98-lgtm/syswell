@@ -154,6 +154,7 @@ if ($RemoteJob) {
     $steps += S-Fn 'Invoke-Stage' @('Итоговая проверка', 92)
     $steps += S-Fn 'Invoke-QuickDiag'
     $steps += S-Fn 'Invoke-Stage' @('Инвентаризация и отчёт', 97)
+    $steps += S-Fn 'Invoke-BitLockerExport' @((Join-Path $repDir 'bitlocker.json'))
     $steps += S-Fn 'Invoke-Inventory' @((Join-Path $repDir 'inventory.json'))
     $steps += S-Fn 'Invoke-MasterReport' @(('Syswell ' + $script:AppVersion), (Join-Path $repDir 'report.html'))
     $q = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
@@ -240,6 +241,29 @@ if ($Tray) {
         if ($t -and ((Get-Date) - $t).TotalHours -lt 12) { return }
         $script:TrayShown[$key] = Get-Date
         $ni.ShowBalloonTip(15000, $title, $text, $icon)
+        # Серьёзное - ещё и в Telegram (если он настроен в Syswell): так мастер узнает до того, как пропадут данные.
+        if ($key -match '^(disk|pd|smart|wear|dtemp|temp|trend)') {
+            try { if ((Get-Cfg)['TrayTg'] -ne $false) { [void](Send-TgMain ('Syswell, ПК ' + $env:COMPUTERNAME + ' (' + $env:USERNAME + '): ' + ($title -replace '^Syswell: ', '') + "`n" + $text)) } } catch {}
+        }
+    }
+    # Прогноз места: раз в день запоминаем свободное место и смотрим, как быстро оно уходит.
+    $trend = {
+        try {
+            $f = Join-Path $env:LOCALAPPDATA 'Syswell\space.txt'
+            $today = (Get-Date).ToString('yyyy-MM-dd')
+            $free = [math]::Round((New-Object System.IO.DriveInfo ($env:SystemDrive)).AvailableFreeSpace / 1GB, 2)
+            $rows = @(); if (Test-Path -LiteralPath $f) { $rows = @([IO.File]::ReadAllLines($f) | Where-Object { $_ -match '^\d{4}-\d\d-\d\d;' }) }
+            $rows = @($rows | Where-Object { -not $_.StartsWith($today) }) + @($today + ';' + $free.ToString([Globalization.CultureInfo]::InvariantCulture))
+            $rows = @($rows | Select-Object -Last 30)
+            [IO.File]::WriteAllLines($f, $rows)
+            if ($rows.Count -lt 4) { return }
+            $old = $rows[[math]::Max(0, $rows.Count - 8)].Split(';')
+            $days = ((Get-Date) - [datetime]::ParseExact($old[0], 'yyyy-MM-dd', $null)).TotalDays
+            $lost = [double]::Parse($old[1], [Globalization.CultureInfo]::InvariantCulture) - $free
+            if ($days -lt 3 -or $lost -le 0.5) { return }
+            $left = $free / ($lost / $days)
+            if ($left -lt 14) { & $warn 'trend' 'Syswell: скоро закончится место' ('Место на диске ' + $env:SystemDrive + ' уходит примерно на ' + [math]::Round($lost / $days, 1) + ' ГБ в день, свободно ' + $free + ' ГБ. Хватит примерно на ' + [int][math]::Max(1, $left) + ' дн. Откройте Syswell и очистите диск.') 'Warning' }
+        } catch {}
     }
     $check = {
         param([bool]$manual)
@@ -250,6 +274,18 @@ if ($Tray) {
             if ($tot -gt 0 -and ($sd.Free -lt 5GB -or $sd.Free / $tot -lt 0.07)) { $found++; & $warn 'disk' 'Syswell: мало места' ('На диске ' + $env:SystemDrive + ' осталось ' + [math]::Round($sd.Free / 1GB, 1) + ' ГБ. Откройте Syswell и нажмите «Очистка диска».') 'Warning' }
         } catch {}
         try { foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.HealthStatus -ne 'Healthy' })) { $found++; & $warn ('pd' + $d.DeviceId) 'Syswell: диск неисправен' ('Диск «' + $d.FriendlyName + '» в состоянии ' + $d.HealthStatus + '. Срочно сохраните важные файлы (Syswell Pro, плитка «Копия моих файлов»).') 'Error' } } catch {}
+        # Ранние признаки поломки диска (SMART): ошибки чтения, износ SSD, перегрев диска.
+        try {
+            foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop)) {
+                $rc = $null; try { $rc = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}
+                if ($null -eq $rc) { continue }
+                $nm = [string]$d.FriendlyName
+                if ($rc.ReadErrorsUncorrected -gt 0) { $found++; & $warn ('smart' + $d.DeviceId) 'Syswell: диск начинает портиться' ('На диске «' + $nm + '» есть ошибки чтения (' + $rc.ReadErrorsUncorrected + '). Скопируйте важные файлы, пока они читаются, и замените диск.') 'Error' }
+                if ($null -ne $rc.Wear -and $rc.Wear -ge 90) { $found++; & $warn ('wear' + $d.DeviceId) 'Syswell: SSD почти изношен' ('Износ диска «' + $nm + '» ' + $rc.Wear + '%. Сделайте копию важных файлов и запланируйте замену.') 'Warning' }
+                if ($rc.Temperature -ge 65 -and $rc.Temperature -lt 120) { $found++; & $warn ('dtemp' + $d.DeviceId) 'Syswell: диск перегревается' ('Диск «' + $nm + '» нагрелся до ' + $rc.Temperature + ' °C. Проверьте вентиляцию корпуса.') 'Warning' }
+            }
+        } catch {}
+        if (-not $manual) { & $trend }
         try {
             $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
             $used = 1 - $os.FreePhysicalMemory / $os.TotalVisibleMemorySize
@@ -261,6 +297,14 @@ if ($Tray) {
             $tz = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | ForEach-Object { ($_.CurrentTemperature / 10) - 273.15 })
             $mx = ($tz | Measure-Object -Maximum).Maximum
             if ($mx -gt 90 -and $mx -lt 130) { $found++; & $warn 'temp' 'Syswell: перегрев' ('Температура ' + [int]$mx + ' °C. Проверьте, что вентиляционные отверстия не закрыты, и почистите ПК от пыли.') 'Warning' }
+        } catch {}
+        # Срок ЭЦП: предупреждаем за 30 дней и после истечения (ещё 60 дней).
+        try {
+            foreach ($e in @(Get-EdsExpiry)) {
+                $left = [int]($e.Until.Date - (Get-Date).Date).TotalDays; $nm = $(if ($e.Name) { ' (' + $e.Name + ')' } else { '' })
+                if ($left -lt 0 -and $left -ge -60) { $found++; & $warn ('eds' + $nm) 'Syswell: ЭЦП истекла' ('Срок ключа ЭЦП' + $nm + ' закончился ' + $e.Until.ToString('dd.MM.yyyy') + '. Перевыпустите его на pki.gov.kz или в ЦОН. Пока можно подписывать через QR-код в eGov Mobile.') 'Warning' }
+                elseif ($left -ge 0 -and $left -le 30) { $found++; & $warn ('eds' + $nm) 'Syswell: скоро истечёт ЭЦП' ('Ключ ЭЦП' + $nm + ' действует до ' + $e.Until.ToString('dd.MM.yyyy') + ', осталось ' + $left + ' дн. Перевыпустите его заранее на pki.gov.kz, иначе не получится входить на egov.kz и подписывать документы.') 'Warning' }
+            }
         } catch {}
         if ($manual -and $found -eq 0) { $ni.ShowBalloonTip(6000, 'Syswell', 'Всё в порядке: места достаточно, диски здоровы, память и температура в норме.', 'Info') }
     }
@@ -354,3 +398,4 @@ if ($Tray) {
     $ni.Visible = $false; $ni.Dispose()
     exit 0
 }
+Mark-Boot '61'

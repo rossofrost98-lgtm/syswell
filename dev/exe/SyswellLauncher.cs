@@ -1,4 +1,4 @@
-// Syswell.exe - запускатель: внутри лежит готовый Syswell (WinHelper.ps1).
+﻿// Syswell.exe - запускатель: внутри лежит готовый Syswell (WinHelper.ps1).
 // При запуске копирует его в %LOCALAPPDATA%\Syswell\app и запускает Windows PowerShell без окна консоли.
 // Сборка: см. build_exe.sh (Linux, mono mcs) или build_exe.bat (Windows, встроенный csc.exe).
 using System;
@@ -11,14 +11,14 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("Syswell")]
 [assembly: AssemblyProduct("Syswell")]
 [assembly: AssemblyDescription("Syswell - помощник для исправления ошибок Windows 10/11")]
-[assembly: AssemblyVersion("2.1.2.0")]
-[assembly: AssemblyFileVersion("2.1.2.0")]
-[assembly: AssemblyInformationalVersion("2.1.2")]
+[assembly: AssemblyVersion("2.2.2.0")]
+[assembly: AssemblyFileVersion("2.2.2.0")]
+[assembly: AssemblyInformationalVersion("2.2.2")]
 
 static class SyswellLauncher
 {
     // Версия для автообновления. Меняет инструмент выпуска (tools/make_release.py).
-    public const string AppVer = "2.1.2";
+    public const string AppVer = "2.2.2";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
@@ -27,10 +27,14 @@ static class SyswellLauncher
     [STAThread]
     static int Main(string[] args)
     {
+        // Замер скорости: время запуска exe; окно программы пишет в speed.txt, сколько прошло до его появления.
+        try { Environment.SetEnvironmentVariable("SYSWELL_T0", DateTime.UtcNow.Ticks.ToString()); } catch { }
         try
         {
             if (args.Length >= 1 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))
                 return SyswellUpdate.ApplyElevated(Assembly.GetExecutingAssembly().Location, args.Length > 1 ? args[1] : null, AppVer);
+            if (args.Length >= 1 && string.Equals(args[0], "--rollback", StringComparison.OrdinalIgnoreCase))
+                return SyswellUpdate.RollbackElevated(Assembly.GetExecutingAssembly().Location);
             byte[] script;
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Syswell.ps1"))
             using (MemoryStream ms = new MemoryStream())
@@ -55,10 +59,31 @@ static class SyswellLauncher
             // Старые версии скрипта удаляем, чтобы не копились.
             foreach (string old in Directory.GetFiles(dir, "Syswell-*.ps1"))
                 if (!string.Equals(old, path, StringComparison.OrdinalIgnoreCase)) { try { File.SetAttributes(old, FileAttributes.Normal); File.Delete(old); } catch { } }
+            // Крупные данные (иконка, базы, recovery) лежат рядом в Syswell.dat — скрипт читает их как данные.
+            try {
+                using (Stream ds = Assembly.GetExecutingAssembly().GetManifestResourceStream("Syswell.dat"))
+                {
+                    if (ds != null)
+                    {
+                        using (MemoryStream dms = new MemoryStream())
+                        {
+                            ds.CopyTo(dms);
+                            byte[] dat = dms.ToArray();
+                            string datPath = Path.Combine(dir, "Syswell.dat");
+                            if (!File.Exists(datPath) || new FileInfo(datPath).Length != dat.Length)
+                            {
+                                if (File.Exists(datPath)) File.SetAttributes(datPath, FileAttributes.Normal);
+                                File.WriteAllBytes(datPath, dat);
+                            }
+                        }
+                    }
+                }
+            } catch { }
 
             string exe = Assembly.GetExecutingAssembly().Location;
-            // Сначала быстрая проверка обновлений (не дольше ~2.5 с), потом запуск.
-            if (SyswellUpdate.Run(exe, args, AppVer)) return 0;
+            bool selftest = Array.Exists(args, a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
+            // Обновление, найденное прошлым запуском, ставится сразу; иначе проверка уходит в фон и запуск не ждёт сеть.
+            if (!selftest && SyswellUpdate.Run(exe, args, AppVer)) return 0;
 
             string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
             bool admin = Array.Exists(args, a => string.Equals(a, "--admin", StringComparison.OrdinalIgnoreCase));
@@ -67,6 +92,7 @@ static class SyswellLauncher
             // --check: тихая проверка по расписанию, без окна программы, только уведомление.
             string psArgs = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File \"" + path + "\" -ExePath \"" + exe + "\"";
             if (check) psArgs += " -ScheduledCheck";
+            if (selftest) psArgs += " -SelfTest";
             // --net: сетевое обслуживание по расписанию; --tray: значок у часов; --uninstall: удаление.
             if (Array.Exists(args, a => string.Equals(a, "--net", StringComparison.OrdinalIgnoreCase))) psArgs += " -StartPro -NetAuto";
             if (Array.Exists(args, a => string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase))) psArgs += " -Tray";
@@ -86,7 +112,38 @@ static class SyswellLauncher
                 psi.CreateNoWindow = true;
             }
             psi.WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            Process.Start(psi);
+            bool ui = !check && !Array.Exists(args, a => { string l = a.ToLowerInvariant(); return l == "--net" || l == "--tray" || l == "--uninstall"; });
+            // Окно программы: читаем поток ошибок PowerShell, чтобы при сбое запуска показать причину.
+            System.Text.StringBuilder err = new System.Text.StringBuilder();
+            bool readErr = ui && !admin && !selftest;
+            if (readErr)
+            {
+                psi.RedirectStandardError = true;
+                try { psi.StandardErrorEncoding = System.Text.Encoding.GetEncoding(SyswellUpdate.GetOEMCP()); } catch { }
+            }
+            DateTime t0 = DateTime.Now;
+            Process p = Process.Start(psi);
+            if (readErr)
+            {
+                p.ErrorDataReceived += (s2, e2) => { if (e2.Data != null) lock (err) { if (err.Length < 40000) err.AppendLine(e2.Data); } };
+                p.BeginErrorReadLine();
+            }
+            if (selftest)
+            {
+                // --selftest: проверка перед выпуском. Итог пишется в %LOCALAPPDATA%\Syswell\selftest.txt.
+                p.WaitForExit();
+                string rep = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syswell", "selftest.txt");
+                try { File.AppendAllText(rep, "запускатель " + AppVer + ": " + SyswellUpdate.SelfCheck(AppVer) + "\r\nкод выхода интерфейса: " + p.ExitCode + "\r\n"); } catch { }
+                return p.ExitCode;
+            }
+            // Окно программы после обновления: если оно не откроется, вернётся прошлая версия.
+            if (ui)
+            {
+                bool rolledBack = SyswellUpdate.Watch(p, exe, AppVer, 90);
+                if (!rolledBack && readErr) { SyswellUpdate.CurrentVer = AppVer; SyswellUpdate.WatchStart(p, t0, err); }
+            }
+            // Запускатель закрывается раньше окна (запуск от администратора): даём фоновой проверке обновлений закончить.
+            SyswellUpdate.WaitBackground(15000);
             return 0;
         }
         catch (System.ComponentModel.Win32Exception ex)

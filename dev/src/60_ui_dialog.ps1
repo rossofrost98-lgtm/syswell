@@ -44,7 +44,9 @@ $script:SwDlgXaml = @'
           <Border x:Name="IconBd" Width="34" Height="34" CornerRadius="17" BorderThickness="1.5" VerticalAlignment="Top" Margin="0,0,14,0">
             <TextBlock x:Name="TbDlgIcon" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
-          <TextBlock x:Name="TbDlgText" Grid.Column="1" Foreground="#E6EFEA" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="20"/>
+          <ScrollViewer Grid.Column="1" MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <TextBlock x:Name="TbDlgText" Foreground="#E6EFEA" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" LineHeight="20"/>
+          </ScrollViewer>
         </Grid>
         <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0"/>
       </StackPanel>
@@ -66,6 +68,7 @@ function Show-SwDialog($owner, [string]$text, [string]$title = '', [string]$butt
     }
     $w.Title = $title
     $w.FindName('TbDlgTitle').Text = $title
+    if ($text.Length -gt 20000) { $text = $text.Substring(0, 20000) + ' ...' }
     $w.FindName('TbDlgText').Text = $text
     switch ($icon) {
         'Question' { $g = '?'; $c = '#3DDC84' }
@@ -127,7 +130,16 @@ function Show-SwDialog($owner, [string]$text, [string]$title = '', [string]$butt
     if ($null -eq $owner -and $script:Window -and $script:Window.IsVisible) { $owner = $script:Window }
     if ($owner -is [System.Windows.Window] -and $owner.IsVisible) { $w.Owner = $owner; $w.WindowStartupLocation = 'CenterOwner' }
     else { $w.WindowStartupLocation = 'CenterScreen'; $w.Topmost = $true; $w.ShowInTaskbar = $true }
+    # Автотест (самопроверка): нажать кнопку сам, как пользователь.
+    if ($script:DlgAutoClick) {
+        $tm = New-Object System.Windows.Threading.DispatcherTimer; $tm.Interval = [TimeSpan]::FromMilliseconds(250)
+        $tm.Add_Tick({ param($s, $e) $s.Stop(); $d = $script:SwDlg; if (-not $d) { return }
+            if ($script:DlgAutoClick -eq 'close') { $d.W.Close(); return }
+            foreach ($c in $d.W.FindName('Buttons').Children) { if ([string]$c.Tag -eq $script:DlgAutoClick) { $c.RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Button]::ClickEvent, $c))) } } })
+        $tm.Start()
+    }
     try { [void]$w.ShowDialog() } finally { $script:SwDlg = $prev }
     if ($null -eq $state.Result) { $state.Result = $state.Cancel }
     return $state.Result
 }
+Mark-Boot '60'

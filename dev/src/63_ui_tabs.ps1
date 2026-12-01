@@ -1,10 +1,14 @@
 ﻿# ------------------------------------------------------------------------------------
 #  Вкладка «Главная»
 # ------------------------------------------------------------------------------------
+# Базы (ошибки, Win+R, каталог программ) готовились в фоне, пока строилось окно: забираем результат.
+Wait-SwData
 function Update-HomeInfo {
     $ui = $script:UI
     try {
-        $os = Get-CimInstance Win32_OperatingSystem
+        $os = $null
+        if ($script:OsPs) { try { $os = @($script:OsPs.EndInvoke($script:OsH))[0] } catch {}; try { $script:OsPs.Dispose() } catch {}; $script:OsPs = $null }
+        if (-not $os) { $os = Get-CimInstance Win32_OperatingSystem }
         $ui.TbOS.Text = $os.Caption + ' (сборка ' + $os.BuildNumber + ', ' + $os.OSArchitecture + ')'
         $days = [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalDays, 1)
         $ui.TbUptime.Text = [string]$days + ' дн.'
@@ -38,13 +42,16 @@ function Start-QuickDiag {
     $script:dtChecks.Rows.Clear()
     # В простом помощнике результаты показываются над плитками, чтобы их было сразу видно.
     $script:UI.SimpleResults.Visibility = 'Visible'
+    if ($script:Mode -eq 'pro') { $script:UI.ProChecksCard.Visibility = 'Visible' }
     $script:UI.P_Simple.ScrollToTop()
+    try { if ($script:UI.P_Home -and $script:UI.P_Home.PSObject.Methods['ScrollToTop']) { $script:UI.P_Home.ScrollToTop() } } catch {}
     Reset-Score
     [void](Start-WorkJob -Title 'Быстрая диагностика' -Steps @( (S-Fn 'Invoke-QuickDiag') ) -ActionId 'quick' -SkipVerdict $true -OnDone {
         param($t, $x)
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
+        if (Show-FixResult) { return }
         # В простом режиме оценка и список уже на карточке «Результаты проверки»: плашка внизу её только дублирует.
         if ($script:Mode -eq 'simple') { Hide-Verdict; return }
         if ($bad -gt 0) { Show-Verdict 'bad' ('Оценка ' + $sc + ' из 100. Найдено проблем: ' + $bad + ', замечаний: ' + $warn + '. Смотрите красные и оранжевые пункты в списке «Результаты проверки».') '' }
@@ -111,50 +118,49 @@ $script:UI.BtnUndoLast.Add_Click({
 #  Мастера сценариев: по очереди выполняет шаги мастера (каждый шаг - обычное действие
 #  из $script:Actions, со своим окном подтверждения), после каждого шага спрашивает "помогло?".
 # ------------------------------------------------------------------------------------
-function Start-WizardStep {
-    param($Wizard, [int]$Index)
-    if ($Index -ge $Wizard.Steps.Count) {
-        Show-Msg ('Мастер «' + $Wizard.Title + '» перебрал все шаги. Если не помогло - откройте раздел «Исправление Windows» и попробуйте другие действия, или обратитесь к специалисту.')
-        return
+# Все действия мастера одним списком шагов: перед каждым действием строка-заголовок в журнале,
+# в конце быстрая диагностика (по ней видно, стало ли лучше).
+function Get-WizardSteps($acts) {
+    $steps = @()
+    foreach ($a in $acts) {
+        $steps += ,(S-Ps ("Emit '--- " + ([string]$a.Title -replace "'", "''") + "'"))
+        foreach ($st in @($a.Steps)) { $steps += ,$st }
     }
-    $stepId = [string]$Wizard.Steps[$Index].ActionId
-    $a = $script:Actions | Where-Object { $_.Id -eq $stepId } | Select-Object -First 1
-    if ($null -eq $a) { Start-WizardStep -Wizard $Wizard -Index ($Index + 1); return }
-    Set-Status ('Мастер «' + $Wizard.Title + '»: шаг ' + ($Index + 1) + ' из ' + $Wizard.Steps.Count + ' - ' + $a.Title)
-    # Состояние мастера хранится в $script:WizState, а не в замыкании GetNewClosure(): у такого
-    # замыкания своя область $script:, и из него не видны ни $script:Window, ни функции программы.
-    $script:WizState = @{ Wizard = $Wizard; Index = $Index }
-    $started = Start-WorkJob -Title $a.Title -Steps $a.Steps -ActionId $a.Id -NeedAdmin ([bool]$a.Admin) -Risk $a.Risk -Warn $a.Desc -OnDone {
-        param($t, $x)
-        $ws = $script:WizState
-        if ($null -eq $ws) { return }
-        $wz = $ws.Wizard; $ix = [int]$ws.Index
-        $ans = (Show-SwDialog $script:Window 'Проблема решена?' ('Мастер: ' + $wz.Title) 'YesNo' 'Question')
-        if ($ans -eq 'Yes') { $script:WizState = $null; Show-Msg ('Отлично! Рад был помочь. (Шаг ' + ($ix + 1) + ' из ' + $wz.Steps.Count + ')') }
-        else { Start-WizardStep -Wizard $wz -Index ($ix + 1) }
-    }
-    if (-not $started) {
-        $script:WizState = $null
-        Set-Status ('Мастер «' + $Wizard.Title + '» остановлен на шаге ' + ($Index + 1) + ' из ' + $Wizard.Steps.Count + '.')
-        Append-Log ('Мастер «' + $Wizard.Title + '» остановлен на шаге ' + ($Index + 1) + ': шаг «' + $a.Title + '» не запущен.')
-    }
+    $steps += ,(S-Ps "Emit '--- Проверяю, стало ли лучше...'")
+    $steps += ,(S-Fn 'Invoke-QuickDiag')
+    return $steps
 }
 function Start-Wizard([string]$id) {
     $w = $script:Wizards | Where-Object { $_.Id -eq $id } | Select-Object -First 1
     if ($null -eq $w) { return }
+    # Собираем все действия мастера в один список шагов и прогоняем подряд без вопросов между ними.
+    # В конце запускаем быструю диагностику и показываем одну общую оценку.
+    $acts = @(); $needAdmin = $false; $titles = @()
+    foreach ($ws in @($w.Steps)) {
+        $a = $script:Actions | Where-Object { $_.Id -eq [string]$ws.ActionId } | Select-Object -First 1
+        if ($null -eq $a) { continue }
+        $acts += ,$a; if ($a.Admin) { $needAdmin = $true }; $titles += $a.Title
+    }
+    if ($acts.Count -eq 0) { return }
     if ($script:UI.ChkDryRun.IsChecked) {
-        # Пробный прогон мастера: одним заходом показываем все его шаги, ничего не выполняя.
-        $all = @()
-        foreach ($ws in @($w.Steps)) {
-            $a = $script:Actions | Where-Object { $_.Id -eq [string]$ws.ActionId } | Select-Object -First 1
-            if ($null -ne $a) { $all += @($a.Steps) }
-        }
+        $all = @(); foreach ($a in $acts) { $all += @($a.Steps) }
         [void](Start-WorkJob -Title ('Пробный прогон мастера: ' + $w.Title) -Steps @(ConvertTo-DryRunSteps -Steps $all) -SkipVerdict $true -NoRestore $true -IsDryRun $true -OnDone {
             Show-Verdict 'info' 'Это был пробный прогон мастера: показаны все его шаги, в системе ничего не изменялось.' ''
         })
         return
     }
-    Start-WizardStep -Wizard $w -Index 0
+    $steps = @(Get-WizardSteps $acts)
+    $script:dtChecks.Rows.Clear(); Reset-Score
+    $warnMsg = 'Мастер «' + $w.Title + '» выполнит ' + $acts.Count + ' действий подряд без вопросов между ними: ' + ($titles -join '; ') + '. В конце покажет, стало ли лучше.'
+    [void](Start-WorkJob -Title ('Мастер: ' + $w.Title) -Steps $steps -ActionId ('wiz-' + $w.Id) -NeedAdmin $needAdmin -Risk 'medium' -Warn $warnMsg -SkipVerdict $true -OnDone {
+        param($t, $x)
+        $bad = @($script:dtChecks.Select("Level='bad'")).Count
+        $warn = @($script:dtChecks.Select("Level='warn'")).Count
+        $sc = Update-Score
+        if ($bad -gt 0) { Show-Verdict 'warn' ('Мастер «' + $t.Title + '» завершён. Остались проблемы: ' + $bad + ', замечаний: ' + $warn + '. Смотрите красные пункты в списке «Результаты проверки» или обратитесь к специалисту.') '' }
+        elseif ($warn -gt 0) { Show-Verdict 'warn' ('Мастер «' + $t.Title + '» завершён. Серьёзных проблем нет, остались замечания: ' + $warn + '. Смотрите оранжевые пункты.') '' }
+        else { Show-Verdict 'ok' ('Отлично! Мастер «' + $t.Title + '» завершён, проблем не найдено. Оценка ' + $sc + ' из 100.') '' }
+    })
 }
 $script:UI.BtnWizSlow.Add_Click({ Start-Wizard 'wiz-slow' })
 $script:UI.BtnWizNoInet.Add_Click({ Start-Wizard 'wiz-noinet' })
@@ -740,12 +746,13 @@ $script:UI.BtnUpgSel.Add_Click({
     }
     Start-WorkJob -Title ('Обновление программ (' + $steps.Count + ')') -Steps $steps -Risk 'medium' -Warn 'Выбранные программы будут обновлены.' -NoRestore $true -SkipVerdict $true -OnDone { param($t, $x) Summarize-Install $t $x 'Обновление' }
 })
+# Полный список установленных программ из реестра (как в «Приложения» Windows): для удаления без winget.
 $script:RegUninst = @{}
-$script:UI.BtnListReg.Add_Click({
+function Show-RegApps {
     $script:RegUninst = @{}
     $script:dtInst.Rows.Clear()
     $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    $apps = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and ($_.QuietUninstallString -or $_.UninstallString) } | Sort-Object DisplayName -Unique)
+    $apps = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName -and ($_.QuietUninstallString -or $_.UninstallString) } | Sort-Object DisplayName -Unique)
     foreach ($a in $apps) {
         $cmd = if ($a.QuietUninstallString) { [string]$a.QuietUninstallString } else { [string]$a.UninstallString }
         $cmd = $cmd -replace '(?i)msiexec(\.exe)?\s+/I', 'msiexec.exe /X'
@@ -753,11 +760,18 @@ $script:UI.BtnListReg.Add_Click({
         $script:RegUninst[$id] = $cmd
         $row = $script:dtInst.NewRow()
         $row['Sel'] = $false; $row['Name'] = [string]$a.DisplayName; $row['Id'] = $id
-        $row['Version'] = [string]$a.DisplayVersion; $row['Available'] = ''; $row['Source'] = 'реестр'
-        $script:dtInst.Rows.Add($row)
+        $row['Version'] = [string]$a.DisplayVersion; $row['Available'] = ''; $row['Source'] = 'Windows'
+        [void]$script:dtInst.Rows.Add($row)
     }
-    Show-Msg ('Найдено программ: ' + $apps.Count + '. Отметьте и нажмите «Удалить отмеченные».')
-})
+    Show-Verdict 'info' ((T 'Найдено программ:') + ' ' + $apps.Count + '. ' + (T 'Отметьте ненужные галочками и нажмите «Удалить отмеченные».')) ''
+}
+$script:UI.BtnListReg.Add_Click({ Show-RegApps })
+# Из меню «Программы»: открыть список всех программ для удаления.
+function Open-Uninstall {
+    Set-NavTo 'Winget'
+    try { $script:UI.TabWg.SelectedIndex = 2 } catch {}
+    Show-RegApps
+}
 $script:UI.BtnUninstSel.Add_Click({
     $sel = Get-CheckedRows $script:dtInst $script:UI.GridInst
     if ($sel.Count -eq 0) { Show-Msg 'Отметьте программы галочками.'; return }
@@ -767,7 +781,7 @@ $script:UI.BtnUninstSel.Add_Click({
     foreach ($r in $sel) {
         $id = [string]$r['Id']
         if ($id.StartsWith('reg:')) { $steps += (S-Exe 'cmd.exe' @('/c', [string]$script:RegUninst[$id]) 'oem'); continue }
-        $a = @('uninstall', '--id', $id, '-e', '--accept-source-agreements', '--disable-interactivity')
+        $a = @('uninstall', '--id', [string]$r['Id'], '-e', '--accept-source-agreements', '--disable-interactivity')
         if ($script:UI.ChkSilent.IsChecked) { $a += '--silent' }
         $steps += (S-Exe 'winget.exe' ([string[]]$a) 'utf8')
     }
@@ -887,10 +901,8 @@ $script:UI.BtnRCopy.Add_Click({
 $script:UI.BtnStop.Add_Click({
     $j = $script:Job
     if ($null -eq $j -or $j.Done) { return }
-    if (-not (Confirm-Msg 'Остановить задачу? Системные утилиты (SFC, DISM, CHKDSK) лучше не прерывать: если процесс уже запущен, он может продолжить работу в фоне.')) { return }
-    $j.Cancel.Stop = $true
-    try { $j.PS.Stop() } catch {}
-    Append-Log 'Остановка запрошена...'
+    if (-not (Confirm-Msg 'Остановить задачу? Запущенные проверки (DISM, SFC, CHKDSK) будут прерваны. Это безопасно: их можно запустить ещё раз позже.')) { return }
+    Request-JobStop
 })
 $script:UI.BtnLogClear.Add_Click({ $script:UI.TbLog.Clear(); if ($script:WebView) { try { $script:WebView.Clear() } catch {} } })
 $script:UI.BtnLogCopy.Add_Click({ [System.Windows.Clipboard]::SetText($script:UI.TbLog.Text); Set-Status 'Журнал скопирован.' })
@@ -925,6 +937,7 @@ function New-BugReport {
         }
         Set-Content -Path (Join-Path $tmp 'info.txt') -Value (Protect-Text ($lines -join "`r`n")) -Encoding UTF8
         $log = ''
+        Flush-LogFile
         if (Test-Path $script:LogFile) { $log = (Get-Content -Path $script:LogFile -Tail 500 -Encoding UTF8) -join "`r`n" }
         Set-Content -Path (Join-Path $tmp 'log_tail.txt') -Value (Protect-Text $log) -Encoding UTF8
         if ($null -ne $script:Job) {
@@ -975,7 +988,6 @@ $script:UI.Nav.Add_SelectionChanged({
 
 function Set-NavTo([string]$key) {
     if ($script:Mode -eq 'simple' -and $key -ne 'Simple') {
-        if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
         Set-AppMode 'pro'
     }
     foreach ($item in $script:UI.Nav.Items) {
@@ -993,8 +1005,9 @@ $script:ChecksClick = [System.Windows.RoutedEventHandler]{
     if ($btn -isnot [System.Windows.Controls.Button]) { return }
     $aid = [string]$btn.Tag
     if (-not $aid) { return }
-    if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)) }
-    else { Invoke-FixAction $aid }
+    $title = ''; try { $title = [string]$btn.DataContext['Title'] } catch {}
+    Invoke-NextStep $aid $title
 }
 $script:UI.LbChecks.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
 $script:UI.LbChecksSimple.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
+Mark-Boot '63'

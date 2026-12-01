@@ -4,6 +4,7 @@
 $script:Mode = 'simple'
 function Set-AppMode([string]$mode) {
     $ui = $script:UI
+    $script:ModeSw = [System.Diagnostics.Stopwatch]::StartNew()
     if ($mode -ne 'pro') { $mode = 'simple' }
     $script:Mode = $mode
     foreach ($item in $ui.Nav.Items) {
@@ -14,7 +15,7 @@ function Set-AppMode([string]$mode) {
         $ui.ChkDryRun.IsChecked = $false
         $ui.ChkRestore.IsChecked = $true
         $ui.TbModeName.Text = (T 'Режим: простой. Большие кнопки и только безопасные действия.')
-        $ui.BtnMode.Content = (T 'Перейти в режим Pro (администратор)')
+        $ui.BtnMode.Content = (T 'Перейти в режим Pro')
         $ui.ExpLog.IsExpanded = $false
         # Сначала снимаем выбор, чтобы переключение раздела сработало даже при повторном выборе.
         $ui.Nav.SelectedItem = $null
@@ -22,25 +23,28 @@ function Set-AppMode([string]$mode) {
     } else {
         $ui.TbModeName.Text = (T 'Режим: Pro. Доступны все инструменты.')
         $ui.BtnMode.Content = (T 'Перейти в простой режим')
+        # Переход в Pro: результаты проверки из простого режима закрываются, открывается чистая главная Pro.
+        $ui.ProChecksCard.Visibility = 'Collapsed'
+        try { if (-not ($script:Job -and -not $script:Job.Done)) { Hide-Verdict } } catch {}
+        # Точка восстановления перед изменениями: как в настройках («Безопасность»).
+        try { if ((Get-Cfg)['RestorePoint'] -eq $false) { $ui.ChkRestore.IsChecked = $false } } catch {}
         $sel = $ui.Nav.SelectedItem
         if ($null -eq $sel -or [string]$sel.Tag -eq 'Simple') { foreach ($item in $ui.Nav.Items) { if ([string]$item.Tag -eq 'Home') { $ui.Nav.SelectedItem = $item } } }
     }
 }
-# Pro запускается с правами администратора, простой режим - без них.
-function Switch-ToPro {
-    if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
-    Set-AppMode 'pro'
+# Переключение режимов мгновенное, без перезапуска программы.
+# Права администратора запрашиваются только когда действие действительно их требует.
+function Switch-ModeTimed([string]$mode) {
+    Set-AppMode $mode
+    try { Set-CfgValue 'LastMode' $script:Mode } catch {}
+    $script:ModeCode = [int]$script:ModeSw.ElapsedMilliseconds
+    # Время до того, как новый режим реально нарисован на экране.
+    [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [Action] {
+        Write-SpeedLog ('переключение в ' + $script:Mode + ': код ' + $script:ModeCode + ' мс, до отрисовки ' + $script:ModeSw.ElapsedMilliseconds + ' мс')
+    })
 }
-function Switch-ToSimple {
-    # Из процесса администратора обычные права можно получить только перезапуском через Проводник:
-    # он запускает Syswell.exe от имени пользователя. Без Syswell.exe просто меняем режим.
-    if ($script:IsAdmin -and $script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) {
-        $j = $script:Job
-        if ($null -ne $j -and -not $j.Done) { Show-Msg 'Дождитесь окончания текущей задачи, потом переключите режим.'; return }
-        try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $script:ExePath + '"'); $script:Window.Close(); return } catch {}
-    }
-    Set-AppMode 'simple'
-}
+function Switch-ToPro { Switch-ModeTimed 'pro' }
+function Switch-ToSimple { Switch-ModeTimed 'simple' }
 $script:UI.BtnMode.Add_Click({ if ($script:Mode -eq 'simple') { Switch-ToPro } else { Switch-ToSimple } })
 
 # В Pro пункт «Простой помощник» в меню скрыт: в простой режим ведёт кнопка внизу.
@@ -63,10 +67,12 @@ function Start-Care([bool]$Full) {
         $what = 'Всё из быстрого обслуживания, а также проверить и восстановить системные файлы Windows (DISM и SFC), проверить диск и удалить старые файлы обновлений. Займёт 30-60 минут, нужен интернет. Компьютером можно пользоваться.'
     }
     if (-not $script:IsAdmin) {
-        Restart-AsAdmin
+        $then = 'care'; if ($Full) { $then = 'care-full' }
+        Restart-AsAdmin $false $then
         return
     }
     Append-Log ($title + ': ' + $what)
+    Set-Status ('Запускаю: ' + $title + '...')
     $steps = @($script:RestoreStep) + @(Get-ActionSteps $ids)
     [void](Start-WorkJob -Title $title -Steps $steps -NeedAdmin $true -SkipVerdict $true -NoRestore $true -OnDone {
         param($t, $x)
@@ -96,7 +102,6 @@ $script:UI.BtnSimpleCare.Add_Click({ Start-Care $false })
 $script:UI.BtnSimpleCareFull.Add_Click({ Start-Care $true })
 $script:UI.BtnSimpleApps.Add_Click({ Start-SimpleApps })
 $script:UI.BtnSimpleUpdateApps.Add_Click({ Start-UpgradeAll })
-$script:UI.BtnSimpleReboot.Add_Click({ Invoke-FixAction 'reboot-now' })
 $script:UI.BtnSimpleLicense.Add_Click({ Invoke-FixAction 'license-check' })
 $script:UI.BtnSimpleDevices.Add_Click({ Invoke-FixAction 'devices-problems' })
 $script:UI.BtnSimpleReport.Add_Click({ Start-MasterReport })
@@ -126,14 +131,32 @@ function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     $win = New-Object System.Windows.Window
     $win.Title = $script:AppTitle + ': ' + $title
     $win.Width = $w; $win.Height = $h
-    $win.WindowStartupLocation = 'CenterOwner'
-    $win.Owner = $script:Window
-    $win.Background = Br '#0B0E0D'; $win.Foreground = Br '#E6EFEA'
+    if ($script:Window -and $script:Window.IsVisible) { $win.WindowStartupLocation = 'CenterOwner'; $win.Owner = $script:Window } else { $win.WindowStartupLocation = 'CenterScreen' }
+    $win.Background = Br '#030504'; $win.Foreground = Br '#E6EFEA'
     $win.FontFamily = $script:Window.FontFamily; $win.FontSize = $script:Window.FontSize
     try { $win.Icon = $script:Window.Icon } catch {}
     # Тёмные стили кнопок, галочек и списков берём из главного окна.
     try { foreach ($k in @($script:Window.Resources.Keys)) { $win.Resources[$k] = $script:Window.Resources[$k] } } catch {}
+    # Во всех окнах Syswell на фоне живая «паутина», как в окнах-вопросах.
+    $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {} })
     return $win
+}
+# Живая «паутина» на фоне окна (как в окнах-вопросах): видна в пустых местах под содержимым.
+function Set-WebBackground($win, $content) {
+    $g = New-Object System.Windows.Controls.Grid; $g.ClipToBounds = $true; $g.Tag = 'swweb'
+    if ($script:AnimOn -ne $false -and ('SyswellUi.WebView' -as [type])) {
+        try {
+            $v = New-Object SyswellUi.WebView
+            $v.AmbientCount = 34; $v.LinkDistance = 120
+            $v.Accent = (Br '#3DDC84').Color
+            $v.IsHitTestVisible = $false; $v.Opacity = 0.75
+            [void]$g.Children.Add($v)
+            $v.Start(); $v.Height = [double]::NaN; $v.Finish()
+            $win.Add_Closed({ param($s, $e) try { foreach ($c in $s.Content.Children) { if ($c.GetType().FullName -eq 'SyswellUi.WebView') { $c.Stop() } } } catch {} })
+        } catch { $g.Children.Clear() }
+    }
+    [void]$g.Children.Add($content)
+    $win.Content = $g
 }
 function New-DlgButton([string]$text, [string]$style = 'BtnGhost') {
     $b = New-Object System.Windows.Controls.Button
@@ -148,10 +171,19 @@ function Get-FixAllIds {
     foreach ($r in @($script:dtChecks.Select("Level='bad' OR Level='warn'"))) {
         $a = [string]$r['ActionId']
         if (-not $a -or $a.StartsWith('nav:') -or $a -eq 'reboot-now') { continue }
+        if ($a -eq 'ui:clean') { $a = 'temp-clean' }
         if (-not ($script:Actions | Where-Object { $_.Id -eq $a })) { continue }
         if (-not $ids.Contains($a)) { [void]$ids.Add($a) }
     }
     return $ids
+}
+# Проблемы, которые «Исправить всё» умеет исправлять сама (по ним потом считается «исправлено N из M»).
+function Get-FixableProblems {
+    $ids = @(Get-FixAllIds)
+    return @(@($script:dtChecks.Select("Level='bad' OR Level='warn'")) | Where-Object {
+        $a = [string]$_['ActionId']; if ($a -eq 'ui:clean') { $a = 'temp-clean' }
+        $a -and $ids -contains $a
+    } | ForEach-Object { [string]$_['Title'] })
 }
 function Update-Score {
     $ui = $script:UI
@@ -188,13 +220,15 @@ function Start-FixAll {
     $admin = @($acts | Where-Object { $_.Admin }).Count -gt 0
     $list = ($acts | ForEach-Object { '- ' + $_.Title }) -join "`r`n"
     $script:FixAllReboot = $needReboot
-    [void](Start-WorkJob -Title 'Исправить всё' -Steps @(Get-ActionSteps $ids) -NeedAdmin $admin -Risk 'medium' -Warn ('По очереди будут выполнены исправления (' + $acts.Count + '):' + "`r`n" + $list) -SkipVerdict $true -OnDone {
+    $script:FixBefore = @(Get-FixableProblems)
+    $started = (Start-WorkJob -Title 'Исправить всё' -Steps @(Get-ActionSteps $ids) -NeedAdmin $admin -Risk 'medium' -Warn ('По очереди будут выполнены исправления (' + $acts.Count + '):' + "`r`n" + $list) -SkipVerdict $true -OnDone {
         param($t, $x)
         $msg = 'Исправления выполнены. Сейчас Syswell проверит компьютер ещё раз.'
         if ($script:FixAllReboot) { $msg += ' После этого перезагрузите компьютер.' }
-        Show-Msg $msg
+        Set-Status $msg
         Start-QuickDiag
     })
+    if (-not $started) { $script:FixBefore = $null }
 }
 $script:UI.BtnFixAll.Add_Click({ Start-FixAll })
 
@@ -618,7 +652,7 @@ function Start-UpdateCheck {
             # Обновление ставит сам Syswell.exe при запуске (с проверкой подписи): просто перезапускаем программу.
             if ($script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) {
                 $r = (Show-SwDialog $script:Window ('Вышла новая версия Syswell ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nПерезапустить Syswell и обновить сейчас?") $script:AppTitle 'YesNo' 'Question')
-                if ($r -eq 'Yes') { try { Start-Process -FilePath $script:ExePath; $script:Window.Close() } catch {} }
+                if ($r -eq 'Yes') { try { Start-Process -FilePath $script:ExePath -ArgumentList '--update-now'; $script:Window.Close() } catch {} }
             } else {
                 $r = (Show-SwDialog $script:Window ('Вышла новая версия Syswell ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nОткрыть страницу скачивания?") $script:AppTitle 'YesNo' 'Question')
                 if ($r -eq 'Yes' -and $u[0][2]) { try { Start-Process -FilePath $u[0][2] } catch {} }
@@ -651,7 +685,7 @@ function Show-ProblemDialog {
     $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb (T 'Что-то не работает') 18 '#3DDC84' $true))
-    $h = New-Tb (T 'Выберите, что случилось. Syswell пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.') 13 '#8C9A93'; $h.Margin = '0,6,0,12'; [void]$sp.Children.Add($h)
+    $h = New-Tb (T 'Выберите, что случилось. Syswell выполнит все исправления подряд и в конце покажет, стало ли лучше.') 13 '#8C9A93'; $h.Margin = '0,6,0,12'; [void]$sp.Children.Add($h)
     $items = @($script:Wizards | ForEach-Object { ,@($_.Id, $_.Title) }) + ,@('reboot', 'Просто перезагрузить компьютер')
     foreach ($it in $items) {
         $b = New-DlgButton (T $it[1]); $b.Margin = '0,0,0,8'; $b.HorizontalAlignment = 'Stretch'; $b.HorizontalContentAlignment = 'Left'; $b.Tag = $it[0]
@@ -661,7 +695,7 @@ function Show-ProblemDialog {
         })
         [void]$sp.Children.Add($b)
     }
-    $sv.Content = $sp; $win.Content = $sv
+    $sv.Content = $sp; Set-WebBackground $win $sv
     [void]$win.ShowDialog()
 }
 $script:UI.BtnSimpleProblem.Add_Click({ try { Show-ProblemDialog } catch { Show-Msg ('Ошибка: ' + $_.Exception.Message) '' 'Warning' } })
@@ -893,7 +927,7 @@ function Start-StressFromDialog {
         [SwStress]::StartDisk($dir, 2048)
     }
     if ($st.Gpu) { Start-GpuLoad; try { $st.Win.Activate() | Out-Null } catch {} }
-    $st.Btn.Content = 'Остановить'
+    $st.Btn.Content = 'Остановить тест'
     $what = @(); if ($st.Cpu) { $what += 'процессор' }; if ($st.Ram) { $what += 'память' }; if ($st.Gpu) { $what += 'видеокарта' }; if ($st.Disk) { $what += 'диск' }
     Append-Log ('[Стресс-тест] Начат на ' + $mins + ' мин: ' + ($what -join ', '))
 }
@@ -971,3 +1005,179 @@ function Show-StressTest {
     [void]$win.ShowDialog()
 }
 $script:UI.BtnNetMode.Add_Click({ Set-NavTo 'Net' })
+
+# ------------------------------------------------------------------------------------
+#  Редактор реестра: просмотр веток и значений, изменение с резервной копией.
+#  Перед каждым изменением ветка сохраняется (reg export) в %LOCALAPPDATA%\Syswell\reg-backup,
+#  кнопка «Отменить последнее» возвращает её (reg import). HKLM меняется только с правами администратора.
+# ------------------------------------------------------------------------------------
+$script:RegFav = @(
+    @('Автозагрузка (пользователь)', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'),
+    @('Автозагрузка (все)', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'),
+    @('Установленные программы', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'),
+    @('Вход в систему (Winlogon)', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'),
+    @('Запреты (Policies, пользователь)', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies'),
+    @('Запреты (Policies, все)', 'HKLM:\SOFTWARE\Policies'),
+    @('Службы', 'HKLM:\SYSTEM\CurrentControlSet\Services'),
+    @('Сведения о Windows', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion')
+)
+$script:Reg = @{ Win = $null; Path = ''; LastBackup = $null }
+function ConvertTo-RegExePath([string]$p) { return ($p -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\' -replace '^HKCU:\\', 'HKEY_CURRENT_USER\' -replace '^HKCR:\\', 'HKEY_CLASSES_ROOT\' -replace '^HKU:\\', 'HKEY_USERS\') }
+function ConvertFrom-RegInput([string]$p) {
+    $p = $p.Trim().Trim('"').TrimEnd('\')
+    $p = $p -replace '^(Компьютер|Computer)\\', ''
+    $p = $p -replace '^(HKEY_LOCAL_MACHINE|HKLM)(\\|:\\|:|$)', 'HKLM:\' -replace '^(HKEY_CURRENT_USER|HKCU)(\\|:\\|:|$)', 'HKCU:\' -replace '^(HKEY_CLASSES_ROOT|HKCR)(\\|:\\|:|$)', 'HKCR:\' -replace '^(HKEY_USERS|HKU)(\\|:\\|:|$)', 'HKU:\'
+    return $p.TrimEnd('\')
+}
+function Initialize-RegDrives {
+    foreach ($d in @(@('HKCR', 'HKEY_CLASSES_ROOT'), @('HKU', 'HKEY_USERS'))) {
+        if (-not (Get-PSDrive -Name $d[0] -ErrorAction SilentlyContinue)) { try { [void](New-PSDrive -Name $d[0] -PSProvider Registry -Root $d[1] -Scope Script) } catch {} }
+    }
+}
+function Show-RegKey([string]$path) {
+    $r = $script:Reg
+    $path = ConvertFrom-RegInput $path
+    if (-not $path) { return }
+    if (-not (Test-Path -LiteralPath $path)) { $r.St.Text = (T 'Ветка не найдена:') + ' ' + $path; return }
+    $r.Path = $path; $r.TbPath.Text = $path
+    $r.LbKeys.Items.Clear()
+    try { foreach ($k in @(Get-ChildItem -LiteralPath $path -ErrorAction Stop | Sort-Object PSChildName)) { [void]$r.LbKeys.Items.Add($k.PSChildName) } } catch { $r.St.Text = (T 'Нет доступа к подразделам:') + ' ' + $_.Exception.Message }
+    $r.Dt.Rows.Clear()
+    try {
+        $key = Get-Item -LiteralPath $path -ErrorAction Stop
+        foreach ($n in @($key.GetValueNames() | Sort-Object)) {
+            $row = $r.Dt.NewRow()
+            $row['Name'] = $(if ($n) { $n } else { '(По умолчанию)' }); $row['Raw'] = $n
+            try { $row['Type'] = [string]$key.GetValueKind($n) } catch { $row['Type'] = '?' }
+            $v = $key.GetValue($n, $null, 'DoNotExpandEnvironmentNames')
+            if ($v -is [byte[]]) { $s = (($v | Select-Object -First 64 | ForEach-Object { $_.ToString('x2') }) -join ' '); if ($v.Count -gt 64) { $s += ' ...' } }
+            elseif ($v -is [array]) { $s = ($v -join ' | ') }
+            else { $s = [string]$v }
+            if ($s.Length -gt 400) { $s = $s.Substring(0, 400) + '...' }
+            $row['Data'] = $s
+            [void]$r.Dt.Rows.Add($row)
+        }
+        $r.St.Text = (T 'Подразделов:') + ' ' + $r.LbKeys.Items.Count + ', ' + (T 'значений:') + ' ' + $r.Dt.Rows.Count + $(if ($path -like 'HKLM:*' -and -not $script:IsAdmin) { '. ' + (T 'Изменять HKLM можно только с правами администратора (режим Pro).') } else { '' })
+    } catch { $r.St.Text = (T 'Ошибка чтения:') + ' ' + $_.Exception.Message }
+}
+# Резервная копия ветки перед изменением. Возвращает путь к .reg или $null.
+function Backup-RegKey([string]$path) {
+    $dir = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'
+    [void](New-Item -ItemType Directory -Path $dir -Force)
+    $safe = ($path -replace '[\\/:*?"<>|]', '_') -replace '_+', '_'
+    if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80) }
+    $file = Join-Path $dir ((Get-Date).ToString('yyyyMMdd-HHmmss') + '_' + $safe + '.reg')
+    $p = Start-Process -FilePath 'reg.exe' -ArgumentList @('export', ('"' + (ConvertTo-RegExePath $path) + '"'), ('"' + $file + '"'), '/y') -WindowStyle Hidden -Wait -PassThru
+    if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $file)) { return $null }
+    $script:Reg.LastBackup = $file
+    return $file
+}
+function Invoke-RegChange([string]$what, [scriptblock]$change) {
+    $r = $script:Reg
+    if ($r.Path -like 'HKLM:*' -and -not $script:IsAdmin) { Show-Msg (T 'Изменять HKLM можно только с правами администратора (режим Pro).') '' 'Warning'; return }
+    $bk = Backup-RegKey $r.Path
+    if (-not $bk) { Show-Msg (T 'Не удалось сохранить резервную копию ветки, изменение отменено.') '' 'Warning'; return }
+    try { & $change; Append-Log ('Реестр: ' + $what + ' (' + $r.Path + '). Копия: ' + $bk); $r.St.Text = (T 'Готово. Резервная копия:') + ' ' + $bk }
+    catch { Show-Msg ((T 'Не удалось изменить:') + ' ' + $_.Exception.Message) '' 'Warning' }
+    Show-RegKey $r.Path
+}
+function Read-RegInput([string]$title, [string]$label, [string]$value) {
+    $w = New-DarkWindow $title 520 220
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '18'
+    [void]$sp.Children.Add((New-Tb $label 13 '#A9B8B0'))
+    $tb = New-Object System.Windows.Controls.TextBox; $tb.Text = $value; $tb.Margin = '0,8,0,14'; $tb.Padding = '6'
+    [void]$sp.Children.Add($tb)
+    $ok = New-DlgButton (T 'Сохранить') 'BtnGreen'; $ok.HorizontalAlignment = 'Right'; $ok.IsDefault = $true; $ok.Margin = '0'
+    [void]$sp.Children.Add($ok)
+    $w.Content = $sp; $w.Tag = @{ Ok = $false }
+    $ok.Add_Click({ param($s, $e) $ww = [System.Windows.Window]::GetWindow($s); $ww.Tag.Ok = $true; $ww.Close() })
+    $w.Add_ContentRendered({ param($s, $e) try { $s.Content.Children[1].Focus(); $s.Content.Children[1].SelectAll() } catch {} })
+    [void]$w.ShowDialog()
+    if ($w.Tag.Ok) { return $tb.Text }
+    return $null
+}
+function Show-RegEditor {
+    Initialize-RegDrives
+    $win = New-DarkWindow (T 'Редактор реестра') 980 640
+    $r = $script:Reg; $r.Win = $win
+    $root = New-Object System.Windows.Controls.DockPanel; $root.Margin = '14'
+    $top = New-Object System.Windows.Controls.DockPanel; $top.Margin = '0,0,0,8'; [System.Windows.Controls.DockPanel]::SetDock($top, 'Top')
+    $bGo = New-DlgButton (T 'Открыть') 'BtnGreen'; [System.Windows.Controls.DockPanel]::SetDock($bGo, 'Right')
+    $bUp = New-DlgButton (T 'Вверх'); [System.Windows.Controls.DockPanel]::SetDock($bUp, 'Right')
+    $r.TbPath = New-Object System.Windows.Controls.TextBox; $r.TbPath.Padding = '6'; $r.TbPath.FontFamily = 'Consolas'; $r.TbPath.ToolTip = (T 'Путь к ветке, например HKEY_CURRENT_USER\Software или HKLM:\SOFTWARE')
+    [void]$top.Children.Add($bGo); [void]$top.Children.Add($bUp); [void]$top.Children.Add($r.TbPath)
+    $fav = New-Object System.Windows.Controls.WrapPanel; $fav.Margin = '0,0,0,8'; [System.Windows.Controls.DockPanel]::SetDock($fav, 'Top')
+    foreach ($f in $script:RegFav) { $b = New-DlgButton (T $f[0]); $b.Padding = '10,4'; $b.Margin = '0,0,6,6'; $b.Tag = $f[1]; $b.Add_Click({ param($s, $e) Show-RegKey ([string]$s.Tag) }); [void]$fav.Children.Add($b) }
+    $bottom = New-Object System.Windows.Controls.WrapPanel; $bottom.Margin = '0,8,0,0'; [System.Windows.Controls.DockPanel]::SetDock($bottom, 'Bottom')
+    $bEdit = New-DlgButton (T 'Изменить значение') 'BtnGreen'; $bNew = New-DlgButton (T 'Новое значение (строка)'); $bDw = New-DlgButton (T 'Новое значение (DWORD)')
+    $bDel = New-DlgButton (T 'Удалить значение'); $bUndo = New-DlgButton (T 'Отменить последнее изменение'); $bReg = New-DlgButton (T 'Открыть в regedit'); $bBk = New-DlgButton (T 'Папка резервных копий')
+    foreach ($b in $bEdit, $bNew, $bDw, $bDel, $bUndo, $bReg, $bBk) { $b.Margin = '0,0,8,6'; [void]$bottom.Children.Add($b) }
+    $r.St = New-Tb '' 12 '#8C9A93'; $r.St.Margin = '0,6,0,0'; [System.Windows.Controls.DockPanel]::SetDock($r.St, 'Bottom')
+    $grid = New-Object System.Windows.Controls.Grid
+    $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = '280'; $c2 = New-Object System.Windows.Controls.ColumnDefinition
+    [void]$grid.ColumnDefinitions.Add($c1); [void]$grid.ColumnDefinitions.Add($c2)
+    $r.LbKeys = New-Object System.Windows.Controls.ListBox; $r.LbKeys.Margin = '0,0,10,0'; $r.LbKeys.Background = Br '#0F1412'; $r.LbKeys.Foreground = Br '#E6EFEA'; $r.LbKeys.BorderBrush = Br '#1E2622'
+    $r.LbKeys.ToolTip = (T 'Двойной щелчок - открыть подраздел')
+    $r.Dt = New-DT -Names @('Name', 'Type', 'Data', 'Raw')
+    $dg = New-Object System.Windows.Controls.DataGrid; $dg.AutoGenerateColumns = $false; $dg.IsReadOnly = $true; $dg.SelectionMode = 'Single'
+    try { $dg.Style = $script:Window.FindResource('DG') } catch {}
+    foreach ($cd in @(@('Имя', 'Name', 200), @('Тип', 'Type', 110), @('Значение', 'Data', 0))) {
+        $col = New-Object System.Windows.Controls.DataGridTextColumn; $col.Header = T $cd[0]; $col.Binding = New-Object System.Windows.Data.Binding ($cd[1])
+        if ($cd[2]) { $col.Width = $cd[2] } else { $col.Width = New-Object System.Windows.Controls.DataGridLength (1, 'Star') }
+        [void]$dg.Columns.Add($col)
+    }
+    $dg.ItemsSource = $r.Dt.DefaultView; $r.Dg = $dg
+    [System.Windows.Controls.Grid]::SetColumn($dg, 1)
+    [void]$grid.Children.Add($r.LbKeys); [void]$grid.Children.Add($dg)
+    foreach ($el in $top, $fav, $r.St, $bottom, $grid) { [void]$root.Children.Add($el) }
+    $win.Content = $root
+    $bGo.IsDefault = $true
+    $bGo.Add_Click({ Show-RegKey $script:Reg.TbPath.Text })
+    $bUp.Add_Click({ $p = $script:Reg.Path; $i = $p.LastIndexOf('\'); if ($i -gt 5 -and $p.Substring(0, $i) -notmatch ':$') { Show-RegKey $p.Substring(0, $i) } })
+    $r.LbKeys.Add_MouseDoubleClick({ $s = $script:Reg.LbKeys.SelectedItem; if ($s) { Show-RegKey ($script:Reg.Path + '\' + $s) } })
+    $bEdit.Add_Click({
+        $rg = $script:Reg; $row = $rg.Dg.SelectedItem; if (-not $row) { Show-Msg (T 'Выберите значение в таблице.'); return }
+        $name = [string]$row['Raw']; $type = [string]$row['Type']; if (-not $name) { $name = '(default)' }
+        if ($type -notin 'String', 'ExpandString', 'DWord', 'QWord') { Show-Msg ((T 'Значения типа') + ' ' + $type + ' ' + (T 'меняйте в regedit (кнопка «Открыть в regedit»).')); return }
+        $nv = Read-RegInput (T 'Изменить значение') ($(if ($name) { $name } else { '(По умолчанию)' }) + ' (' + $type + ')') ([string]$row['Data'])
+        if ($null -eq $nv) { return }
+        if ($type -in 'DWord', 'QWord') { $num = 0L; if (-not [long]::TryParse($nv.Trim(), [ref]$num)) { Show-Msg (T 'Для DWORD/QWORD нужно число.') '' 'Warning'; return } ; $nv = $num }
+        $script:RegTmp = @{ N = $name; V = $nv; T = $type }
+        Invoke-RegChange ('изменено «' + $name + '»') { Set-ItemProperty -LiteralPath $script:Reg.Path -Name $script:RegTmp.N -Value $script:RegTmp.V -Type $script:RegTmp.T -ErrorAction Stop }
+    })
+    $newVal = {
+        param([string]$kind)
+        $n = Read-RegInput (T 'Новое значение') (T 'Имя нового значения:') ''
+        if (-not $n) { return }
+        $v = Read-RegInput (T 'Новое значение') (T 'Данные:') ''
+        if ($null -eq $v) { return }
+        if ($kind -eq 'DWord') { $num = 0L; if (-not [long]::TryParse($v.Trim(), [ref]$num)) { Show-Msg (T 'Для DWORD/QWORD нужно число.') '' 'Warning'; return }; $v = [int]$num }
+        $script:RegTmp = @{ N = $n; V = $v; T = $kind }
+        Invoke-RegChange ('создано «' + $n + '»') { New-ItemProperty -LiteralPath $script:Reg.Path -Name $script:RegTmp.N -Value $script:RegTmp.V -PropertyType $script:RegTmp.T -Force -ErrorAction Stop | Out-Null }
+    }
+    $script:RegNewVal = $newVal
+    $bNew.Add_Click({ & $script:RegNewVal 'String' })
+    $bDw.Add_Click({ & $script:RegNewVal 'DWord' })
+    $bDel.Add_Click({
+        $rg = $script:Reg; $row = $rg.Dg.SelectedItem; if (-not $row) { Show-Msg (T 'Выберите значение в таблице.'); return }
+        $name = [string]$row['Raw']; if (-not $name) { $name = '(default)' }
+        if ((Show-SwDialog $rg.Win ((T 'Удалить значение') + ' «' + [string]$row['Name'] + '»?' + "`r`n`r`n" + (T 'Перед удалением будет сохранена резервная копия ветки.')) '' 'YesNo' 'Warning') -ne 'Yes') { return }
+        $script:RegTmp = @{ N = $name }
+        Invoke-RegChange ('удалено «' + $name + '»') { Remove-ItemProperty -LiteralPath $script:Reg.Path -Name $script:RegTmp.N -ErrorAction Stop }
+    })
+    $bUndo.Add_Click({
+        $bk = $script:Reg.LastBackup
+        if (-not $bk -or -not (Test-Path -LiteralPath $bk)) { Show-Msg (T 'В этом окне ещё ничего не менялось.'); return }
+        $p = Start-Process -FilePath 'reg.exe' -ArgumentList @('import', ('"' + $bk + '"')) -WindowStyle Hidden -Wait -PassThru
+        if ($p.ExitCode -eq 0) { Append-Log ('Реестр: восстановлено из ' + $bk); $script:Reg.St.Text = (T 'Восстановлено из резервной копии.') } else { Show-Msg ((T 'Не удалось восстановить, код') + ' ' + $p.ExitCode) '' 'Warning' }
+        Show-RegKey $script:Reg.Path
+    })
+    $bReg.Add_Click({
+        try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Applets\Regedit' -Name LastKey -Value ('Компьютер\' + (ConvertTo-RegExePath $script:Reg.Path)) -ErrorAction SilentlyContinue } catch {}
+        try { Start-Process regedit.exe } catch { Show-Msg ((T 'Не удалось открыть regedit:') + ' ' + $_.Exception.Message) '' 'Warning' }
+    })
+    $bBk.Add_Click({ $d = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
+    $win.Add_ContentRendered({ Show-RegKey 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' })
+    [void]$win.ShowDialog()
+}
+Mark-Boot '64'

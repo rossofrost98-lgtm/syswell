@@ -20,6 +20,19 @@ refs = set(re.findall(r'\$script:UI\.([A-Za-z_]\w*)', src)) | set(re.findall(r'\
 miss = sorted(r for r in refs if r not in names)
 (fail('UI refs missing in XAML: %s' % miss) if miss else ok('all %d UI refs exist in XAML' % len(refs)))
 
+# --- lang.json: PowerShell 5.1 ConvertFrom-Json не читает ключи, различающиеся только регистром ---
+import json as _json
+try:
+    _lj = _json.load(open(os.path.join(ROOT, 'src/data/lang.json'), encoding='utf-8'))
+    _dups = []
+    for _lg, _tab in _lj.items():
+        _seen = {}
+        for _k in _tab:
+            _seen.setdefault(_k.lower(), []).append(_k)
+        _dups += ['%s: %s' % (_lg, v) for v in _seen.values() if len(v) > 1]
+    (fail('lang.json keys differ only by case (PowerShell cannot read it): %s' % _dups) if _dups else ok('lang.json keys unique ignoring case'))
+except Exception as e: fail('lang.json: ' + str(e))
+
 # --- баланс скобок ---
 def balance(text, label):
     i = 0; n = len(text); line = 1; stack = []; errs = []
@@ -121,7 +134,7 @@ leak = re.findall(r'\$script:(?:UI|Window|Job|Timer)\b|System\.Windows\.', core)
 # --- функции ---
 defined = set(re.findall(r'(?im)^\s*function\s+([A-Za-z][\w-]*)', src))
 called = set(re.findall(r'(?m)(?:^|[\s({;|])((?:Show|Confirm|Append|Set|Start|Update|Refresh|Apply|Build|Fill|Install|Need|Invoke|Open|Restart|Process|Complete|Tick|Find|Format|Add|Convert|Escape|Test|Summarize|Hide|New|Initialize|Protect)-[A-Za-z]+)\b', src))
-std = set('''Add-AppxProvisionedPackage New-LocalUser Set-LocalUser New-SmbShare Start-Service Stop-Service Restart-Service Start-Process Stop-Process Test-Path New-Item New-Object Add-Type Add-Content Format-Table Set-ItemProperty Get-ItemProperty Set-DnsClientServerAddress Add-PrinterPort Add-Printer Set-Printer Remove-Printer Add-AppxPackage Update-MpSignature Start-MpScan Enable-ComputerRestore Start-Sleep Set-Content Test-Connection Test-NetConnection Set-ExecutionPolicy Add-Capability Add-Action Optimize-Volume Format-List Format-Hint Initialize-ErrorIndex Set-Service Invoke-RestMethod New-ItemProperty New-ScheduledTaskAction New-ScheduledTaskSettingsSet New-ScheduledTaskTrigger New-TimeSpan Add-Member Add-PrinterDriver Invoke-WebRequest New-NetFirewallRule New-SelfSignedCertificate Set-AuthenticodeSignature New-ScheduledTaskPrincipal Start-ScheduledTask Set-NetConnectionProfile Enable-NetFirewallRule'''.split())
+std = set('''Add-AppxProvisionedPackage New-LocalUser Set-LocalUser New-SmbShare Start-Service Stop-Service Restart-Service Start-Process Stop-Process Test-Path New-Item New-Object Add-Type Add-Content Format-Table Set-ItemProperty Get-ItemProperty Set-DnsClientServerAddress Add-PrinterPort Add-Printer Set-Printer Remove-Printer Add-AppxPackage Update-MpSignature Start-MpScan Enable-ComputerRestore Start-Sleep Set-Content Test-Connection Test-NetConnection Set-ExecutionPolicy Add-Capability Add-Action Optimize-Volume Format-List Format-Hint Initialize-ErrorIndex Set-Service Invoke-RestMethod New-ItemProperty New-ScheduledTaskAction New-ScheduledTaskSettingsSet New-ScheduledTaskTrigger New-TimeSpan Add-Member Add-PrinterDriver Invoke-WebRequest New-NetFirewallRule New-SelfSignedCertificate Set-AuthenticodeSignature New-ScheduledTaskPrincipal Start-ScheduledTask Set-NetConnectionProfile Enable-NetFirewallRule New-PSDrive Confirm-SecureBootUEFI Get-StorageReliabilityCounter Set-WinUserLanguageList'''.split())
 unk = sorted(c for c in called if c not in defined and c not in std)
 (fail('functions called but not defined: %s' % unk) if unk else ok('all custom function calls resolve'))
 
@@ -154,7 +167,7 @@ else:
 # результатами @() даёт массив из одного элемента вместо настоящего списка). Разрешено только в New-DT,
 # где это специально нужно (DataTable сам перечисляем построчно, и без запятой пришлось бы хуже). ---
 suspicious = []
-UI_PARTS = sorted('src/' + f for f in os.listdir(os.path.join(ROOT, 'src')) if re.match(r'6\d_ui_.*\.ps1$', f))
+UI_PARTS = sorted('src/' + f for f in os.listdir(os.path.join(ROOT, 'src')) if re.match(r'6\d[a-z]?_ui_.*\.ps1$', f))
 for fname in ['src/10_core.ps1', 'src/30_actions.ps1', 'src/40_worker.ps1'] + UI_PARTS:
     text = open(os.path.join(ROOT, fname), encoding='utf-8').read()
     for m in re.finditer(r'(?m)^\s*return\s+,', text):
@@ -214,19 +227,17 @@ else:
     ok('all wizard steps reference existing action ids')
 
 
-# --- защита от "кракозябр" в результатах диагностики: вывод netsh.exe (русский текст в кодировке
-# OEM консоли) нужно читать, заранее выставив [Console]::OutputEncoding (см. Set-OemConsole в
-# src/40_worker.ps1). Эта проверка ловит повторение найденной 2026-11-22 ошибки в будущем. ---
+# --- защита от "кракозябр" в диагностике прокси: вывод netsh.exe идёт в кодировке OEM консоли, и
+# в оконном приложении без консоли выставить [Console]::OutputEncoding не удаётся - русский текст
+# превращается в "кракозябры". Поэтому прокси WinHTTP читается ИЗ РЕЕСТРА (Get-WinHttpProxy), а не
+# из вывода netsh. Эта проверка не даёт вернуть старый способ в будущем. ---
 worker_src = open(os.path.join(ROOT, 'src/40_worker.ps1'), encoding='utf-8').read()
-netsh_calls = worker_src.count('netsh.exe winhttp show proxy')
-oem_calls = worker_src.count('Set-OemConsole')
-# -1 потому что одно вхождение 'Set-OemConsole' - это само определение функции (function Set-OemConsole)
-if netsh_calls < 1:
-    fail('expected netsh.exe winhttp show proxy calls not found (test itself is stale)')
-elif (oem_calls - 1) < netsh_calls:
-    fail('some netsh.exe winhttp calls are missing a preceding Set-OemConsole call (garbled Russian text risk): calls=%d, Set-OemConsole uses=%d' % (netsh_calls, oem_calls - 1))
+if 'netsh.exe winhttp show proxy' in worker_src:
+    fail('worker reads netsh winhttp output directly - в оконном приложении это даёт "кракозябры"; читайте прокси из реестра через Get-WinHttpProxy')
+elif 'function Get-WinHttpProxy' not in worker_src:
+    fail('helper Get-WinHttpProxy not found (test itself is stale)')
 else:
-    ok('every netsh.exe winhttp call is paired with Set-OemConsole (%d calls)' % netsh_calls)
+    ok('WinHTTP proxy read from registry (Get-WinHttpProxy), no netsh OEM output - no garbled-text risk')
 
 # --- исправления 1.8.1: эти проверки не дают вернуться найденным ошибкам ---
 ui_src = ''.join(open(os.path.join(ROOT, f), encoding='utf-8-sig').read() for f in UI_PARTS)

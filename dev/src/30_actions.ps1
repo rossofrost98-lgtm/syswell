@@ -126,6 +126,7 @@ Add-Action 'license-check' $gDiag 'Проверить активацию Windows
 Add-Action 'virus-quick' $gDiag 'Быстрая проверка на вирусы (Защитник Windows)' 'Запускает быструю проверку встроенным антивирусом: память, автозагрузка и системные папки. Найденные угрозы Защитник обезвреживает сам. Занимает 2-10 минут.' $false 'low' '2-10 мин' @( (S-Fn 'Invoke-VirusScan') )
 Add-Action 'suspicious-check' $gDiag 'Найти подозрительные настройки (hosts, прокси, браузеры, автозагрузка)' 'Проверяет места, которые меняют вирусы и рекламные программы: файл hosts, прокси, DNS, принудительные расширения и стартовые страницы браузеров, программы автозагрузки без подписи, задания планировщика и исключения антивируса. Только чтение.' $false 'low' '10-30 сек' @( (S-Fn 'Invoke-SuspiciousCheck') )
 Add-Action 'hardware-info' $gDiag 'Сведения о компьютере (модель, серийный номер, комплектующие)' 'Показывает модель и серийный номер, процессор, память, видеокарту, диски, сеть и батарею, а также ссылку для проверки гарантии у производителя.' $false 'low' '3-10 сек' @( (S-Fn 'Invoke-HardwareInfo') )
+Add-Action 'kk-check' $gDiag 'Проверить казахские буквы (квадратики вместо ә ғ қ ң ө ұ ү һ і)' 'Проверяет казахскую раскладку и основные шрифты Windows: есть ли в них все казахские буквы, не повреждены ли файлы, не подменены ли шрифты.' $false 'low' '3-5 сек' @( (S-Fn 'Invoke-KkCheck') )
 Add-Action 'clean-scan' $gClean 'Посчитать, сколько места можно освободить' 'Считает временные файлы, кэш обновлений, отчёты об ошибках, кэш браузеров и корзину. Ничего не удаляет.' $false 'low' '10-60 сек' @( (S-Fn 'Invoke-CleanScan') )
 Add-Action 'drivers-backup' $gSys 'Сохранить копию всех драйверов на Рабочий стол' 'Копирует установленные сторонние драйверы (видеокарта, звук, Wi-Fi, принтеры) в папку на Рабочем столе. Пригодится после переустановки Windows: в папке лежит инструкция, как вернуть драйверы.' $true 'low' '1-5 мин' @(
     (S-Ps (SB {
@@ -207,6 +208,13 @@ Add-Action 'services-fix' $gSys 'Включить отключённые важ�
                 }
             }
         }
+        # Службы, которые должны работать всегда: если тип запуска «Автоматически», а служба стоит - запускаем.
+        foreach ($n in 'RpcSs', 'Winmgmt', 'EventLog', 'Dnscache', 'CryptSvc', 'Spooler') {
+            $s2 = Get-CimInstance Win32_Service -Filter ("Name='" + $n + "'") -ErrorAction SilentlyContinue
+            if ($s2 -and $s2.StartMode -eq 'Auto' -and $s2.State -ne 'Running') {
+                try { Start-Service -Name $n -ErrorAction Stop; $n + ': запущена' } catch { $n + ': не удалось запустить - ' + $_.Exception.Message }
+            }
+        }
         'Готово. Если службы снова становятся Disabled - ищите причину в групповой политике или в «оптимизаторах» системы.'
     })) )
 Add-Action 'component-cleanup' $gSys 'Очистить хранилище компонентов Windows (старые обновления)' 'Удаляет устаревшие версии системных файлов, оставшиеся после обновлений (папка WinSxS). Освобождает от сотен мегабайт до нескольких гигабайт. Безопасно, но после этого нельзя удалить уже установленные обновления.' $true 'low' '5-20 мин' @( (S-Exe 'DISM.exe' @('/Online', '/Cleanup-Image', '/StartComponentCleanup')) )
@@ -242,7 +250,17 @@ Add-Action 'defender-update' $gSys 'Обновить базы Защитника
 Add-Action 'winget-fix' $gNet 'Исправить скачивание программ через winget' 'Проверяет, установлен ли winget, при необходимости регистрирует его, сбрасывает и обновляет источники пакетов. Лечит ошибки «Failed to update source», 0x8a15000f.' $false 'low' '30-90 сек' @( (S-Fn 'Invoke-WingetFix') )
 Add-Action 'dns-flush' $gNet 'Очистить кэш DNS' 'Помогает, когда сайт «не открывается» после смены адреса или DNS.' $true 'low' '1 сек' @( (S-Exe 'ipconfig.exe' @('/flushdns')) )
 Add-Action 'time-sync' $gNet 'Синхронизировать время' 'Неправильные дата и время ломают HTTPS, сертификаты, скачивание и обновления.' $true 'low' '10 сек' @(
-    (S-Ps (SB { try { Start-Service -Name w32time -ErrorAction Stop; 'Служба времени запущена.' } catch { 'Служба времени: ' + $_.Exception.Message } })),
+    (S-Ps (SB {
+        try { Set-Service -Name w32time -StartupType Automatic -ErrorAction SilentlyContinue } catch {}
+        try { Start-Service -Name w32time -ErrorAction Stop; 'Служба времени запущена.' } catch { 'Служба времени: ' + $_.Exception.Message }
+        # Ждём, пока служба действительно встанет в Running - без этого следующие вызовы падают с 0x80070426.
+        $ok = $false
+        for ($i = 0; $i -lt 20; $i++) {
+            try { if ((Get-Service -Name w32time -ErrorAction Stop).Status -eq 'Running') { $ok = $true; break } } catch {}
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not $ok) { 'Служба w32time не поднялась за 10 секунд: пропускаю синхронизацию.' }
+    })),
     (S-Exe 'w32tm.exe' @('/resync', '/force')),
     (S-Exe 'w32tm.exe' @('/query', '/status')) )
 Add-Action 'net-prepare' $gNet 'Подготовить этот ПК к обслуживанию по сети' 'Один раз на каждом ПК, который будут обслуживать с главного компьютера: включает общий доступ к файлам в брандмауэре, службы сервера и удалённого управления заданиями, разрешает вход администратора по сети (LocalAccountTokenFilterPolicy).' $true 'medium' '10 сек' @(
@@ -350,48 +368,48 @@ Add-Action 'temp-clean' $gClean 'Очистить временные файлы'
         $after = 0; foreach ($p in $paths) { $after += (Get-Sz $p) }
         'Освобождено примерно: {0:N0} МБ (занятые файлы пропущены).' -f (($before - $after) / 1MB)
     })) )
-Add-Action 'clean-registry' $gClean 'Чистый реестр (с откатом)' 'Находит в реестре «битые» записи удалённых программ (деинсталлятора уже нет на диске) и удаляет их. Перед этим сохраняет копию на рабочий стол - двойной щелчок по .reg файлу вернёт всё обратно.' $true 'medium' '10-40 сек' @(
+Add-Action 'reg-clean' $gClean 'Чистый реестр (исправить ошибки реестра)' 'Находит и удаляет «мёртвые» записи реестра, которые ссылаются на уже удалённые файлы: автозапуск на несуществующие программы (из-за него бывают ошибки при входе), битые записи деинсталляторов, сломанные ссылки App Paths и SharedDLLs. В отличие от «чистильщиков», которые сносят всё подряд, трогаются только записи с проверяемым полным путём к отсутствующему файлу. Перед изменением создаётся точка восстановления и резервная копия веток (.reg); всё обратимо кнопкой «Отменить это действие».' $true 'medium' '10-40 сек' @( (S-Fn 'Invoke-RegistryClean') )
+Add-Action 'clean-registry' $gClean 'Чистый реестр (с откатом)' 'Находит в реестре записи уже удалённых программ (их деинсталлятора и папки нет на диске) и удаляет их. Перед этим сохраняет копию на Рабочий стол: двойной щелчок по .reg файлу вернёт всё обратно.' $true 'medium' '10-40 сек' @(
     (S-Ps (SB {
-        $roots = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
+        $roots = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
         if (-not $IsAdmin) { $roots = @($roots[2]); 'Нет прав администратора: проверяю только записи текущего пользователя.' }
-        $bad = @()
+        $bad = @(); $all = @()
+        foreach ($r in $roots) { $all += @(Get-ChildItem $r -ErrorAction SilentlyContinue | ForEach-Object { @{ K = $_; R = $r } }) }
         $i = 0
-        foreach ($r in $roots) {
-            $keys = @(Get-ChildItem $r -ErrorAction SilentlyContinue)
-            foreach ($k in $keys) {
-                $i++
-                $p = Get-ItemProperty $k.PSPath -ErrorAction SilentlyContinue
-                $u = [string]$p.UninstallString
-                if (-not $p.DisplayName -or -not $u -or $u -match 'msiexec') { continue }
-                $exe = if ($u -match '^\s*"([^"]+)"') { $matches[1] } else { ($u -split '\s+(?=/|-)')[0].Trim() }
-                if ($exe -and $exe -match '^[A-Za-z]:\\' -and -not (Test-Path -LiteralPath $exe)) {
-                    $loc = [string]$p.InstallLocation
-                    if (-not $loc -or -not (Test-Path -LiteralPath $loc)) { $bad += [pscustomobject]@{ Path = $k.PSPath; Name = [string]$p.DisplayName; Root = $r } }
-                }
+        foreach ($x in $all) {
+            $i++
+            if ($i % 25 -eq 0) { 'Прогресс: ' + [int](50 * $i / [math]::Max(1, $all.Count)) + '%' }
+            $p = Get-ItemProperty $x.K.PSPath -ErrorAction SilentlyContinue
+            $u = [string]$p.UninstallString
+            if (-not $p.DisplayName -or -not $u -or $u -match '(?i)msiexec') { continue }
+            $exe = if ($u -match '^\s*"([^"]+)"') { $Matches[1] } else { ($u -split '\s+(?=/|-)')[0].Trim() }
+            if ($exe -and $exe -match '^[A-Za-z]:\\' -and -not (Test-Path -LiteralPath $exe)) {
+                $loc = [string]$p.InstallLocation
+                if (-not $loc -or -not (Test-Path -LiteralPath $loc)) { $bad += [pscustomobject]@{ Path = $x.K.PSPath; Name = [string]$p.DisplayName; Key = $x.K.Name } }
             }
         }
-        'Проверено записей: ' + $i + '. Битых найдено: ' + $bad.Count
-        if ($bad.Count -eq 0) { 'Реестр чист, удалять нечего.'; return }
-        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Syswell_registry_backup_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
-        $tmp = @()
+        'Прогресс: 50%'
+        'Проверено записей: ' + $all.Count + '. Записей удалённых программ найдено: ' + $bad.Count
+        if ($bad.Count -eq 0) { 'Прогресс: 100%'; 'Реестр в порядке, удалять нечего.'; return }
+        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Syswell_реестр_копия_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
+        $lines = New-Object System.Collections.Generic.List[string]; $lines.Add('Windows Registry Editor Version 5.00')
         $n = 0
-        foreach ($r in ($bad | Select-Object -ExpandProperty Root -Unique)) {
-            $n++; $f = $bk + '.' + $n + '.tmp'
-            & reg.exe export ($r -replace '^HKLM:', 'HKLM' -replace '^HKCU:', 'HKCU') $f /y | Out-Null
-            if (Test-Path $f) { $tmp += $f }
+        foreach ($b in $bad) {
+            $n++; $f = Join-Path $env:TEMP ('syswell_reg_' + $n + '.reg')
+            & reg.exe export $b.Key $f /y 2>&1 | Out-Null
+            if (-not (Test-Path -LiteralPath $f)) { 'Не удалось сохранить копию записи «' + $b.Name + '» - очистку отменяю, ничего не удалено.'; return }
+            foreach ($l in @(Get-Content -LiteralPath $f -Encoding Unicode | Select-Object -Skip 1)) { $lines.Add($l) }
+            Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
         }
-        if ($tmp.Count -eq 0) { 'Не удалось сохранить копию реестра - очистку отменяю.'; return }
-        '"Windows Registry Editor Version 5.00"' | Out-Null
-        Get-Content $tmp[0] -Encoding Unicode -TotalCount 1 | Set-Content $bk -Encoding Unicode
-        foreach ($f in $tmp) { Get-Content $f -Encoding Unicode | Select-Object -Skip 1 | Add-Content $bk -Encoding Unicode; Remove-Item $f -Force -ErrorAction SilentlyContinue }
+        [IO.File]::WriteAllLines($bk, $lines, [Text.Encoding]::Unicode)
         'Копия для отката: ' + $bk
         $k = 0
         foreach ($b in $bad) {
             $k++
             Remove-Item -LiteralPath $b.Path -Recurse -Force -ErrorAction SilentlyContinue
-            'Прогресс: ' + [int](100 * $k / $bad.Count) + '% (0-100%) - удалена запись: ' + $b.Name
+            'Прогресс: ' + (50 + [int](50 * $k / $bad.Count)) + '% - удалена запись: ' + $b.Name
         }
-        'Готово. Удалено записей: ' + $bad.Count + '. Откат: двойной щелчок по файлу копии.'
+        'Готово. Удалено записей: ' + $bad.Count + '. Вернуть всё: двойной щелчок по файлу копии на Рабочем столе.'
     })) )
 Add-Action 'icon-cache' $gClean 'Сбросить кэш значков' 'Лечит «пустые» или неправильные значки. Проводник перезапустится (панель задач на секунду исчезнет).' $false 'low' '5-10 сек' @(
     (S-Ps (SB {
@@ -426,6 +444,8 @@ Add-Action 'hibernate-off' $gClean 'Отключить гибернацию (о�
     })) )
 
 # ---------- Настройки Windows ----------
+Add-Action 'kz-timezone' $gSet 'Казахстан: часовой пояс UTC+5' 'С 1 марта 2024 года весь Казахстан живёт по UTC+5. Неверный пояс ломает подпись ЭЦП, вход на egov.kz и обновления. Ставит UTC+5 и сверяет часы. Можно отменить.' $true 'low' '5-10 сек' @( (S-Fn 'Invoke-KzTimeZone') )
+Add-Action 'kk-fix' $gSet 'Исправить казахские буквы: раскладка и шрифты' 'Добавляет казахскую раскладку, убирает подмену основных шрифтов и пересоздаёт кэш шрифтов Windows. После этого перезагрузите компьютер.' $true 'medium' '10-20 сек' @( (S-Fn 'Invoke-KkFix') )
 Add-Action 'restore-point' $gSet 'Создать точку восстановления' 'Делайте перед рискованными изменениями. Windows по умолчанию создаёт точку не чаще раза в сутки.' $true 'low' '10-60 сек' @( $script:RestoreStep )
 Add-Action 'show-ext' $gSet 'Показать расширения файлов и скрытые файлы' 'Расширения (.exe, .pdf) защищают от подмены файлов. Проводник перезапустится. Можно отменить кнопкой «Отменить это действие» - вернёт прежний вид.' $false 'low' '5 сек' @(
     (S-Ps (SB {
@@ -496,6 +516,15 @@ Add-Action 'printer-clear-queue' $gPrint 'Очистить очередь печ
         'Очередь очищена, служба печати запущена.'
     })) )
 
+# ---------- 2.2: Безопасность, браузеры и реклама ----------
+$gSec = 'Безопасность, браузеры и реклама'
+Add-Action 'bitlocker-check' $gSec 'Проверить BitLocker и сохранить ключ восстановления' 'Показывает, зашифрованы ли диски BitLocker (в Windows 11 шифрование часто включается само). Если да, сохраняет ключ восстановления (48 цифр) в файл на Рабочем столе: его нужно распечатать или перенести на флешку. Без ключа после обновления BIOS или замены деталей данные не вернуть. Ничего не меняет в системе.' $true 'low' '5-10 сек' @( (S-Fn 'Invoke-BitLockerCheck') )
+Add-Action 'browser-check' $gSec 'Проверить браузеры на навязанные настройки' 'Ищет в Chrome, Edge и Яндекс Браузере чужие стартовые страницы и поиск, расширения не из магазина и ярлыки браузера с адресом сайта. Только чтение.' $false 'low' '5-15 сек' @( (S-Fn 'Invoke-BrowserReset' @('all', $true)) )
+Add-Action 'browser-reset' $gSec 'Вернуть браузер как было (Chrome, Edge, Яндекс)' 'Убирает навязанные стартовые страницы, домашнюю страницу и поиск, расширения, которые поставили другие программы, и адреса сайтов в ярлыках браузера. Закладки, пароли, история и расширения из магазина остаются. Браузер будет закрыт. Прежние настройки сохраняются, их можно вернуть кнопкой «Отменить это действие» или «Отменить изменения за сегодня».' $true 'medium' '10-30 сек' @( (S-Fn 'Invoke-BrowserReset' @('all', $false)) )
+Add-Action 'debloat-scan' $gSec 'Найти рекламу и лишние приложения Windows' 'Показывает предустановленные игры и рекламные приложения, рекламу в «Пуске», Проводнике и на экране блокировки, советы, Copilot и Recall. Только чтение.' $false 'low' '5-15 сек' @( (S-Fn 'Invoke-Debloat' @('atcr', $true)) )
+Add-Action 'debloat' $gSec 'Убрать рекламу и мусор Windows' 'Удаляет предустановленные игры и рекламные приложения (Candy Crush, Solitaire, «Советы», реклама Office и др.), выключает рекламу в «Пуске», Проводнике и на экране блокировки, тихую установку игр и советы Windows. Встроенные программы (Фотографии, Калькулятор, Магазин, Xbox) не трогаются. Вернуть всё: «Отменить изменения за сегодня».' $true 'medium' '1-3 мин' @( (S-Fn 'Invoke-Debloat' @('at', $false)) )
+Add-Action 'debloat-ai' $gSec 'Выключить Copilot и Recall' 'Выключает помощника Copilot (и убирает его кнопку) и функцию Recall Windows 11, которая делает снимки экрана для поиска. Вернуть: «Отменить изменения за сегодня».' $true 'medium' '1-2 мин' @( (S-Fn 'Invoke-Debloat' @('cr', $false)) )
+
 # ---------- Перезагрузка ----------
 Add-Action 'undo-today' $gSys 'Отменить все изменения Syswell за сегодня' 'Возвращает Windows к состоянию до первого изменения, которое Syswell сделал сегодня (по точке восстановления). Компьютер перезагрузится. Документы, фото и другие личные файлы не затрагиваются, но программы, установленные сегодня, могут пропасть.' $true 'high' '10-20 мин с перезагрузкой' @( (S-Fn 'Invoke-UndoToday') )
 Add-Action 'reboot-now' $gPower 'Перезагрузить компьютер сейчас' 'Перезапускает компьютер через 30 секунд - этого времени хватит, чтобы передумать. Сохраните работу перед нажатием. Можно отменить кнопкой «Отменить это действие», пока не истекли 30 секунд.' $false 'high' '30 сек + время загрузки' @(
@@ -557,4 +586,7 @@ Add-Wizard 'wiz-noupdate' 'Не обновляется Windows' 'Синхрон�
     @{ ActionId = 'wu-reset' },
     @{ ActionId = 'dism-restore' }
 )
-
+Add-Wizard 'wiz-kk' 'Квадратики вместо казахских букв' 'Добавит казахскую раскладку, уберёт подмену шрифтов и пересоздаст кэш шрифтов Windows.' @(
+    @{ ActionId = 'kk-fix' }
+)
+Mark-Boot '30'

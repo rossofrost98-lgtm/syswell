@@ -21,9 +21,36 @@ function Get-ThemeColor([string]$hex) {
 if ($script:Theme -eq 'light') {
     $script:Xaml = [regex]::Replace($script:Xaml, '#[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
 }
+# Раздел словаря переводов (например 'kk' или 'actions_en') копируется в словарь $to (ключ -> значение).
+# Ускорение: JavaScriptSerializer разбирает lang.json в разы быстрее, чем ConvertFrom-Json в Windows PowerShell 5.1
+# (тот превращает каждую строку в объект PowerShell). Если его нет (PowerShell 7), берём ConvertFrom-Json.
+$script:LangDict = $null
+function Copy-LangSection([string]$name, $to) {
+    if ($null -eq $script:LangDict) {
+        $script:LangDict = $false
+        try {
+            Add-Type -AssemblyName System.Web.Extensions -ErrorAction Stop
+            $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+            $js.MaxJsonLength = [int]::MaxValue
+            $d = $js.DeserializeObject([string]$script:LangJson)
+            if ($d -is [System.Collections.IDictionary]) { $script:LangDict = $d }
+        } catch { $script:LangDict = $false }
+    }
+    if ($script:LangDict -is [System.Collections.IDictionary]) {
+        if ($script:LangDict.ContainsKey($name) -and $script:LangDict[$name] -is [System.Collections.IDictionary]) {
+            foreach ($kv in $script:LangDict[$name].GetEnumerator()) { $to[$kv.Key] = $kv.Value }
+        }
+        return
+    }
+    try {
+        if (-not $script:LangObj) { $script:LangObj = $script:LangJson | ConvertFrom-Json }
+        $sec = $script:LangObj.$name
+        if ($sec) { foreach ($p in $sec.PSObject.Properties) { $to[$p.Name] = $p.Value } }
+    } catch {}
+}
 $script:Tr = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 if ($script:Lang -ne 'ru') {
-    try { $lj = $script:LangJson | ConvertFrom-Json; foreach ($p in $lj.($script:Lang).PSObject.Properties) { $script:Tr[$p.Name] = [string]$p.Value } } catch {}
+    try { Copy-LangSection $script:Lang $script:Tr } catch {}
     $script:Xaml = [regex]::Replace($script:Xaml, '\b(Text|Content|Header|Title|ToolTip)="([^"]*)"', [System.Text.RegularExpressions.MatchEvaluator] {
         param($m)
         $v = $m.Groups[2].Value
@@ -31,27 +58,74 @@ if ($script:Lang -ne 'ru') {
         return $m.Value
     })
 }
+Mark-Boot 'lang'
 function T([string]$s) { if ($script:Tr.ContainsKey($s)) { return $script:Tr[$s] }; return $s }
 # Названия и описания действий (раздел «Исправление Windows» и кнопки «Исправить»).
-if ($script:Lang -ne 'ru') {
-    try {
-        $at = ($script:LangJson | ConvertFrom-Json).('actions_' + $script:Lang)
-        foreach ($a in $script:Actions) {
-            $tt = $at.([string]$a.Id)
-            if ($tt) { $a.Title = [string]$tt[0]; $a.Desc = [string]$tt[1] }
-            if ($script:Tr.ContainsKey([string]$a.Group)) { $a.Group = $script:Tr[[string]$a.Group] }
-        }
-    } catch {}
+# Русские оригиналы сохраняются, чтобы язык можно было сменить на лету, без перезапуска.
+foreach ($a in $script:Actions) { if (-not $a.ContainsKey('TitleRu')) { $a.TitleRu = $a.Title; $a.DescRu = $a.Desc; $a.GroupRu = $a.Group } }
+function Set-ActionsLang {
+    $at = $null
+    if ($script:Lang -ne 'ru') { try { $at = New-Object 'System.Collections.Generic.Dictionary[string,object]'; Copy-LangSection ('actions_' + $script:Lang) $at } catch {} }
+    foreach ($a in $script:Actions) {
+        $a.Title = $a.TitleRu; $a.Desc = $a.DescRu; $a.Group = $a.GroupRu
+        if ($null -ne $at -and $at.ContainsKey([string]$a.Id)) { $tt = $at[[string]$a.Id]; if ($tt) { $a.Title = [string]$tt[0]; $a.Desc = [string]$tt[1] } }
+        if ($script:Tr.ContainsKey([string]$a.GroupRu)) { $a.Group = $script:Tr[[string]$a.GroupRu] }
+    }
 }
+if ($script:Lang -ne 'ru') { try { Set-ActionsLang } catch {} }
 
 [xml]$xamlDoc = $script:Xaml
 $xmlReader = New-Object System.Xml.XmlNodeReader $xamlDoc
 # Своя группа на панели задач: без этого Windows показывает значок powershell.exe, а не Syswell.
+# Компиляция C# при каждом запуске занимает до секунды, поэтому готовая библиотека
+# сохраняется в %LOCALAPPDATA%\Syswell\cache и со второго запуска просто загружается.
+# Имя пользователя на любом языке: пути с буквами не из латиницы компилятору C# (Add-Type) отдаём
+# в коротком виде 8.3 (C:\Users\9B4F~1\...). Если короткого имени нет, кэш не используется.
+function Get-AsciiPath([string]$p) {
+    if (-not $p -or $p -notmatch '[^\x20-\x7E]') { return $p }
+    try { $s = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($p).ShortPath; if ($s -and $s -notmatch '[^\x20-\x7E]') { return $s } } catch {}
+    return $null
+}
+try { foreach ($v in 'TEMP', 'TMP') { $tv = [Environment]::GetEnvironmentVariable($v); $ta = Get-AsciiPath $tv; if ($ta -and $ta -ne $tv) { [Environment]::SetEnvironmentVariable($v, $ta) } } } catch {}
+function Get-TypeCachePath([string]$name, [string]$code) {
+    $md5 = [System.Security.Cryptography.MD5]::Create()
+    $h = ([BitConverter]::ToString($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($code))) -replace '-', '').Substring(0, 12)
+    $dir = Join-Path $env:LOCALAPPDATA 'Syswell\cache'
+    if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
+    $dir = Get-AsciiPath $dir; if (-not $dir) { return $null }
+    return (Join-Path $dir ($name + '_' + $h + '.dll'))
+}
+# Загружает тип из кэша, а если его нет - компилирует (с сохранением в кэш). Работает и в фоновом потоке.
+$script:LoadCachedType = {
+    param($typeName, $dll, $code, $refs, $isMember)
+    if ($typeName -as [type]) { return 'есть' }
+    if ($dll -and (Test-Path -LiteralPath $dll)) {
+        try { Add-Type -Path $dll -ErrorAction Stop; if ($typeName -as [type]) { return 'кэш' } } catch {}
+        try { Remove-Item -LiteralPath $dll -Force -ErrorAction Stop } catch { $dll = $null }
+    }
+    $p = @{ ErrorAction = 'Stop' }
+    if ($refs) { $p['ReferencedAssemblies'] = $refs }
+    if ($isMember) { $p['Namespace'] = 'Syswell'; $p['Name'] = 'Shell'; $p['MemberDefinition'] = $code } else { $p['TypeDefinition'] = $code }
+    if ($dll) {
+        try { Add-Type @p -OutputAssembly $dll -OutputType Library } catch { $dll = $null }
+        if ($dll -and -not ($typeName -as [type]) -and (Test-Path -LiteralPath $dll)) { try { Add-Type -Path $dll -ErrorAction Stop } catch {} }
+        if ($typeName -as [type]) { return 'собран' }
+    }
+    Add-Type @p
+    return 'собран без кэша'
+}
+$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'
 try {
-    Add-Type -Namespace Syswell -Name Shell -MemberDefinition '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);' -ErrorAction Stop
+    $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
+    [void](& $script:LoadCachedType 'Syswell.Shell' $dllShell $script:ShellCs $null $true)
     [void][Syswell.Shell]::SetCurrentProcessExplicitAppUserModelID('Syswell.App')
 } catch {}
+Mark-Boot 'shell'
+# Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.
+$script:OsPs = $null
+try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
 $script:Window = [Windows.Markup.XamlReader]::Load($xmlReader)
+Mark-Boot 'xaml'
 $script:UI = @{}
 foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="([^"]+)"')) {
     $nm = $m.Groups[1].Value
@@ -83,14 +157,39 @@ function Confirm-Msg([string]$text, [string]$title = '') {
     $r = (Show-SwDialog $script:Window $text $title 'OKCancel' 'Warning')
     return ($r -eq 'OK')
 }
+# Журнал. Ускорение: задача может выдать сотни строк в секунду. Раньше на каждую строку файл журнала
+# открывался заново (Add-Content), весь текст окна копировался ради длины, и окно прокручивалось.
+# Теперь строки копятся и пишутся в файл и прокручиваются одним разом, когда окно освободится.
+$script:LogPend = New-Object System.Text.StringBuilder
+$script:LogFlushQueued = $false
+$script:LogLen = 0
+$script:LogEnc = New-Object System.Text.UTF8Encoding $true
+function Flush-LogFile {
+    $script:LogFlushQueued = $false
+    if ($script:LogPend.Length -eq 0) { return }
+    $s = $script:LogPend.ToString(); [void]$script:LogPend.Clear()
+    try { [System.IO.File]::AppendAllText($script:LogFile, $s, $script:LogEnc) } catch {}
+}
 function Append-Log([string]$text) {
     $tb = $script:UI.TbLog
     $tb.AppendText($text + "`r`n")
-    if ($tb.Text.Length -gt 400000) { $tb.Text = $tb.Text.Substring(200000) }
-    $tb.ScrollToEnd()
+    $script:LogLen += $text.Length + 2
+    if ($script:LogLen -gt 400000) {
+        $all = $tb.Text
+        if ($all.Length -gt 400000) { $tb.Text = $all.Substring(200000) }
+        $script:LogLen = $tb.Text.Length
+    }
     if ($script:WebView) { try { $script:WebView.AddNode($text) } catch {} }
-    try { Add-Content -Path $script:LogFile -Value ('[' + (Get-Date).ToString('HH:mm:ss') + '] ' + $text) -Encoding UTF8 } catch {}
+    [void]$script:LogPend.Append('[' + [DateTime]::Now.ToString('HH:mm:ss') + '] ' + $text + "`r`n")
+    if ($script:LogPend.Length -gt 65536) { Flush-LogFile }
+    if (-not $script:LogFlushQueued) {
+        $script:LogFlushQueued = $true
+        try {
+            [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { Flush-LogFile; try { $script:UI.TbLog.ScrollToEnd() } catch {} })
+        } catch { Flush-LogFile; $tb.ScrollToEnd() }
+    }
 }
+$script:Window.Add_Closed({ Flush-LogFile })
 function Set-Status([string]$text) { $script:UI.TbStatus.Text = $text }
 function Show-Verdict([string]$level, [string]$text, [string]$hints) {
     $ui = $script:UI
@@ -109,15 +208,17 @@ function Show-Verdict([string]$level, [string]$text, [string]$hints) {
     if ($hints) { $ui.TbHints.Visibility = 'Visible' } else { $ui.TbHints.Visibility = 'Collapsed' }
     $ui.BorderVerdict.Visibility = 'Visible'
 }
-function Hide-Verdict { $script:UI.BorderVerdict.Visibility = 'Collapsed' }
+function Hide-Verdict { $script:UI.BorderVerdict.Visibility = 'Collapsed'; try { $script:UI.VerdictActions.Children.Clear(); $script:UI.VerdictActions.Visibility = 'Collapsed' } catch {} }
 
-function Restart-AsAdmin([bool]$Pro = $false) {
+function Restart-AsAdmin([bool]$Pro = $false, [string]$Then = '') {
     try {
         # conhost.exe --headless: без окна консоли (в Windows 11 иначе остаётся висеть окно Терминала).
         $argLine = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '"'
         if ($script:ExePath) { $argLine += ' -ExePath "' + $script:ExePath + '"' }
         # Режим Pro всегда работает с правами администратора; простой режим сохраняется, если перезапуск был из него.
         if ($Pro -or $script:Mode -eq 'pro') { $argLine += ' -StartPro' }
+        # После перезапуска продолжаем то, что пользователь нажал (иначе кажется, что программа зависла).
+        if ($Then -match '^[a-z0-9:-]+$') { $argLine += ' -Then ' + $Then }
         Start-Process -FilePath 'conhost.exe' -ArgumentList $argLine -Verb RunAs
         $script:Window.Close()
     } catch {
@@ -139,12 +240,70 @@ $script:dtChecks = New-DT -Names @('Level', 'Title', 'Details', 'Brush', 'Action
 $script:UI.LbChecks.ItemsSource = $script:dtChecks.DefaultView
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
+# Понятные подписи кнопок для частых действий (вместо общего «Исправить»).
+$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину' }
+# Что делать дальше: по тексту итога задачи подбираем кнопки следующих шагов.
+$script:NextSteps = @(
+    @{ Re = 'проверьте диск|ошибки дисков|ошибки файловой системы'; Id = 'chkdsk-scan' },
+    @{ Re = 'mdsched|проверьте .{0,40}памят|ошибки памяти'; Id = 'memtest' },
+    @{ Re = 'Освободите место|мало места на диске'; Id = 'ui:clean' },
+    @{ Re = 'Перезагрузите (ПК|компьютер)|ждёт перезагрузки'; Id = 'reboot-now' }
+)
+function Invoke-NextStep([string]$aid, [string]$checkTitle = '') {
+    if ($aid -eq 'ui:clean') { Start-CleanScan; return }
+    if ($aid -eq 'ui:eds') { Show-EdsDialog; return }
+    if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)); return }
+    # Исправление из списка проверки: после него Syswell проверяет ещё раз и честно говорит, ушла ли проблема.
+    if ($checkTitle -and $aid -ne 'reboot-now') { $script:FixBefore = @($checkTitle); $script:RecheckAfterJob = $true }
+    Invoke-FixAction $aid
+    if (-not ($script:Job -and -not $script:Job.Done)) { $script:FixBefore = $null; $script:RecheckAfterJob = $false }
+}
+# Проблемы (замечания и ошибки) из текущего списка проверки.
+function Get-CheckProblems {
+    return @($script:dtChecks.Rows | Where-Object { [string]$_['Level'] -eq 'warn' -or [string]$_['Level'] -eq 'bad' } | ForEach-Object { [string]$_['Title'] })
+}
+# Итог после повторной проверки: что исправлено, что осталось.
+function Show-FixResult {
+    $before = @($script:FixBefore); $script:FixBefore = $null
+    if ($before.Count -eq 0) { return $false }
+    $now = @(Get-CheckProblems)
+    $fixed = @($before | Where-Object { $now -notcontains $_ })
+    $left = @($before | Where-Object { $now -contains $_ })
+    if ($left.Count -eq 0) {
+        Show-Verdict 'ok' ((T 'Проверено повторно: исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $before.Count + '.') ''
+    } else {
+        $txt = (T 'Проверено повторно: исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $before.Count + '. ' + (T 'Не исправилось:') + ' ' + ($left -join '; ') + '.'
+        Show-Verdict 'warn' $txt ((T 'Что можно сделать: перезагрузите компьютер и проверьте ещё раз. Если не помогло - откройте мастер «Что-то не работает» или раздел «Исправление Windows».'))
+        if (@($left | Where-Object { $_ -like 'Свободное место*' }).Count) {
+            $script:UI.TbHints.Text = (T 'Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.') + "`r`n" + $script:UI.TbHints.Text
+            $script:UI.TbHints.Visibility = 'Visible'
+        }
+    }
+    return $true
+}
+function Set-VerdictActions([string]$text, [string]$exclude) {
+    $wp = $script:UI.VerdictActions
+    $wp.Children.Clear(); $wp.Visibility = 'Collapsed'
+    if (-not $text) { return }
+    foreach ($ns in $script:NextSteps) {
+        if ($ns.Id -eq $exclude -or $text -notmatch $ns.Re) { continue }
+        $b = New-Object System.Windows.Controls.Button
+        $b.Style = $script:Window.FindResource('BtnGreen')
+        $b.Content = T $script:ActionLabels[$ns.Id]; $b.Tag = $ns.Id
+        $b.Padding = '14,6'; $b.Margin = '0,0,8,0'
+        $b.Add_Click({ param($s, $e) Invoke-NextStep ([string]$s.Tag) })
+        [void]$wp.Children.Add($b)
+    }
+    if ($wp.Children.Count -gt 0) { $wp.Visibility = 'Visible' }
+}
+
 function Add-CheckRow([string]$lvl, [string]$title, [string]$details, [string]$actionId = '') {
     switch ($lvl) { 'ok' { $brush = '#3DDC84' } 'warn' { $brush = '#F5A524' } 'bad' { $brush = '#F87171' } default { $brush = '#7E8C85' } }
     $label = ''; $vis = 'Collapsed'
     if ($actionId) {
         $vis = 'Visible'
-        $label = if ($actionId.StartsWith('nav:')) { 'Перейти' } else { 'Исправить' }
+        $label = if ($actionId.StartsWith('nav:')) { 'Перейти' } elseif ($script:ActionLabels.ContainsKey($actionId)) { $script:ActionLabels[$actionId] } else { 'Исправить' }
+        $label = T $label
     }
     $r = $script:dtChecks.NewRow()
     $r['Level'] = $lvl; $r['Title'] = $title; $r['Details'] = $details; $r['Brush'] = $brush
@@ -167,9 +326,11 @@ function Process-Line([string]$s) {
             '@@CHECK'   { $aid = ''; $d = ''; if ($p.Count -gt 3) { $aid = $p[3] }; if ($p.Count -gt 4) { $d = $p[4] }; Add-CheckRow $p[1] $p[2] $d $aid }
             '@@VERDICT' { $j.Verdict = @{ Level = $p[1]; Text = $p[2] } }
             '@@EXIT'    { [void]$j.Exits.Add(@{ Code = [int]$p[1]; File = $p[2] }) }
+            '@@PROG'    { Set-JobProg ([int]$p[1]) $true }
         }
         return
     }
+    if ($s -match '(?:Прогресс|Скорость|Ход):\s*(\d{1,3})\s*%') { Set-JobProg ([int]$Matches[1]) $true }
     [void]$j.Text.AppendLine($s)
     Append-Log $s
 }
@@ -182,7 +343,8 @@ $script:WebView = $null
 try {
     $script:WebRs = [runspacefactory]::CreateRunspace(); $script:WebRs.Open()
     $script:WebPs = [powershell]::Create(); $script:WebPs.Runspace = $script:WebRs
-    [void]$script:WebPs.AddScript({ param($code) Add-Type -TypeDefinition $code -ReferencedAssemblies PresentationCore, PresentationFramework, WindowsBase, System.Xaml -ErrorAction Stop }).AddArgument($script:WebCs)
+    $dllWeb = $null; try { $dllWeb = Get-TypeCachePath 'web' $script:WebCs } catch {}
+    [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SyswellUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
     $script:WebH = $script:WebPs.BeginInvoke()
 } catch {}
 # Журнал-паутина: создаётся, как только анимация скомпилировалась; уже написанные строки переносятся в неё.
@@ -248,7 +410,7 @@ function Stop-WebAnim {
     try { if ($script:WebView) { $script:WebView.Stop() } } catch {}
 }
 $script:WebBoot = New-Object System.Windows.Threading.DispatcherTimer
-$script:WebBoot.Interval = [TimeSpan]::FromMilliseconds(500)
+$script:WebBoot.Interval = [TimeSpan]::FromMilliseconds(150)
 $script:WebBoot.Add_Tick({
     if ('SyswellUi.WebView' -as [type]) { $script:WebBoot.Stop(); Enable-WebLog }
     elseif ($script:WebH -and $script:WebH.IsCompleted) { $script:WebBoot.Stop() }
@@ -270,10 +432,18 @@ function Complete-Job {
     $script:Timer.Stop()
     $ui.Prog.IsIndeterminate = $false
     $ui.Prog.Visibility = 'Hidden'
+    $ui.Prog.Value = 0
+    $ui.TbProg.Visibility = 'Collapsed'
     Finish-WebAnim $j.Title
     $ui.BtnStop.IsEnabled = $false
     Set-Status 'Готово.'
     $text = $j.Text.ToString()
+    if ($j.StopAt) {
+        $script:RecheckAfterJob = $false
+        Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
+        Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
+        return
+    }
     $v = $j.Verdict
     if ($null -eq $v -and -not $j.SkipVerdict) { $v = Get-Verdict -id $j.ActionId -text $text -exits $j.Exits -IsAdmin $script:IsAdmin }
     if ($null -ne $v) {
@@ -283,6 +453,8 @@ function Complete-Job {
             if ($h.Count -gt 0) { $hints = 'Подсказки из справочника:' + "`r`n" + ($h -join "`r`n") }
         }
         Show-Verdict $v.Level $v.Text $hints
+        # Кнопки следующих шагов (по журналу задачи и итогу).
+        try { Set-VerdictActions ($v.Text + "`n" + $text) $j.ActionId } catch {}
     }
     if ($j.UndoCode -and ($null -eq $v -or $v.Level -ne 'bad')) {
         $script:LastUndo = @{ Code = $j.UndoCode; Title = $j.Title; NeedAdmin = $j.NeedAdmin }
@@ -296,8 +468,78 @@ function Complete-Job {
     if ($null -ne $j.OnDone) {
         try { & $j.OnDone $text $j.Exits } catch { Append-Log ('Ошибка обработки результата: ' + $_.Exception.Message) }
     }
+    # После исправления из списка проверки - повторная проверка (кроме пробного прогона).
+    if ($script:RecheckAfterJob) {
+        $script:RecheckAfterJob = $false
+        if ($j.IsDryRun) { $script:FixBefore = $null }
+        else { [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { try { Start-QuickDiag } catch {} }) }
+    }
 }
 
+# Ход задачи 0-100 %. Настоящие проценты (от утилит, шагов или строк «Прогресс: N%») главнее;
+# пока их нет, полоса растёт по оценке времени действия. Значение никогда не уменьшается.
+function Set-JobProg([int]$pc, [bool]$real) {
+    $j = $script:Job; if ($null -eq $j) { return }
+    if ($real) { $j.RealProg = $true }
+    if ($pc -lt 0) { $pc = 0 }; if ($pc -gt 100) { $pc = 100 }
+    if ($pc -lt [int]$j.ProgVal) { return }
+    $j.ProgVal = $pc
+    $ui = $script:UI
+    $ui.Prog.IsIndeterminate = $false; $ui.Prog.Value = $pc
+    $ui.TbProg.Text = ([string]$pc + ' %'); $ui.TbProg.Visibility = 'Visible'
+}
+# Сколько секунд обычно идёт задача: из описания действия («10-30 сек», «1-3 мин»), иначе по числу шагов.
+function Get-JobEstSec([string]$id, [int]$steps) {
+    $sec = 0
+    try {
+        $a = $script:Actions | Where-Object { $_.Id -eq $id } | Select-Object -First 1
+        if ($a -and [string]$a.Time -match '(\d+)\s*(?:-\s*(\d+))?\s*(сек|мин|ч)') {
+            $n = [double]$Matches[1]; if ($Matches[2]) { $n = [double]$Matches[2] }
+            $sec = switch ($Matches[3]) { 'мин' { $n * 60 } 'ч' { $n * 3600 } default { $n } }
+        }
+    } catch {}
+    if ($sec -le 0) { $sec = 20 * [math]::Max(1, $steps) }
+    return [math]::Max(5, $sec)
+}
+# Остановка задачи. Раньше окно ждало, пока закончится DISM/SFC/CHKDSK (до часа), и казалось зависшим.
+# Теперь утилиты, запущенные задачей, закрываются сразу, а поток задачи останавливается в фоне.
+$script:JobTools = @('dism.exe', 'dismhost.exe', 'sfc.exe', 'chkdsk.exe', 'cleanmgr.exe', 'mpcmdrun.exe', 'w32tm.exe', 'winget.exe', 'defrag.exe', 'compact.exe', 'netsh.exe', 'ipconfig.exe', 'cmd.exe', 'pnputil.exe', 'wsreset.exe', 'reg.exe', 'sc.exe', 'net.exe', 'net1.exe', 'bcdedit.exe', 'wevtutil.exe', 'robocopy.exe', 'vssadmin.exe', 'manage-bde.exe', 'powercfg.exe', 'wmic.exe', 'fsutil.exe', 'icacls.exe', 'takeown.exe', 'ping.exe', 'tracert.exe', 'nslookup.exe', 'curl.exe', 'mdsched.exe', 'cleanmgr.exe', 'certutil.exe')
+function Stop-JobTools {
+    try {
+        foreach ($p in @(Get-CimInstance Win32_Process -Filter ('ParentProcessId=' + $PID) -Property ProcessId, Name -ErrorAction Stop)) {
+            if ($script:JobTools -contains ([string]$p.Name).ToLowerInvariant()) {
+                try { Start-Process -FilePath 'taskkill.exe' -ArgumentList ('/PID ' + $p.ProcessId + ' /T /F') -WindowStyle Hidden } catch {}
+            }
+        }
+    } catch {}
+}
+function Request-JobStop {
+    $j = $script:Job
+    if ($null -eq $j -or $j.Done -or $j.StopAt) { return }
+    $j.Cancel.Stop = $true
+    $j.StopAt = Get-Date
+    $script:UI.BtnStop.IsEnabled = $false
+    Set-Status 'Останавливаю задачу...'
+    Append-Log 'Остановка: закрываю запущенные утилиты...'
+    Stop-JobTools
+    try { [void]$j.PS.BeginStop($null, $null) } catch {}
+}
+# Задача не остановилась за 15 секунд: отпускаем её, окно снова свободно. Поток закроется сам.
+function Abandon-Job {
+    $j = $script:Job; $ui = $script:UI
+    $line = $null; $n = 0
+    while ($n -lt 2000 -and $j.Queue.TryDequeue([ref]$line)) { $n++; try { Process-Line $line } catch {} }
+    $j.Done = $true
+    $script:Timer.Stop()
+    $ui.Prog.IsIndeterminate = $false; $ui.Prog.Visibility = 'Hidden'; $ui.Prog.Value = 0
+    $ui.TbProg.Visibility = 'Collapsed'
+    Finish-WebAnim $j.Title
+    $ui.BtnStop.IsEnabled = $false
+    $script:RecheckAfterJob = $false
+    Set-Status 'Задача остановлена.'
+    Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
+    Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
+}
 function Tick-Job {
     try {
         $j = $script:Job
@@ -305,12 +547,28 @@ function Tick-Job {
         $line = $null
         $n = 0
         while ($n -lt 500 -and $j.Queue.TryDequeue([ref]$line)) { $n++; Process-Line $line }
+        if (-not $j.RealProg -and $j.Est -and -not $j.Done) {
+            $el = ((Get-Date) - $j.Start).TotalSeconds
+            Set-JobProg ([int](95 * (1 - [math]::Exp(-1.6 * $el / $j.Est)))) $false
+        }
+        if ($j.StopAt -and -not $j.Handle.IsCompleted -and ((Get-Date) - $j.StopAt).TotalSeconds -gt 15) { Abandon-Job; return }
         if ($j.Handle.IsCompleted -and $j.Queue.IsEmpty) { Complete-Job }
     } catch {
         Append-Log ('Внутренняя ошибка: ' + $_.Exception.Message)
     }
 }
 
+# Запасной поток для следующей задачи: открывается в фоне (OpenAsync), окно не ждёт.
+$script:SpareRs = $null
+function Open-SpareRunspace {
+    if ($script:SpareRs) { return }
+    try {
+        $r = [runspacefactory]::CreateRunspace()
+        $r.ApartmentState = [System.Threading.ApartmentState]::MTA
+        $r.OpenAsync()
+        $script:SpareRs = $r
+    } catch {}
+}
 $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
 $script:Timer.Interval = [TimeSpan]::FromMilliseconds(200)
 $script:Timer.Add_Tick({ Tick-Job })
@@ -344,7 +602,8 @@ function Start-WorkJob {
     }
     if ($NeedAdmin -and -not $script:IsAdmin) {
         # Без лишних вопросов: сразу перезапускаемся с правами администратора (Windows сама покажет запрос UAC).
-        Restart-AsAdmin
+        $then = ''; if ($ActionId -match '^[a-z0-9-]+$') { $then = 'act:' + $ActionId }
+        Restart-AsAdmin $false $then
         return $false
     }
     if ($Risk -ne 'low') {
@@ -361,9 +620,16 @@ function Start-WorkJob {
     }
     $queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
     $cancel = [hashtable]::Synchronized(@{ Stop = $false })
-    $rs = [runspacefactory]::CreateRunspace()
-    $rs.ApartmentState = [System.Threading.ApartmentState]::MTA
-    $rs.Open()
+    # Ускорение: поток для задачи открыт заранее, в фоне (Open-SpareRunspace). Иначе окно замирает на время его открытия.
+    $rs = $null
+    $sp = $script:SpareRs; $script:SpareRs = $null
+    if ($sp) { try { if ($sp.RunspaceStateInfo.State -eq 'Opened') { $rs = $sp } elseif ($sp.RunspaceStateInfo.State -eq 'Opening') { $script:SpareRs = $sp } } catch {} }
+    if (-not $rs) {
+        $rs = [runspacefactory]::CreateRunspace()
+        $rs.ApartmentState = [System.Threading.ApartmentState]::MTA
+        $rs.Open()
+    }
+    try { [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { Open-SpareRunspace }) } catch {}
     $rs.SessionStateProxy.SetVariable('IsAdmin', $script:IsAdmin)
     $rs.SessionStateProxy.SetVariable('IsWin11', $script:IsWin11)
     $ps = [powershell]::Create()
@@ -375,12 +641,18 @@ function Start-WorkJob {
         Text = (New-Object System.Text.StringBuilder); Exits = (New-Object System.Collections.ArrayList)
         Verdict = $null; ActionId = $ActionId; OnDone = $OnDone; Title = $Title; SkipVerdict = $SkipVerdict
         NeedAdmin = $NeedAdmin; UndoCode = $null; Data = (New-Object System.Collections.ArrayList)
+        IsDryRun = ($IsDryRun -or [bool]$ui.ChkDryRun.IsChecked)
     }
+    $script:Job.Start = Get-Date; $script:Job.ProgVal = 0; $script:Job.RealProg = $false
+    $script:Job.Est = 60; try { $script:Job.Est = (Get-JobEstSec $ActionId @($Steps).Count) } catch {}
+    $script:Timer.Start(); $ui.BtnStop.IsEnabled = $true
     Hide-Verdict
     $ui.BtnUndoLast.Visibility = 'Collapsed'
     $script:LastUndo = $null
     $ui.Prog.Visibility = 'Visible'
-    $ui.Prog.IsIndeterminate = $true
+    $ui.Prog.IsIndeterminate = $false
+    $ui.Prog.Value = 0
+    $ui.TbProg.Text = '0 %'; $ui.TbProg.Visibility = 'Visible'
     Start-WebAnim $Title
     $ui.BtnStop.IsEnabled = $true
     # Журнал-паутина раскрывается во всех режимах: видно, что и в каком порядке делается.

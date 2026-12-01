@@ -24,7 +24,7 @@ function Mark([string]$lvl, [string]$text) {
         'ok'   { Emit ('  [ОК]        ' + $text) }
         'warn' { Emit ('  [ВНИМАНИЕ]  ' + $text); if ($global:Worst -lt 1) { $global:Worst = 1 } }
         'bad'  { Emit ('  [ОШИБКА]    ' + $text); $global:Worst = 2 }
-        default { Emit ('  [i]         ' + $text) }
+        default { Emit ('              ' + $text) }
     }
 }
 function Test-Tcp([string]$h, [int]$port, [int]$ms) {
@@ -40,12 +40,69 @@ function Test-Ping([string]$h) {
     try { $p = New-Object System.Net.NetworkInformation.Ping; $r = $p.Send($h, 2500); return ($r.Status -eq 'Success') } catch { return $false }
 }
 
+# Кодировка консольных программ Windows берётся из языка системы для программ без Юникода
+# (Панель управления → Региональные стандарты → Дополнительно), а не из формата даты и чисел.
+# Если формат английский, а система русская, CultureInfo дал бы 437/1252 вместо 866/1251 - и кракозябры.
+function Get-SysCodePage([string]$kind = 'OEMCP') {
+    if (-not $global:SysCp) { $global:SysCp = @{} }
+    if ($global:SysCp.ContainsKey($kind)) { return $global:SysCp[$kind] }
+    $cp = 0
+    try { $cp = [int](Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name $kind -ErrorAction Stop).$kind } catch {}
+    if ($cp -le 0) { if ($kind -eq 'ACP') { $cp = [System.Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage } else { $cp = [System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage } }
+    $global:SysCp[$kind] = $cp
+    return $cp
+}
 function Set-OemConsole {
     # Консольные утилиты Windows (netsh, chkdsk и др.) печатают текст в кодировке OEM консоли
     # (на русской Windows это обычно CP866), а не в ANSI/UTF-8. Если не выставить эту кодировку
     # перед чтением их вывода, русские буквы превращаются в "кракозябры". Эта функция вызывается
     # перед любым прямым вызовом внешней программы ВНЕ Run-Exe (который делает то же самое сам).
-    try { [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) } catch {}
+    try { [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding((Get-SysCodePage)) } catch {}
+}
+
+# Разные утилиты Windows печатают в РАЗНЫХ кодировках: netsh бывает в UTF-8, chkdsk в ANSI (1251),
+# DISM в OEM (866). Консоль мы держим в OEM (при Latin-1 netsh/chkdsk/DISM переходят на английский).
+# Строку, прочитанную как OEM (однобайтовая таблица), кодируем обратно в OEM и получаем исходные
+# байты команды без потерь, затем декодируем тремя способами (UTF-8 strict, OEM, ANSI) и берём
+# вариант с лучшим «счётом»: много частых русских/казахских букв - хорошо, псевдографика/CJK/U+FFFD - плохо.
+function Get-TextScore([string]$s) {
+    return ([regex]::Matches($s, '[оеаинтсрвлкмдпуяыьгзбчйхжшюқңұүһіөәғ]')).Count - 3 * ([regex]::Matches($s, '[─-◿　-鿿�]')).Count
+}
+function ConvertFrom-NativeBytes([string]$s) {
+    $b = [System.Text.Encoding]::GetEncoding((Get-SysCodePage)).GetBytes($s)
+    $hi = $false; foreach ($x in $b) { if ($x -ge 0x80) { $hi = $true; break } }
+    if (-not $hi) { return $s }
+    $best = $null; $bestScore = [int]::MinValue
+    $cands = New-Object System.Collections.Generic.List[string]
+    try { $cands.Add((New-Object System.Text.UTF8Encoding($false, $true)).GetString($b)) } catch {}
+    try { $cands.Add([System.Text.Encoding]::GetEncoding((Get-SysCodePage)).GetString($b)) } catch {}
+    try { $cands.Add([System.Text.Encoding]::GetEncoding((Get-SysCodePage 'ACP')).GetString($b)) } catch {}
+    foreach ($c in $cands) { $sc = Get-TextScore $c; if ($sc -gt $bestScore) { $best = $c; $bestScore = $sc } }
+    if ($null -eq $best) { return $s }
+    return $best
+}
+function Set-RawConsole { try { [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding((Get-SysCodePage)) } catch {} }
+
+# Прокси WinHTTP читаем ИЗ РЕЕСТРА, а не из вывода netsh. Вывод netsh на русской Windows идёт в
+# кодировке OEM (CP866), и в оконном приложении (без консоли) выставить [Console]::OutputEncoding
+# не удаётся, поэтому русский текст превращается в «кракозябры». Реестр отдаёт только ASCII-адрес
+# прокси и работает одинаково при любом языке системы.
+# Формат значения WinHttpSettings: [0..3] версия, [4..7] счётчик, [8..11] флаги,
+# [12..15] длина строки прокси (DWORD), далее сама строка (ASCII), затем длина и строка исключений.
+function Get-WinHttpProxy {
+    $r = @{ Set = $false; Server = '' }
+    try {
+        $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections'
+        $b = (Get-ItemProperty -LiteralPath $key -Name 'WinHttpSettings' -ErrorAction Stop).WinHttpSettings
+        if ($b -and $b.Length -ge 16) {
+            $len = [System.BitConverter]::ToInt32($b, 12)
+            if ($len -gt 0 -and $b.Length -ge 16 + $len) {
+                $r.Set = $true
+                $r.Server = ([System.Text.Encoding]::ASCII.GetString($b, 16, $len)).Trim()
+            }
+        }
+    } catch {}
+    return $r
 }
 
 function Run-Exe([string]$file, $argList, [string]$enc) {
@@ -53,21 +110,32 @@ function Run-Exe([string]$file, $argList, [string]$enc) {
         if ($enc -eq 'utf8') { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 }
         # sfc.exe пишет вывод в UTF-16 (Unicode), а не в OEM: без этого русский текст превращается в мусор.
         elseif ($enc -eq 'unicode') { [Console]::OutputEncoding = [System.Text.Encoding]::Unicode }
-        else { [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) }
+        # Остальные команды: держим консоль в OEM и распознаём настоящую кодировку каждой строки сами
+        # (ConvertFrom-NativeBytes), потому что netsh/chkdsk/DISM выдают текст в разных кодировках.
+        else { Set-RawConsole }
     } catch {}
+    $autoDec = ($enc -ne 'utf8' -and $enc -ne 'unicode')
     $show = $file
     if ($argList) { $show += ' ' + (($argList | ForEach-Object { if ("$_" -match '\s') { '"' + $_ + '"' } else { "$_" } }) -join ' ') }
     Emit ('> ' + $show)
     $lastBucket = -1
     & $file @argList 2>&1 | ForEach-Object {
         if ($_ -is [System.Management.Automation.ErrorRecord]) { $t = $_.Exception.Message } else { $t = [string]$_ }
+        if ($autoDec) { $t = ConvertFrom-NativeBytes $t }
         foreach ($part in ($t -split '[\r\n]+')) {
             $p = ($part -replace "`0", '').TrimEnd()
             if ($p.Length -eq 0) { continue }
             if ($p -match '^[\|/-]+$') { continue }
             if ($p -match '^[\s█▒░▓]+$') { continue }
             if ($p -match '(\d{1,3}(?:[.,]\d)?)\s*%') {
-                $b = [int]([double]($Matches[1] -replace ',', '.') / 10)
+                $pctNum = [double]($Matches[1] -replace ',', '.')
+                # Процент самой утилиты (SFC/DISM/CHKDSK) переводим в общий ход задачи: доля текущего шага.
+                if ($pctNum -ge 0 -and $pctNum -le 100) {
+                    $st = $global:StepTotal; $si = $global:StepIndex
+                    if ($null -eq $st -or $st -lt 1) { $st = 1; $si = 0 }
+                    $Queue.Enqueue('@@PROG|' + [int][math]::Round(100.0 * ($si + $pctNum / 100.0) / $st))
+                }
+                $b = [int]($pctNum / 10)
                 if ($b -eq $lastBucket) { continue }
                 $lastBucket = $b
             }
@@ -101,7 +169,8 @@ function Invoke-QuickDiag {
             $lvl = 'ok'
             if ([string]$d.HealthStatus -eq 'Warning') { $lvl = 'warn' } elseif ([string]$d.HealthStatus -eq 'Unhealthy') { $lvl = 'bad' }
             $gb = [math]::Round($d.Size / 1GB)
-            Chk $lvl ('Диск: ' + $d.FriendlyName) ('Состояние: ' + $d.HealthStatus + ', тип: ' + $d.MediaType + ', ' + $gb + ' ГБ')
+            $dact = ''; if ($lvl -ne 'ok') { $dact = 'chkdsk-scan' }
+            Chk $lvl ('Диск: ' + $d.FriendlyName) ('Состояние: ' + $d.HealthStatus + ', тип: ' + $d.MediaType + ', ' + $gb + ' ГБ') $dact
         }
     } catch { Chk 'info' 'Диски' 'Не удалось получить состояние дисков.' }
     # Свободное место
@@ -111,9 +180,8 @@ function Invoke-QuickDiag {
         $pct = [math]::Round(($vol.SizeRemaining / $vol.Size) * 100)
         $free = [math]::Round($vol.SizeRemaining / 1GB, 1)
         $lvl = 'ok'; if ($pct -lt 10) { $lvl = 'warn' }; if ($pct -lt 5) { $lvl = 'bad' }
-        $tip = ''; if ($lvl -ne 'ok') { $tip = ' Освободите место (раздел «Исправление Windows» - очистка).' }
-        $fixId = ''; if ($lvl -ne 'ok') { $fixId = 'temp-clean' }
-        Chk $lvl ('Свободное место на ' + $env:SystemDrive) ('Свободно ' + $free + ' ГБ (' + $pct + '%).' + $tip) $fixId
+        $tip = ''; $act = ''; if ($lvl -ne 'ok') { $tip = ' Освободите место: кнопка «Очистить диск» ниже.'; $act = 'ui:clean' }
+        Chk $lvl ('Свободное место на ' + $env:SystemDrive) ('Свободно ' + $free + ' ГБ (' + $pct + '%).' + $tip) $act
     } catch {}
     # Перезагрузка
     $pending = $false
@@ -134,7 +202,7 @@ function Invoke-QuickDiag {
         $bad = @(); $warn = @()
         foreach ($s in @(Get-CimInstance Win32_Service | Where-Object { $crit.ContainsKey($_.Name) })) {
             if ($s.StartMode -eq 'Disabled') { $bad += $crit[$s.Name] }
-            elseif ($s.StartMode -eq 'Auto' -and $s.State -ne 'Running') { $warn += $crit[$s.Name] }
+            elseif ($s.StartMode -eq 'Auto' -and $s.State -ne 'Running' -and $s.Name -notin 'BITS', 'wuauserv', 'msiserver') { $warn += $crit[$s.Name] }
         }
         if ($bad.Count -gt 0) { Chk 'bad' 'Отключены важные службы' (($bad -join ', ') + '. Включите их: sc config <служба> start= demand.') 'services-fix' }
         elseif ($warn.Count -gt 0) { Chk 'warn' 'Остановлены службы с автозапуском' ($warn -join ', ') 'services-fix' }
@@ -150,10 +218,14 @@ function Invoke-QuickDiag {
     else { Chk 'bad' 'Нет интернета' 'Нет связи ни по IP, ни по DNS. Проверьте кабель/Wi-Fi/роутер (раздел «Исправление Windows» - проверка интернета).' 'net-reset' }
     # Прокси
     try {
-        Set-OemConsole
-        $px = (& netsh.exe winhttp show proxy 2>&1 | Out-String)
-        if ($px -match 'Direct access|Прямой доступ') { Chk 'ok' 'Системный прокси не задан' 'WinHTTP: прямой доступ.' }
-        else { Chk 'warn' 'Задан системный прокси WinHTTP' (($px -replace '\s+', ' ').Trim()) 'net-reset' }
+        $wp = Get-WinHttpProxy
+        if (-not $wp.Set) { Chk 'ok' 'Системный прокси не задан' 'WinHTTP: прямой доступ.' }
+        else {
+            $pd = 'Системе задан прокси-сервер WinHTTP'
+            if ($wp.Server) { $pd += ': ' + $wp.Server }
+            $pd += '. Он может мешать скачиванию и обновлению; при проблемах нажмите «Сбросить сеть».'
+            Chk 'warn' 'Задан системный прокси WinHTTP' $pd 'net-reset'
+        }
     } catch {}
     # Defender
     try {
@@ -197,6 +269,15 @@ function Invoke-QuickDiag {
             else { Chk 'ok' 'Принтеры без проблем' 'Служба печати работает, проблемных принтеров не найдено.' }
         }
     } catch {}
+    # Срок ЭЦП (Казахстан): строка появляется, только если ключ скоро истечёт или уже истёк.
+    try {
+        foreach ($e in @(Get-WEdsList)) {
+            $left = [int]($e.Until.Date - (Get-Date).Date).TotalDays; $nm = $(if ($e.Name) { ' (' + $e.Name + ')' } else { '' })
+            if ($left -lt 0 -and $left -ge -60) { Chk 'bad' ('ЭЦП истекла' + $nm) ('Срок закончился ' + $e.Until.ToString('dd.MM.yyyy') + '. Перевыпустите ключ на pki.gov.kz или в ЦОН.') 'ui:eds' }
+            elseif ($left -ge 0 -and $left -le 30) { Chk 'warn' ('Скоро истечёт ЭЦП' + $nm) ('Действует до ' + $e.Until.ToString('dd.MM.yyyy') + ', осталось ' + $left + ' дн. Перевыпустите заранее на pki.gov.kz.') 'ui:eds' }
+        }
+    } catch {}
+    try { $tzs = Get-KzTzState; if ($tzs.Kz -and -not $tzs.Ok) { Chk 'warn' 'Часовой пояс не UTC+5' ('Сейчас ' + $tzs.Name + '. С 1 марта 2024 года весь Казахстан живёт по UTC+5.') 'kz-timezone' } } catch {}
     # winget
     if (Get-Command winget -ErrorAction SilentlyContinue) { Chk 'ok' 'winget установлен' 'Установка программ через раздел «Программы (winget)» доступна.' }
     else { Chk 'warn' 'winget не найден' 'Откройте «Программы (winget)» и нажмите «Проверить / починить winget».' 'winget-fix' }
@@ -229,9 +310,7 @@ function Invoke-NetDiag {
     $wgOk = Test-Tcp 'cdn.winget.microsoft.com' 443 4000
     if ($wgOk) { Mark 'ok' 'Сервер каталога winget доступен.' } else { Mark 'warn' 'Сервер каталога winget (cdn.winget.microsoft.com) недоступен: winget может не работать.' }
     try {
-        Set-OemConsole
-        $px = (& netsh.exe winhttp show proxy 2>&1 | Out-String)
-        if ($px -notmatch 'Direct access|Прямой доступ') { Mark 'warn' 'Задан системный прокси WinHTTP (он может мешать скачиванию и обновлению).' }
+        if ((Get-WinHttpProxy).Set) { Mark 'warn' 'Задан системный прокси WinHTTP (он может мешать скачиванию и обновлению).' }
     } catch {}
     if (-not $gwOk) { Verdict 'bad' 'Нет связи с роутером. Проверьте кабель или Wi-Fi, перезагрузите роутер; если адрес вида 169.254.x.x - не работает DHCP.' }
     elseif ((-not $ipOk) -and (-not $dnsOk)) { Verdict 'bad' 'Роутер виден, но интернета нет: проблема у провайдера или в настройках роутера.' }
@@ -582,6 +661,158 @@ function Invoke-CleanSelected([string]$keys) {
     Verdict 'ok' ('Готово: освобождено ' + (Format-Size $freed) + '. Файлы, которые сейчас заняты программами, пропущены: это нормально.')
 }
 
+# ------------------------------------------------------------------------------------
+#  Чистый реестр: удаляет ТОЛЬКО заведомо «мёртвые» записи (ссылки на несуществующие файлы),
+#  которые реально мешают (ошибки при входе, ложные ярлыки). Перед удалением каждая затронутая
+#  ветка экспортируется в .reg, и формируется Undo (reg import), поэтому всё обратимо. Записи с
+#  неполным путём (голое имя程序.exe, msiexec, rundll32 без пути) НЕ трогаются — их нельзя проверить.
+# ------------------------------------------------------------------------------------
+function Get-RegExePath([string]$cmd) {
+    if ([string]::IsNullOrWhiteSpace($cmd)) { return $null }
+    $c = $cmd.Trim()
+    if ($c.StartsWith('"')) { $e = $c.IndexOf('"', 1); if ($e -gt 1) { $p = $c.Substring(1, $e - 1) } else { return $null } }
+    else { $sp = $c.IndexOf(' '); if ($sp -ge 0) { $p = $c.Substring(0, $sp) } else { $p = $c } }
+    try { $p = [Environment]::ExpandEnvironmentVariables($p) } catch {}
+    # Проверять можно только полный путь (C:\..., \\сервер\...). Голое имя файла не трогаем.
+    if ($p -match '^[a-zA-Z]:\\' -or $p -match '^\\\\') { return $p }
+    return $null
+}
+function Invoke-RegistryClean {
+    $global:Worst = 0
+    Emit 'Чистый реестр: ищем записи, которые ссылаются на несуществующие файлы. Перед удалением делаем резервную копию веток.'
+    $bakDir = Join-Path $env:LOCALAPPDATA ('Syswell\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    try { New-Item -ItemType Directory -Path $bakDir -Force -ErrorAction Stop | Out-Null } catch { Verdict 'warn' ('Не удалось создать папку резервной копии: ' + $_.Exception.Message + '. Для безопасности очистка отменена.'); return }
+    $exported = @{}
+    $undo = New-Object System.Collections.Generic.List[string]
+    $found = 0; $removed = 0
+    $backupKey = {
+        param($regPath)
+        if ($exported.ContainsKey($regPath)) { return $true }
+        $file = Join-Path $bakDir (($regPath -replace '[\\:><|]', '_') + '.reg')
+        try { & reg.exe export $regPath $file /y *>&1 | Out-Null } catch {}
+        if (Test-Path -LiteralPath $file) { $exported[$regPath] = $file; $undo.Add('reg import "' + $file + '"'); return $true }
+        return $false
+    }
+
+    # ---- 1. Автозапуск (Run/RunOnce) на несуществующие файлы ----
+    $runKeys = @(
+        @{ Ps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run';  Reg = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';  Adm = $false },
+        @{ Ps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'; Reg = 'HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce'; Adm = $false },
+        @{ Ps = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run';  Reg = 'HKLM\Software\Microsoft\Windows\CurrentVersion\Run';  Adm = $true },
+        @{ Ps = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\RunOnce'; Reg = 'HKLM\Software\Microsoft\Windows\CurrentVersion\RunOnce'; Adm = $true },
+        @{ Ps = 'HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Run'; Reg = 'HKLM\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Run'; Adm = $true }
+    )
+    foreach ($rk in $runKeys) {
+        if ($rk.Adm -and -not $IsAdmin) { continue }
+        if (-not (Test-Path -LiteralPath $rk.Ps)) { continue }
+        try { $props = Get-ItemProperty -LiteralPath $rk.Ps -ErrorAction Stop } catch { continue }
+        foreach ($pr in $props.PSObject.Properties) {
+            if ($pr.Name -like 'PS*') { continue }
+            $exe = Get-RegExePath ([string]$pr.Value)
+            if ($null -eq $exe) { continue }
+            if (Test-Path -LiteralPath $exe) { continue }
+            $found++
+            Mark 'warn' ('Автозапуск «' + $pr.Name + '» ссылается на несуществующий файл: ' + $exe)
+            if (& $backupKey $rk.Reg) {
+                try { Remove-ItemProperty -LiteralPath $rk.Ps -Name $pr.Name -Force -ErrorAction Stop; $removed++; Mark 'ok' ('  удалено: ' + $pr.Name) }
+                catch { Mark 'bad' ('  не удалось удалить: ' + $_.Exception.Message) }
+            }
+        }
+    }
+
+    # ---- 2. App Paths на несуществующие программы ----
+    $apKeys = @(
+        @{ Ps = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths'; Reg = 'HKLM\Software\Microsoft\Windows\CurrentVersion\App Paths'; Adm = $true },
+        @{ Ps = 'HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\App Paths'; Reg = 'HKLM\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\App Paths'; Adm = $true },
+        @{ Ps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths'; Reg = 'HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths'; Adm = $false }
+    )
+    foreach ($ak in $apKeys) {
+        if ($ak.Adm -and -not $IsAdmin) { continue }
+        if (-not (Test-Path -LiteralPath $ak.Ps)) { continue }
+        foreach ($sub in @(Get-ChildItem -LiteralPath $ak.Ps -ErrorAction SilentlyContinue)) {
+            $def = $null
+            try { $def = (Get-ItemProperty -LiteralPath $sub.PSPath -Name '(default)' -ErrorAction Stop).'(default)' } catch {}
+            $exe = Get-RegExePath ([string]$def)
+            if ($null -eq $exe) { continue }
+            if (Test-Path -LiteralPath $exe) { continue }
+            $found++
+            Mark 'warn' ('Запись программы «' + $sub.PSChildName + '» ссылается на несуществующий файл: ' + $exe)
+            if (& $backupKey $ak.Reg) {
+                try { Remove-Item -LiteralPath $sub.PSPath -Recurse -Force -ErrorAction Stop; $removed++; Mark 'ok' ('  удалено: ' + $sub.PSChildName) }
+                catch { Mark 'bad' ('  не удалось удалить: ' + $_.Exception.Message) }
+            }
+        }
+    }
+
+    # ---- 3. Битые записи деинсталляторов (программа удалена, запись осталась) ----
+    $unKeys = @(
+        @{ Ps = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall'; Reg = 'HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall'; Adm = $true },
+        @{ Ps = 'HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall'; Reg = 'HKLM\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall'; Adm = $true },
+        @{ Ps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'; Reg = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall'; Adm = $false }
+    )
+    foreach ($uk in $unKeys) {
+        if ($uk.Adm -and -not $IsAdmin) { continue }
+        if (-not (Test-Path -LiteralPath $uk.Ps)) { continue }
+        foreach ($sub in @(Get-ChildItem -LiteralPath $uk.Ps -ErrorAction SilentlyContinue)) {
+            $pp = $null
+            try { $pp = Get-ItemProperty -LiteralPath $sub.PSPath -ErrorAction Stop } catch { continue }
+            $name = [string]$pp.DisplayName
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            # MSI-программы (msiexec) пропускаем: у них путь не полный, проверить нельзя.
+            if ($pp.WindowsInstaller -eq 1) { continue }
+            $us = Get-RegExePath ([string]$pp.UninstallString)
+            if ($null -eq $us) { continue }
+            if (Test-Path -LiteralPath $us) { continue }
+            # Удаляем только если и папки установки тоже нет (программа действительно исчезла).
+            $il = [string]$pp.InstallLocation
+            if (-not [string]::IsNullOrWhiteSpace($il) -and (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($il)))) { continue }
+            $found++
+            Mark 'warn' ('Запись удалённой программы «' + $name + '»: деинсталлятор не найден (' + $us + ')')
+            if (& $backupKey $uk.Reg) {
+                try { Remove-Item -LiteralPath $sub.PSPath -Recurse -Force -ErrorAction Stop; $removed++; Mark 'ok' ('  удалено: ' + $name) }
+                catch { Mark 'bad' ('  не удалось удалить: ' + $_.Exception.Message) }
+            }
+        }
+    }
+
+    # ---- 4. SharedDLLs: ссылки на несуществующие библиотеки ----
+    $sdKeys = @(
+        @{ Ps = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\SharedDLLs'; Reg = 'HKLM\Software\Microsoft\Windows\CurrentVersion\SharedDLLs'; Adm = $true },
+        @{ Ps = 'HKLM:\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\SharedDLLs'; Reg = 'HKLM\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\SharedDLLs'; Adm = $true }
+    )
+    foreach ($sk in $sdKeys) {
+        if ($sk.Adm -and -not $IsAdmin) { continue }
+        if (-not (Test-Path -LiteralPath $sk.Ps)) { continue }
+        try { $props = Get-ItemProperty -LiteralPath $sk.Ps -ErrorAction Stop } catch { continue }
+        $dead = 0
+        foreach ($pr in $props.PSObject.Properties) {
+            if ($pr.Name -like 'PS*') { continue }
+            $f = $pr.Name
+            try { $f = [Environment]::ExpandEnvironmentVariables($f) } catch {}
+            if ($f -notmatch '^[a-zA-Z]:\\' -and $f -notmatch '^\\\\') { continue }
+            if (Test-Path -LiteralPath $f) { continue }
+            $found++; $dead++
+            if (& $backupKey $sk.Reg) {
+                try { Remove-ItemProperty -LiteralPath $sk.Ps -Name $pr.Name -Force -ErrorAction Stop; $removed++ }
+                catch { Mark 'bad' ('  SharedDLLs: не удалось удалить ' + $pr.Name + ': ' + $_.Exception.Message) }
+            }
+        }
+        if ($dead -gt 0) { Mark 'ok' ('SharedDLLs: убрано ссылок на несуществующие библиотеки: ' + $dead) }
+    }
+
+    if ($found -eq 0) {
+        try { Remove-Item -LiteralPath $bakDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+        Verdict 'ok' 'Реестр чист: «мёртвых» записей (ссылок на несуществующие файлы) не найдено.'
+        return
+    }
+    if (-not $IsAdmin) { Mark 'info' 'Часть веток (HKLM) не проверена: запустите программу от имени администратора, чтобы почистить и их.' }
+    if ($removed -gt 0 -and $undo.Count -gt 0) {
+        Undo (($undo -join "`n") + "`n'Записи реестра восстановлены из резервной копии.'")
+    }
+    Mark 'info' ('Резервная копия веток реестра: ' + $bakDir)
+    Verdict 'ok' ('Готово. Найдено «мёртвых» записей: ' + $found + ', удалено: ' + $removed + '. Всё можно вернуть кнопкой «Отменить это действие» или из резервной копии (' + $bakDir + ').')
+}
+
 function Invoke-VirusScan {
     $global:Worst = 0
     $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
@@ -592,8 +823,8 @@ function Invoke-VirusScan {
     } catch {}
     Emit 'Быстрая проверка на вирусы Защитником Windows. Обычно занимает 2-10 минут, можно пользоваться компьютером.'
     $start = Get-Date
-    [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
-    & $mp -Scan -ScanType 1 2>&1 | ForEach-Object { $t = ([string]$_).Trim(); if ($t) { Emit ('  ' + $t) } }
+    Set-RawConsole
+    & $mp -Scan -ScanType 1 2>&1 | ForEach-Object { $t = (ConvertFrom-NativeBytes ([string]$_)).Trim(); if ($t) { Emit ('  ' + $t) } }
     $code = $LASTEXITCODE
     $threats = @()
     try { $threats = @(Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.InitialDetectionTime -ge $start.AddMinutes(-2) }) } catch {}
@@ -783,7 +1014,7 @@ function ConvertTo-HtmlText([string]$s) { return [System.Net.WebUtility]::HtmlEn
 function Invoke-MasterReport([string]$version, [string]$outPath = '') {
     Emit 'Собираю отчёт для мастера...'
     $sb = New-Object System.Text.StringBuilder
-    $css = 'body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:24px}.c{background:#111513;border:1px solid #1E2622;border-radius:12px;padding:18px 22px;max-width:960px;margin:0 auto 16px}h1{margin:0 0 4px;font-size:22px;color:#3DDC84}h2{font-size:16px;margin:0 0 10px}.s{color:#8C9A93;font-size:13px}table{border-collapse:collapse;width:100%}td{padding:6px 8px;border-bottom:1px solid #1A211D;vertical-align:top;font-size:13px}td.k{color:#8C9A93;width:230px}.ok{color:#3DDC84}.warn{color:#F5A524}.bad{color:#F87171}.info{color:#8C9A93}.score{font-size:40px;font-weight:700}@media print{body{background:#fff;color:#000}.c{border-color:#ccc;background:#fff}td.k,.s{color:#555}}'
+    $css = 'body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:24px}.c{background:#111513;border:1px solid #1E2622;border-radius:12px;padding:18px 22px;max-width:960px;margin:0 auto 16px}h1{margin:0 0 4px;font-size:22px;color:#3DDC84}h2{font-size:16px;margin:0 0 10px}.s{color:#8C9A93;font-size:13px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{overflow-wrap:anywhere;word-break:break-word;padding:6px 8px;border-bottom:1px solid #1A211D;vertical-align:top;font-size:13px}td.k{color:#8C9A93;width:230px}.ok{color:#3DDC84}.warn{color:#F5A524}.bad{color:#F87171}.info{color:#8C9A93}.score{font-size:40px;font-weight:700}@media print{body{background:#fff;color:#000}.c{border-color:#ccc;background:#fff}td.k,.s{color:#555}}'
     [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт Syswell</title><style>' + $css + '</style></head><body>')
     [void]$sb.Append('<div class="c"><h1>Отчёт Syswell ' + (ConvertTo-HtmlText $version) + '</h1><div class="s">Создан ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Этот файл можно отправить мастеру. Чтобы сохранить как PDF: Ctrl+P, принтер «Сохранить как PDF».</div></div>')
     # Оценка и результаты проверки (их собрал Invoke-QuickDiag в этом же запуске)
@@ -1102,6 +1333,8 @@ $global:NetFetchSb = {
     param($ip, $user, $pass, $dest)
     $src = '\\' + $ip + '\C$\ProgramData\Syswell\reports'
     try { [void](New-Item -ItemType Directory -Force -Path $dest); Copy-Item -Path ($src + '\*') -Destination $dest -Force -Recurse -ErrorAction Stop } catch { return ('ERR|' + $_.Exception.Message) }
+    # 2.2: ключи BitLocker остаются только на главном ПК.
+    Remove-Item -LiteralPath ($src + '\bitlocker.json') -Force -ErrorAction SilentlyContinue
     # Сообщения о проблемах, которые не дошли до главного ПК сразу (он был выключен): забираем и удаляем на месте.
     $ib = '\\' + $ip + '\C$\ProgramData\Syswell\inbox'
     try { if (Test-Path -LiteralPath $ib) { [void](New-Item -ItemType Directory -Force -Path ($dest + '\inbox')); Move-Item -Path ($ib + '\*.json') -Destination ($dest + '\inbox') -Force -ErrorAction SilentlyContinue } } catch {}
@@ -1205,11 +1438,12 @@ function Write-NetSummary($results, [string]$outDir, [string]$histPath = '') {
             foreach ($p in @($j.hw)) { $row[[string]$p.K] = [string]$p.V; if (-not $keys.Contains([string]$p.K)) { $keys.Add([string]$p.K) } }
             $row['MAC'] = [string]$j.mac; $row['Диски (SMART)'] = [string]$j.disk; $row['Windows'] = [string]$j.win; $row['Office'] = [string]$j.office; $row['Батарея'] = [string]$j.bat; $row['Программ установлено'] = [string]@($j.apps).Count
             $x.Win = [string]$j.win; $x.Office = [string]$j.office; $x.Bat = [string]$j.bat; $x.BatPct = -1; if ($null -ne $j.batPct) { $x.BatPct = [int]$j.batPct }
+            $bls = Import-BitLockerReport $x.Dest; if ($bls) { $row['BitLocker'] = $bls }
             $inv += , @($x, $row)
             foreach ($a in @($j.apps)) { [void]$prog.AppendLine((& $q $x.Group) + ';' + (& $q $x.Name) + ';' + $x.Ip + ';' + (& $q $a.N) + ';' + (& $q $a.V) + ';' + (& $q $a.P)) }
         } catch {}
     }
-    foreach ($k in 'MAC', 'Диски (SMART)', 'Windows', 'Office', 'Батарея', 'Программ установлено') { $keys.Add($k) }
+    foreach ($k in 'MAC', 'Диски (SMART)', 'Windows', 'Office', 'Батарея', 'Программ установлено', 'BitLocker') { $keys.Add($k) }
     $csv = New-Object System.Text.StringBuilder
     [void]$csv.AppendLine('sep=;')
     [void]$csv.AppendLine('Группа;Компьютер;IP;Оценка;' + (($keys | ForEach-Object { & $q $_ }) -join ';'))
@@ -1679,14 +1913,18 @@ function Invoke-Inventory([string]$path) {
 
 # --- Отмена всех изменений Syswell за сегодня (откат к первой точке восстановления Syswell за день) ---
 function Invoke-UndoToday {
+    # 2.2: сначала то, что точка восстановления не вернёт (профили браузеров, приложения Магазина).
+    $nj = 0; try { $nj = @(Get-UndoJournal).Count } catch {}
+    if ($nj) { Emit ('Отменяю изменения Syswell за сегодня, которые не вернёт точка восстановления (' + $nj + ')...'); [void](Invoke-UndoJournal) }
     $pts = @()
-    try { $pts = @(Get-ComputerRestorePoint -ErrorAction Stop) } catch { Verdict 'bad' ('Точки восстановления недоступны: ' + $_.Exception.Message); return }
+    try { $pts = @(Get-ComputerRestorePoint -ErrorAction Stop) } catch { if ($nj) { Verdict 'warn' ('Отменено изменений Syswell за сегодня: ' + $nj + '. Точки восстановления недоступны: ' + $_.Exception.Message); return }; Verdict 'bad' ('Точки восстановления недоступны: ' + $_.Exception.Message); return }
     $today = (Get-Date).Date
     $mine = @()
     foreach ($p in $pts) {
         $t = $null; try { $t = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationTime) } catch {}
         if ($t -and $t.Date -eq $today -and ([string]$p.Description -like 'Syswell*' -or [string]$p.Description -like 'WinHelper*')) { $mine += @{ P = $p; T = $t } }
     }
+    if ($mine.Count -eq 0 -and $nj) { Verdict 'ok' ('Отменено изменений Syswell за сегодня: ' + $nj + '. Точки восстановления за сегодня нет, перезагрузка не нужна.'); return }
     if ($mine.Count -eq 0) { Verdict 'info' 'Сегодня Syswell ничего не менял в системе (нет точки восстановления Syswell за сегодня). Отменять нечего.'; return }
     $first = @($mine | Sort-Object { $_.T })[0]
     Emit ('Возвращаю систему к состоянию на ' + $first.T.ToString('HH:mm') + ' (точка «' + $first.P.Description + '», № ' + $first.P.SequenceNumber + ').')
@@ -1868,6 +2106,7 @@ function Invoke-SpeedTest {
     if ($v.Count -gt 0) {
         Emit 'Измеряю скорость скачивания (около 10 секунд)...'
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+        # Cloudflare отвечает 403 на запрос без «браузерного» заголовка, поэтому есть User-Agent и запасные серверы.
         $urls = @('https://speed.cloudflare.com/__down?bytes=100000000', 'https://proof.ovh.net/files/100Mb.dat', 'http://speedtest.tele2.net/100MB.zip')
         $lastErr = ''
         foreach ($u in $urls) {
@@ -1880,7 +2119,7 @@ function Invoke-SpeedTest {
                 while ($sw.Elapsed.TotalSeconds -lt 10) {
                     $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $tot += $n
                     $pct = [int][math]::Min(100, $sw.Elapsed.TotalSeconds * 10)
-                    if ($pct -ge $lastPct + 10) { $lastPct = $pct; Emit ('Скорость: ' + $pct + '% (0-100%)') }
+                    if ($pct -ge $lastPct + 10) { $lastPct = $pct; Emit ('Скорость: ' + $pct + '%') }
                 }
                 $sec = $sw.Elapsed.TotalSeconds
                 if ($sec -gt 0.5 -and $tot -gt 0) { $mbps = [math]::Round($tot * 8 / $sec / 1e6, 1); Emit 'Скорость: 100%'; break }
@@ -1914,17 +2153,14 @@ function Invoke-UserBackup([string]$dest) {
         @('Изображения', [Environment]::GetFolderPath('MyPictures')), @('Видео', [Environment]::GetFolderPath('MyVideos')),
         @('Музыка', [Environment]::GetFolderPath('MyMusic')), @('Загрузки', (Join-Path $env:USERPROFILE 'Downloads')))
     $tot = 0
-    $n = @($sets | Where-Object { $_[1] -and (Test-Path -LiteralPath $_[1]) }).Count; $i = 0
     foreach ($s in $sets) {
         if ($Cancel.Stop) { break }
         if (-not $s[1] -or -not (Test-Path -LiteralPath $s[1])) { continue }
-        Emit ('Прогресс: ' + [int](100 * $i / [Math]::Max(1, $n)) + '% (0-100%) - ' + $s[0]); $i++
         Emit ('Копирую: ' + $s[0] + '...')
         Run-Exe 'robocopy.exe' @($s[1], (Join-Path $root $s[0]), '/E', '/R:1', '/W:1', '/XJ', '/NP', '/NFL', '/NDL', '/MT:8') 'oem'
         $c = $LASTEXITCODE
         if ($c -lt 8) { Mark 'ok' ('Скопировано: ' + $s[0]) } else { Mark 'warn' ('Скопировано не всё: ' + $s[0] + ' (часть файлов занята или нет места)') }
     }
-    Emit 'Прогресс: 100% (0-100%)'
     try { $tot = (Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum } catch {}
     Emit-Data ('BACKUP|' + $root)
     Finish-Diag ('Копия готова: ' + (Format-Size $tot) + ' в папке ' + $root) ('Копия сделана, но не все файлы скопированы. Папка: ' + $root) 'Копия не удалась.'
@@ -1932,23 +2168,19 @@ function Invoke-UserBackup([string]$dest) {
 
 # --- Проверка новой версии по version.json (ставит её Syswell.exe при запуске, см. exe/SyswellUpdate.cs) ---
 function Invoke-SelfUpdate([string]$url, [string]$current, [string]$exePath) {
-    Emit 'Прогресс: 10% (0-100%) - проверка обновлений'
-    if ($url -notmatch '^https://') { Emit 'Проверка обновлений: нужен https-адрес'; Emit 'Прогресс: 100% (0-100%)'; return }
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
         $j = Invoke-RestMethod -Uri $url -TimeoutSec 20 -UseBasicParsing
         if ($j -is [string]) { $j = $j.TrimStart([char]0xFEFF) | ConvertFrom-Json }
-    } catch { Emit ('Проверка обновлений: ' + $_.Exception.Message); Emit 'Прогресс: 100% (0-100%)'; return }
-    Emit 'Прогресс: 60% (0-100%) - сравнение версий'
+    } catch { Emit ('Проверка обновлений: ' + $_.Exception.Message); return }
     $nv = [string]$j.version
     $cmp = { param($v) $n = @(([string]$v -replace '[^\d\.]', '').Split('.') | Where-Object { $_ } | ForEach-Object { [int]$_ }); while ($n.Count -lt 4) { $n += 0 }; '{0:D5}{1:D5}{2:D5}{3:D5}' -f $n[0], $n[1], $n[2], $n[3] }
-    if (-not $nv -or (& $cmp $nv) -le (& $cmp $current)) { Emit ('Установлена последняя версия Syswell (' + $current + ').'); Emit 'Прогресс: 100% (0-100%)'; return }
+    if (-not $nv -or (& $cmp $nv) -le (& $cmp $current)) { Emit ('Установлена последняя версия Syswell (' + $current + ').'); return }
     Emit ('Доступна новая версия Syswell ' + $nv + '.')
     # Скачивает и ставит обновление сам Syswell.exe при запуске, после проверки подписи version.json
     # (exe/SyswellUpdate.cs). Здесь только сообщение, без скачивания неподписанного файла.
-    Emit-Data ('UPDATE|' + $nv + '|' + $(if ([string]$j.url -match '^https://') { [string]$j.url } else { '' }) + '|' + ([string]$j.notes -replace '\|', '/'))
-    Emit 'Новая версия установится сама при следующем запуске Syswell.'
-    Emit 'Прогресс: 100% (0-100%)'
+    Emit-Data ('UPDATE|' + $nv + '|' + [string]$j.url + '|' + ([string]$j.notes -replace '\|', '/'))
+    Emit 'Новая версия установится сама при перезапуске Syswell.'
 }
 
 # --- ЭЦП, NCALayer и eGov (Казахстан) ---
@@ -2024,6 +2256,25 @@ function Invoke-EdsCheck {
         $old = @($keys | Where-Object { $_.LastWriteTime -lt $now.AddMonths(-11) })
         if ($old.Count) { Emit ('[!] ' + $old.Count + ' ключ(ей) старше 11 месяцев: ЭЦП НУЦ действует 1 год, проверьте срок и при необходимости перевыпустите на pki.gov.kz.') }
     } else { Emit '  Файлы ключей (AUTH_RSA...p12) на рабочем столе, в документах, загрузках и флешках не найдены. Это нормально, если ключ на токене (Казтокен) или в другой папке.' }
+    Emit '--- Часовой пояс ---'
+    $tzs = Get-KzTzState
+    if ($tzs.Ok) { Emit ('[OK] Часовой пояс UTC+5, как во всём Казахстане: ' + $tzs.Name) }
+    elseif ($tzs.Kz) { Emit ('[!] Часовой пояс ' + $tzs.Name + ' (UTC' + $(if ($tzs.Off.TotalHours -ge 0) { '+' }) + $tzs.Off.TotalHours + '). С 1 марта 2024 года в Казахстане UTC+5: из-за неверного пояса подпись выдаёт ошибку времени. «Починить ЭЦП» поставит UTC+5.'); $bad++ }
+    else { Emit ('[i] Часовой пояс: ' + $tzs.Name) }
+    Emit '--- Срок действия ЭЦП ---'
+    $el = @(Get-WEdsList)
+    if ($el.Count) {
+        foreach ($e in $el) {
+            $left = [int]($e.Until.Date - $now.Date).TotalDays; $nm = $(if ($e.Name) { $e.Name } else { 'ключ ЭЦП' })
+            if ($left -lt 0) { Emit ('[!] ' + $nm + ': срок истёк ' + $e.Until.ToString('dd.MM.yyyy') + '. Перевыпустите ключ на pki.gov.kz или в ЦОН.'); $bad++ }
+            elseif ($left -le 30) { Emit ('[!] ' + $nm + ': действует до ' + $e.Until.ToString('dd.MM.yyyy') + ', осталось ' + $left + ' дн. Перевыпустите заранее на pki.gov.kz.'); $bad++ }
+            else { Emit ('[OK] ' + $nm + ': действует до ' + $e.Until.ToString('dd.MM.yyyy') + ' (' + $left + ' дн.).') }
+        }
+    } else { Emit '[i] Срок ключа неизвестен: файл ключа без пароля не прочитать. Укажите дату «действует до» в окне «ЭЦП», и Syswell предупредит за 30 дней.' }
+    if ($bad -gt 0) {
+        Emit ''
+        Emit 'Если подпись нужна срочно, а NCALayer не работает: на egov.kz и в кабинете налогоплательщика выберите вход или подпись через QR-код и отсканируйте его в приложении eGov Mobile.'
+    }
     if ($bad -eq 0) { Verdict 'ok' 'ЭЦП: всё в порядке. NCALayer работает, сертификаты НУЦ установлены, сайты открываются.' } else { Verdict 'warn' ('ЭЦП: найдено проблем: ' + $bad + '. Нажмите «Починить ЭЦП» - Syswell исправит всё, что можно исправить автоматически.') }
 }
 function Invoke-EdsFix {
@@ -2035,6 +2286,8 @@ function Invoke-EdsFix {
         $o = & w32tm.exe /resync /force 2>&1
         Emit ('   ' + (($o | Out-String) -replace '\s+', ' ').Trim())
     } catch { Emit ('   не удалось: ' + $_.Exception.Message) }
+    $tzs = Get-KzTzState
+    if ($tzs.Kz -and -not $tzs.Ok) { Emit '   Часовой пояс не UTC+5, исправляю...'; [void](Set-KzTimeZone); [void](& w32tm.exe /resync /force 2>&1) }
     Emit '2. Устанавливаю сертификаты НУЦ РК (с pki.gov.kz)...'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
     $tmp = Join-Path $env:TEMP 'SyswellNca'; [void](New-Item -ItemType Directory -Force -Path $tmp)
@@ -2068,8 +2321,128 @@ function Invoke-EdsFix {
     Emit ''
     Emit 'Если браузер был открыт, закройте его полностью и откройте снова.'
     if ($okc -eq $global:NcaCerts.Count -and $exe.Count) { Verdict 'ok' 'ЭЦП починена: время сверено, сертификаты НУЦ РК установлены, NCALayer перезапущен. Перезапустите браузер.' }
-    elseif (-not $exe.Count) { Verdict 'warn' 'Сертификаты и время исправлены, но NCALayer не установлен: скачайте его с ncl.pki.gov.kz.' }
+    elseif (-not $exe.Count) { Verdict 'warn' 'Сертификаты и время исправлены, но NCALayer не установлен: скачайте его с ncl.pki.gov.kz. Пока его нет, подписывайте через QR-код в приложении eGov Mobile.' }
     else { Verdict 'warn' 'Часть исправлений не удалась (подробности в журнале). Чаще всего причина - нет доступа к pki.gov.kz.' }
+}
+# --- Срок ЭЦП, часовой пояс Казахстана (UTC+5), казахские буквы ---
+# Сертификаты НУЦ в хранилище Windows (ключи на токенах) и дата, которую человек указал сам в окне «ЭЦП».
+# Файл ключа .p12 без пароля не прочитать, поэтому для него Syswell один раз спрашивает дату.
+function Get-WEdsList {
+    $r = New-Object System.Collections.ArrayList
+    foreach ($st in 'Cert:\CurrentUser\My', 'Cert:\LocalMachine\My') {
+        foreach ($x in @(Get-ChildItem -Path $st -ErrorAction SilentlyContinue | Where-Object { $_.Issuer -match $global:NcaSubject })) {
+            $cn = ''; if ($x.Subject -match 'CN=([^,]+)') { $cn = $Matches[1] }
+            [void]$r.Add(@{ Name = $cn; Until = $x.NotAfter })
+        }
+    }
+    try {
+        $f = Join-Path $env:LOCALAPPDATA 'Syswell\settings.json'
+        if (Test-Path -LiteralPath $f) {
+            $o = [IO.File]::ReadAllText($f) | ConvertFrom-Json
+            if ([string]$o.EdsUntil) { [void]$r.Add(@{ Name = [string]$o.EdsName; Until = [datetime]::ParseExact([string]$o.EdsUntil, 'yyyy-MM-dd', $null) }) }
+        }
+    } catch {}
+    return $r
+}
+function Get-KzTzState {
+    $z = [TimeZoneInfo]::Local
+    $off = $z.GetUtcOffset((Get-Date).ToUniversalTime())
+    $kz = $false
+    try { if ((Get-WinHomeLocation -ErrorAction Stop).GeoId -eq 137) { $kz = $true } } catch {}
+    if ($z.DisplayName -match '(?i)Astana|Almaty|Qyzylorda|Kostanay|Астана|Алматы|Кызылорда|Костанай') { $kz = $true }
+    return @{ Kz = $kz; Ok = ($off -eq [TimeSpan]::FromHours(5)); Id = $z.Id; Name = $z.DisplayName; Off = $off }
+}
+function Set-KzTimeZone {
+    $s = Get-KzTzState
+    if ($s.Ok) { Emit ('   [OK] Часовой пояс уже UTC+5: ' + $s.Name); return $true }
+    $target = $null
+    foreach ($id in 'Central Asia Standard Time', 'Qyzylorda Standard Time', 'West Asia Standard Time') {
+        try { $tz = [TimeZoneInfo]::FindSystemTimeZoneById($id); if ($tz.GetUtcOffset((Get-Date).ToUniversalTime()) -eq [TimeSpan]::FromHours(5)) { $target = $tz; break } } catch {}
+    }
+    if (-not $target) { Emit '   [!] В Windows нет подходящего пояса UTC+5. Установите обновления Windows и повторите.'; return $false }
+    $o = & tzutil.exe /s $target.Id 2>&1
+    if ($LASTEXITCODE -ne 0) { Emit ('   [!] Не удалось сменить пояс: ' + (($o | Out-String).Trim())); return $false }
+    Undo ('tzutil.exe /s "' + $s.Id + '"')
+    [TimeZoneInfo]::ClearCachedData()
+    Emit ('   [OK] Часовой пояс: было ' + $s.Name + ', стало ' + $target.DisplayName + '.')
+    if ($target.Id -ne 'Central Asia Standard Time') { Emit '   Название пояса в Windows может быть другим (например, Ташкент), но время совпадает с Казахстаном: UTC+5.' }
+    return $true
+}
+function Invoke-KzTimeZone {
+    Emit 'С 1 марта 2024 года весь Казахстан живёт по одному времени: UTC+5.'
+    $ok = Set-KzTimeZone
+    try { Set-Service -Name w32time -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service -Name w32time -ErrorAction SilentlyContinue; [void](& w32tm.exe /resync /force 2>&1) } catch {}
+    Emit ('Сейчас на компьютере: ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'))
+    if ($ok) { Verdict 'ok' 'Часовой пояс Казахстана UTC+5 установлен, часы сверены с интернетом.' } else { Verdict 'warn' 'Часовой пояс сменить не удалось. Установите обновления Windows и повторите.' }
+}
+# Казахские буквы: раскладка и шрифты. Квадратики вместо ә ғ қ ң ө ұ ү һ і бывают, когда шрифт повреждён,
+# в документе выбран старый шрифт без этих букв или испорчен кэш шрифтов Windows.
+$global:KkLetters = 'әғқңөұүһіӘҒҚҢӨҰҮҺІ'
+function Test-KkLayout { try { return [bool](@(Get-WinUserLanguageList -ErrorAction Stop) | Where-Object { $_.LanguageTag -like 'kk*' }) } catch { return $false } }
+function Get-KkFontReport {
+    Add-Type -AssemblyName PresentationCore -ErrorAction SilentlyContinue
+    $fd = Join-Path $env:windir 'Fonts'
+    $res = @()
+    foreach ($f in @(@('Arial', 'arial.ttf'), @('Times New Roman', 'times.ttf'), @('Calibri', 'calibri.ttf'), @('Segoe UI', 'segoeui.ttf'), @('Tahoma', 'tahoma.ttf'), @('Verdana', 'verdana.ttf'), @('Courier New', 'cour.ttf'))) {
+        $p = Join-Path $fd $f[1]
+        if (-not (Test-Path -LiteralPath $p)) { $res += @{ Name = $f[0]; State = 'missing'; Miss = '' }; continue }
+        try {
+            $g = New-Object System.Windows.Media.GlyphTypeface (New-Object Uri $p)
+            $miss = (@($global:KkLetters.ToCharArray() | Where-Object { -not $g.CharacterToGlyphMap.ContainsKey([int]$_) }) -join '')
+            $res += @{ Name = $f[0]; State = $(if ($miss) { 'partial' } else { 'ok' }); Miss = $miss }
+        } catch { $res += @{ Name = $f[0]; State = 'broken'; Miss = '' } }
+    }
+    return $res
+}
+function Invoke-KkCheck {
+    $bad = 0
+    Emit '--- Раскладка клавиатуры ---'
+    if (Test-KkLayout) { Mark 'ok' 'Казахская раскладка установлена (переключение: Win+Пробел или Alt+Shift).' } else { Mark 'warn' 'Казахской раскладки нет: печатать ә ғ қ ң ө ұ ү һ і нечем.'; $bad++ }
+    Emit '--- Шрифты Windows ---'
+    foreach ($r in @(Get-KkFontReport)) {
+        switch ($r.State) {
+            'ok' { Mark 'ok' ($r.Name + ': все казахские буквы есть.') }
+            'partial' { Mark 'warn' ($r.Name + ': нет букв ' + $r.Miss + '. Шрифт старый или заменён.'); $bad++ }
+            'missing' { Mark 'warn' ($r.Name + ': файла шрифта нет в папке Fonts.'); $bad++ }
+            default { Mark 'bad' ($r.Name + ': файл шрифта повреждён.'); $bad++ }
+        }
+    }
+    try {
+        $sub = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\FontSubstitutes' -ErrorAction Stop
+        foreach ($n in 'Arial', 'Times New Roman', 'Tahoma', 'Segoe UI') { if ($sub.PSObject.Properties[$n]) { Mark 'warn' ('Шрифт ' + $n + ' подменён на «' + $sub.$n + '» (FontSubstitutes).'); $bad++ } }
+    } catch {}
+    Emit ''
+    Emit 'Если шрифты в порядке, а квадратики только в одном документе: выделите текст и выберите шрифт Arial или Times New Roman.'
+    Emit 'Старые шрифты вроде «KZ Times» хранили казахские буквы по-своему, в обычных шрифтах такие документы показывают не те буквы.'
+    if ($bad -eq 0) { Verdict 'ok' 'Казахские буквы: раскладка есть, шрифты в порядке.' }
+    else { Verdict 'warn' ('Казахские буквы: найдено проблем: ' + $bad + '. Нажмите «Исправить казахские буквы».') }
+}
+function Invoke-KkFix {
+    Emit '1. Казахская раскладка...'
+    if (Test-KkLayout) { Emit '   [OK] уже установлена.' }
+    else {
+        try { $l = Get-WinUserLanguageList; $l.Add('kk-KZ'); Set-WinUserLanguageList -LanguageList $l -Force -ErrorAction Stop; Emit '   [OK] добавлена. Переключение: Win+Пробел или Alt+Shift.' }
+        catch { Emit ('   [!] не удалось: ' + $_.Exception.Message) }
+    }
+    Emit '2. Подмена основных шрифтов...'
+    $kp = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\FontSubstitutes'; $n0 = 0
+    foreach ($n in 'Arial', 'Times New Roman', 'Tahoma', 'Segoe UI') {
+        try { $v = (Get-ItemProperty -Path $kp -Name $n -ErrorAction Stop).$n; Remove-ItemProperty -Path $kp -Name $n -ErrorAction Stop; Undo ('Set-ItemProperty -Path ''' + $kp + ''' -Name ''' + $n + ''' -Value ''' + ($v -replace "'", "''") + ''''); Emit ('   убрана подмена ' + $n + ' -> ' + $v); $n0++ } catch {}
+    }
+    if (-not $n0) { Emit '   подмен нет.' }
+    Emit '3. Пересоздаю кэш шрифтов Windows...'
+    try {
+        Stop-Service -Name FontCache -Force -ErrorAction Stop
+        Remove-Item -Path (Join-Path $env:windir 'ServiceProfiles\LocalService\AppData\Local\FontCache\*') -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $env:windir 'System32\FNTCACHE.DAT') -Force -ErrorAction SilentlyContinue
+        Start-Service -Name FontCache -ErrorAction SilentlyContinue
+        Emit '   [OK] кэш очищен, Windows соберёт его заново.'
+    } catch { Emit ('   [!] не удалось: ' + $_.Exception.Message) }
+    $broken = @(Get-KkFontReport | Where-Object { $_.State -ne 'ok' })
+    if ($broken.Count) {
+        Emit ('4. Шрифты без казахских букв или повреждены: ' + (($broken | ForEach-Object { $_.Name }) -join ', ') + '. Их восстановит «Проверить и восстановить системные файлы (SFC)».')
+        Verdict 'warn' 'Раскладка и кэш шрифтов исправлены, но часть шрифтов повреждена: запустите проверку системных файлов (SFC) и перезагрузите ПК.'
+    } else { Verdict 'ok' 'Казахские буквы исправлены: раскладка добавлена, кэш шрифтов пересоздан. Перезагрузите компьютер, чтобы квадратики исчезли во всех программах.' }
 }
 # Набор для школ РК: программы через winget и ярлыки на сайты для всех пользователей.
 $global:SchoolLinks = [ordered]@{
@@ -2228,10 +2601,1074 @@ function Invoke-NetWake([string]$cfgJson) {
     Verdict 'ok' ('Сигнал включения отправлен на ' + $n + ' ПК из ' + $want.Count + '.')
 }
 
+# ------------------------------------------------------------------------------------
+#  «Переезд»: сохранить всё важное перед переустановкой Windows и вернуть после неё
+# ------------------------------------------------------------------------------------
+function Invoke-Tool([string]$file, [string[]]$argList) {
+    # Запуск программы без вывода каждой строки в журнал: возвращает код и текст.
+    # Кодировку вывода распознаём сами (ConvertFrom-NativeBytes): robocopy/pnputil/netsh и т.п.
+    Set-RawConsole
+    $out = @(& $file @argList 2>&1 | ForEach-Object { ConvertFrom-NativeBytes ([string]$_) })
+    $code = $LASTEXITCODE; if ($null -eq $code) { $code = 0 }
+    return @{ Code = [int]$code; Text = ($out -join "`n") }
+}
+function Get-MoveFolders {
+    # Папки пользователя (с учётом переноса в OneDrive или на другой диск).
+    $dl = ''
+    try { $dl = [string](Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -Name '{374DE290-123F-4565-9164-39C4925E467B}' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}' } catch {}
+    if ($dl) { $dl = [Environment]::ExpandEnvironmentVariables($dl) } else { $dl = Join-Path $env:USERPROFILE 'Downloads' }
+    return [ordered]@{
+        'desktop'   = @('Рабочий стол', [Environment]::GetFolderPath('Desktop'))
+        'documents' = @('Документы', [Environment]::GetFolderPath('MyDocuments'))
+        'pictures'  = @('Изображения', [Environment]::GetFolderPath('MyPictures'))
+        'downloads' = @('Загрузки', $dl)
+        'music'     = @('Музыка', [Environment]::GetFolderPath('MyMusic'))
+        'videos'    = @('Видео', [Environment]::GetFolderPath('MyVideos'))
+    }
+}
+function Get-FolderBytes([string]$path) {
+    $sum = [double]0
+    try {
+        $st = New-Object System.Collections.Stack; $st.Push((New-Object System.IO.DirectoryInfo $path))
+        while ($st.Count -gt 0) {
+            $d = $st.Pop()
+            try { foreach ($f in $d.GetFiles()) { $sum += $f.Length } } catch {}
+            try { foreach ($s in $d.GetDirectories()) { if (-not ($s.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $st.Push($s) } } } catch {}
+        }
+    } catch {}
+    return $sum
+}
+function Get-BrowserProfiles {
+    # Браузеры на Chromium: у каждого профиля свой файл Bookmarks (JSON).
+    $list = New-Object System.Collections.ArrayList
+    $roots = @(
+        @('Chrome', (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'), 'chrome'),
+        @('Edge', (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data'), 'msedge'),
+        @('Yandex', (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\User Data'), 'browser'),
+        @('Opera', (Join-Path $env:APPDATA 'Opera Software\Opera Stable'), 'opera'),
+        @('Brave', (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\User Data'), 'brave')
+    )
+    foreach ($r in $roots) {
+        if (-not (Test-Path -LiteralPath $r[1])) { continue }
+        $dirs = @()
+        if (Test-Path -LiteralPath (Join-Path $r[1] 'Bookmarks')) { $dirs += , @('Default', $r[1]) }
+        foreach ($d in @(Get-ChildItem -LiteralPath $r[1] -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Default' -or $_.Name -like 'Profile *' })) { $dirs += , @($d.Name, $d.FullName) }
+        foreach ($d in $dirs) { [void]$list.Add(@{ Browser = $r[0]; Profile = $d[0]; Dir = $d[1]; Proc = $r[2] }) }
+    }
+    return $list
+}
+function ConvertTo-BookmarksHtml($json, [string]$title) {
+    # Закладки в общем формате (HTML): его умеет импортировать любой браузер.
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append("<!DOCTYPE NETSCAPE-Bookmark-file-1>`r`n<META HTTP-EQUIV=""Content-Type"" CONTENT=""text/html; charset=UTF-8"">`r`n<TITLE>Bookmarks</TITLE>`r`n<H1>" + [System.Net.WebUtility]::HtmlEncode($title) + "</H1>`r`n<DL><p>`r`n")
+    $walk = $null
+    $walk = {
+        param($node, [int]$lvl)
+        $pad = '    ' * $lvl
+        if ([string]$node.type -eq 'url') {
+            [void]$sb.Append($pad + '<DT><A HREF="' + [System.Net.WebUtility]::HtmlEncode([string]$node.url) + '">' + [System.Net.WebUtility]::HtmlEncode([string]$node.name) + "</A>`r`n")
+        } elseif ($node.children) {
+            [void]$sb.Append($pad + '<DT><H3>' + [System.Net.WebUtility]::HtmlEncode([string]$node.name) + "</H3>`r`n" + $pad + "<DL><p>`r`n")
+            foreach ($c in @($node.children)) { & $walk $c ($lvl + 1) }
+            [void]$sb.Append($pad + "</DL><p>`r`n")
+        }
+    }
+    foreach ($k in 'bookmark_bar', 'other', 'synced') { $n = $json.roots.$k; if ($n -and @($n.children).Count -gt 0) { & $walk $n 1 } }
+    [void]$sb.Append("</DL><p>`r`n")
+    return $sb.ToString()
+}
+function Get-WindowsKeys {
+    # Ключ из BIOS (у ноутбуков и готовых ПК) и ключ, с которым установлена эта Windows.
+    $r = [ordered]@{}
+    try { $oa = [string](Get-CimInstance SoftwareLicensingService -ErrorAction Stop).OA3xOriginalProductKey; if ($oa) { $r['Ключ из BIOS (вшит производителем)'] = $oa } } catch {}
+    try {
+        $dp = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name DigitalProductId -ErrorAction Stop).DigitalProductId
+        if ($dp -and $dp.Length -ge 67) {
+            $k = $dp[52..66]; $chars = 'BCDFGHJKMPQRTVWXY2346789'; $isWin8 = ([int][math]::Floor($k[14] / 6)) -band 1
+            $k[14] = [byte](($k[14] -band 0xF7) -bor (($isWin8 -band 2) * 4))
+            $out = ''; $last = 0
+            for ($i = 24; $i -ge 0; $i--) {
+                $cur = 0
+                for ($j = 14; $j -ge 0; $j--) { $cur = $cur * 256 -bxor $k[$j]; $k[$j] = [byte][math]::Floor($cur / 24); $cur = $cur % 24 }
+                $out = [string]$chars[$cur] + $out; $last = $cur
+            }
+            if ($isWin8 -eq 1) { $out = $out.Substring(1, $last) + 'N' + $out.Substring($last + 1) }
+            $key = $out.Substring(0, 5) + '-' + $out.Substring(5, 5) + '-' + $out.Substring(10, 5) + '-' + $out.Substring(15, 5) + '-' + $out.Substring(20, 5)
+            if ($key -ne 'BBBBB-BBBBB-BBBBB-BBBBB-BBBBB') { $r['Ключ установленной Windows'] = $key }
+        }
+    } catch {}
+    try { $r['Выпуск Windows'] = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name ProductName -ErrorAction Stop).ProductName } catch {}
+    try {
+        $lic = @(Get-CimInstance SoftwareLicensingProduct -Filter "PartialProductKey IS NOT NULL AND Name LIKE 'Windows%'" -ErrorAction Stop)[0]
+        if ($lic) { $r['Активация'] = $(if ($lic.LicenseStatus -eq 1) { 'активирована' } else { 'не активирована' }) + ' (' + [string]$lic.Description + ')' }
+    } catch {}
+    return $r
+}
+function Get-InstalledPrograms {
+    $seen = @{}; $list = New-Object System.Collections.ArrayList
+    foreach ($p in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+        foreach ($e in @(Get-ItemProperty -Path $p -ErrorAction SilentlyContinue)) {
+            $n = [string]$e.DisplayName
+            if (-not $n -or $e.SystemComponent -eq 1 -or $e.ParentKeyName -or $n -match '^(Security Update|Update for|Hotfix)') { continue }
+            if ($seen.ContainsKey($n)) { continue }; $seen[$n] = 1
+            [void]$list.Add(@{ Name = $n; Ver = [string]$e.DisplayVersion; Pub = [string]$e.Publisher })
+        }
+    }
+    return @($list | Sort-Object { $_.Name })
+}
+function Invoke-MoveSave([string]$dest, [string]$what) {
+    $opt = @{}; foreach ($w in ($what -split ',')) { if ($w) { $opt[$w.Trim()] = $true } }
+    $dir = Join-Path $dest ('Syswell-Переезд-' + $env:COMPUTERNAME + '-' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+    try { [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop) } catch { Verdict 'bad' ('Не удалось создать папку ' + $dir + ': ' + $_.Exception.Message); return }
+    Emit ('Сохраняю в ' + $dir)
+    $done = New-Object System.Collections.ArrayList; $fail = New-Object System.Collections.ArrayList
+    $man = [ordered]@{ pc = $env:COMPUTERNAME; user = $env:USERNAME; date = (Get-Date).ToString('yyyy-MM-dd HH:mm'); items = @() }
+
+    # Хватит ли места для папок пользователя.
+    $fold = Get-MoveFolders; $need = [double]0
+    foreach ($k in @($fold.Keys)) { if ($opt[$k] -and (Test-Path -LiteralPath $fold[$k][1])) { $b = Get-FolderBytes $fold[$k][1]; $need += $b; Emit ('  ' + $fold[$k][0] + ': ' + [math]::Round($b / 1GB, 2) + ' ГБ') } }
+    try {
+        $free = (New-Object System.IO.DriveInfo ([IO.Path]::GetPathRoot($dir))).AvailableFreeSpace
+        if ($need -gt 0 -and $free -lt $need * 1.05 + 300MB) { Verdict 'bad' ('Не хватает места: нужно около ' + [math]::Round($need / 1GB, 1) + ' ГБ, свободно ' + [math]::Round($free / 1GB, 1) + ' ГБ. Снимите часть папок или выберите другой диск.'); return }
+    } catch {}
+
+    if ($opt['key']) {
+        Invoke-Stage 'Ключ Windows' 5
+        $keys = Get-WindowsKeys; $lines = @('Syswell: сведения о лицензии Windows (' + $env:COMPUTERNAME + ', ' + (Get-Date -Format 'dd.MM.yyyy') + ')', '')
+        foreach ($k in $keys.Keys) { $lines += ($k + ': ' + $keys[$k]); Emit ('  ' + $k + ': ' + $keys[$k]) }
+        $lines += ''; $lines += 'Если Windows была активирована цифровой лицензией, после переустановки того же выпуска она активируется сама при подключении к интернету.'
+        [IO.File]::WriteAllLines((Join-Path $dir 'Ключ Windows.txt'), $lines, (New-Object System.Text.UTF8Encoding $true))
+        [void]$done.Add('ключ Windows'); $man.items += 'key'
+    }
+    if ($opt['wifi']) {
+        Invoke-Stage 'Пароли Wi-Fi' 10
+        $wd = Join-Path $dir 'wifi'; [void](New-Item -ItemType Directory -Force -Path $wd)
+        $r = Invoke-Tool 'netsh.exe' @('wlan', 'export', 'profile', 'key=clear', ('folder=' + $wd))
+        $n = @(Get-ChildItem -LiteralPath $wd -Filter '*.xml' -ErrorAction SilentlyContinue).Count
+        if ($n -gt 0) { Emit ('  сохранено сетей: ' + $n); [void]$done.Add('Wi-Fi (' + $n + ')'); $man.items += 'wifi' } else { Emit '  сетей Wi-Fi нет (или нет адаптера Wi-Fi)' }
+    }
+    if ($opt['drivers']) {
+        Invoke-Stage 'Драйверы' 15
+        $dd = Join-Path $dir 'drivers'; [void](New-Item -ItemType Directory -Force -Path $dd)
+        $r = Invoke-Tool 'pnputil.exe' @('/export-driver', '*', $dd)
+        $n = @(Get-ChildItem -LiteralPath $dd -Directory -ErrorAction SilentlyContinue).Count
+        if ($n -gt 0) { Emit ('  сохранено драйверов: ' + $n); [void]$done.Add('драйверы (' + $n + ')'); $man.items += 'drivers' }
+        else { Emit ('  ' + ($r.Text -split "`n" | Select-Object -Last 2) -join ' '); [void]$fail.Add('драйверы') }
+    }
+    if ($opt['browsers']) {
+        Invoke-Stage 'Закладки браузеров' 25
+        $bd = Join-Path $dir 'browsers'; [void](New-Item -ItemType Directory -Force -Path $bd); $n = 0
+        foreach ($p in @(Get-BrowserProfiles)) {
+            $src = Join-Path $p.Dir 'Bookmarks'; if (-not (Test-Path -LiteralPath $src)) { continue }
+            $sub = Join-Path $bd ($p.Browser + '\' + $p.Profile); [void](New-Item -ItemType Directory -Force -Path $sub)
+            try {
+                Copy-Item -LiteralPath $src -Destination (Join-Path $sub 'Bookmarks') -Force -ErrorAction Stop
+                $js = [IO.File]::ReadAllText($src) | ConvertFrom-Json
+                [IO.File]::WriteAllText((Join-Path $bd ('Закладки ' + $p.Browser + ' ' + $p.Profile + '.html')), (ConvertTo-BookmarksHtml $js ($p.Browser + ' ' + $p.Profile)), (New-Object System.Text.UTF8Encoding $false))
+                $n++; Emit ('  ' + $p.Browser + ' (' + $p.Profile + ')')
+            } catch { Emit ('  ' + $p.Browser + ': ' + $_.Exception.Message) }
+        }
+        $ff = Join-Path $env:APPDATA 'Mozilla\Firefox\Profiles'
+        if (Test-Path -LiteralPath $ff) {
+            foreach ($pr in @(Get-ChildItem -LiteralPath $ff -Directory -ErrorAction SilentlyContinue)) {
+                $bb = Join-Path $pr.FullName 'bookmarkbackups'
+                if (Test-Path -LiteralPath $bb) { $sub = Join-Path $bd ('Firefox\' + $pr.Name); [void](New-Item -ItemType Directory -Force -Path $sub); Copy-Item -Path (Join-Path $bb '*') -Destination $sub -Force -ErrorAction SilentlyContinue; $n++; Emit ('  Firefox (' + $pr.Name + ')') }
+            }
+        }
+        if ($n -gt 0) { [void]$done.Add('закладки (' + $n + ')'); $man.items += 'browsers' } else { Emit '  закладок не найдено' }
+    }
+    if ($opt['apps']) {
+        Invoke-Stage 'Список программ' 30
+        $progs = @(Get-InstalledPrograms)
+        $lines = @('Программы на ' + $env:COMPUTERNAME + ' (' + (Get-Date -Format 'dd.MM.yyyy') + '): ' + $progs.Count, '') + @($progs | ForEach-Object { $_.Name + $(if ($_.Ver) { '  ' + $_.Ver } else { '' }) })
+        [IO.File]::WriteAllLines((Join-Path $dir 'Программы.txt'), $lines, (New-Object System.Text.UTF8Encoding $true))
+        Emit ('  программ в списке: ' + $progs.Count)
+        $wg = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'; if (-not (Test-Path -LiteralPath $wg)) { $c = Get-Command winget -ErrorAction SilentlyContinue; if ($c) { $wg = $c.Source } else { $wg = '' } }
+        if ($wg) {
+            $r = Invoke-Tool $wg @('export', '-o', (Join-Path $dir 'apps.json'), '--accept-source-agreements', '--disable-interactivity')
+            if (Test-Path -LiteralPath (Join-Path $dir 'apps.json')) {
+                $cnt = 0; try { $cnt = @(([IO.File]::ReadAllText((Join-Path $dir 'apps.json')) | ConvertFrom-Json).Sources | ForEach-Object { $_.Packages }).Count } catch {}
+                Emit ('  из них можно поставить заново автоматически (winget): ' + $cnt)
+            }
+        } else { Emit '  winget нет: программы придётся ставить вручную по списку' }
+        [void]$done.Add('список программ'); $man.items += 'apps'
+    }
+    $i = 0
+    foreach ($k in @($fold.Keys)) {
+        if (-not $opt[$k]) { continue }
+        $src = $fold[$k][1]; $i++
+        Invoke-Stage ($fold[$k][0]) (35 + $i * 10)
+        if (-not $src -or -not (Test-Path -LiteralPath $src)) { Emit '  папки нет'; continue }
+        if ($Cancel.Stop) { break }
+        $dst = Join-Path $dir ('files\' + $k)
+        $r = Invoke-Tool 'robocopy.exe' @($src, $dst, '/E', '/R:1', '/W:1', '/XJ', '/MT:8', '/NFL', '/NDL', '/NP', '/NJH', '/XF', 'desktop.ini', 'Thumbs.db')
+        if ($r.Code -lt 8) { Emit ('  скопировано: ' + [math]::Round((Get-FolderBytes $dst) / 1GB, 2) + ' ГБ'); [void]$done.Add($fold[$k][0]); $man.items += $k }
+        else { Emit ('  часть файлов не скопировалась (код ' + $r.Code + ')'); foreach ($l in @($r.Text -split "`n" | Where-Object { $_ -match 'ERROR|ОШИБКА' } | Select-Object -First 5)) { Emit ('    ' + $l.Trim()) }; [void]$fail.Add($fold[$k][0]) }
+    }
+    $man.saved = @($done)
+    [IO.File]::WriteAllText((Join-Path $dir 'syswell-move.json'), ($man | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllLines((Join-Path $dir 'Прочитай меня.txt'), @(
+        'Это копия, сделанная Syswell перед переустановкой Windows.',
+        'После переустановки запустите Syswell, режим Pro, плитка «Переезд», кнопка «Вернуть всё».',
+        'Syswell сам найдёт эту папку и вернёт драйверы, Wi-Fi, файлы, закладки и программы.',
+        '', 'Закладки можно вернуть и вручную: в браузере «Импорт закладок» из файла HTML в папке browsers.'), (New-Object System.Text.UTF8Encoding $true))
+    Emit-Data ('MOVEDIR|' + $dir)
+    if ($fail.Count -eq 0) { Verdict 'ok' ('Всё сохранено: ' + ($done -join ', ') + '. Папка: ' + $dir + '. Теперь можно переустанавливать Windows. Не сохраняйте эту папку на диск C:, его очистят.') }
+    else { Verdict 'warn' ('Сохранено: ' + ($done -join ', ') + '. Не получилось: ' + ($fail -join ', ') + '. Папка: ' + $dir) }
+}
+function Invoke-MoveRestore([string]$dir, [string]$what) {
+    $opt = @{}; foreach ($w in ($what -split ',')) { if ($w) { $opt[$w.Trim()] = $true } }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Verdict 'bad' ('В папке ' + $dir + ' нет копии Syswell.'); return }
+    $done = New-Object System.Collections.ArrayList; $fail = New-Object System.Collections.ArrayList
+    $wd = Join-Path $dir 'wifi'
+    if ($opt['wifi'] -and (Test-Path -LiteralPath $wd)) {
+        Invoke-Stage 'Пароли Wi-Fi' 5; $n = 0
+        foreach ($x in @(Get-ChildItem -LiteralPath $wd -Filter '*.xml' -ErrorAction SilentlyContinue)) { $r = Invoke-Tool 'netsh.exe' @('wlan', 'add', 'profile', ('filename=' + $x.FullName), 'user=all'); if ($r.Code -eq 0) { $n++ } }
+        Emit ('  добавлено сетей: ' + $n); if ($n -gt 0) { [void]$done.Add('Wi-Fi (' + $n + ')') }
+    }
+    $dd = Join-Path $dir 'drivers'
+    if ($opt['drivers'] -and (Test-Path -LiteralPath $dd)) {
+        Invoke-Stage 'Драйверы' 15
+        $r = Invoke-Tool 'pnputil.exe' @('/add-driver', (Join-Path $dd '*.inf'), '/subdirs', '/install')
+        $added = ([regex]::Matches($r.Text, '(?im)^\s*(Added driver packages|Добавлено пакетов драйверов|Total driver packages|Всего пакетов драйверов)\s*:\s*(\d+)') | ForEach-Object { $_.Groups[1].Value + ': ' + $_.Groups[2].Value }) -join ', '
+        Emit ('  ' + $(if ($added) { $added } else { 'код ' + $r.Code }))
+        if ($r.Code -eq 0 -or $r.Code -eq 3010 -or $r.Code -eq 259) { [void]$done.Add('драйверы') } else { [void]$fail.Add('часть драйверов') }
+    }
+    $fold = Get-MoveFolders; $i = 0
+    foreach ($k in @($fold.Keys)) {
+        $src = Join-Path $dir ('files\' + $k)
+        if (-not $opt[$k] -or -not (Test-Path -LiteralPath $src)) { continue }
+        $i++; Invoke-Stage ($fold[$k][0]) (25 + $i * 8)
+        if ($Cancel.Stop) { break }
+        # /XO: файлы, которые уже есть и новее, не перезаписываются.
+        $r = Invoke-Tool 'robocopy.exe' @($src, $fold[$k][1], '/E', '/R:1', '/W:1', '/XJ', '/XO', '/MT:8', '/NFL', '/NDL', '/NP', '/NJH')
+        if ($r.Code -lt 8) { Emit '  готово'; [void]$done.Add($fold[$k][0]) } else { Emit ('  часть файлов не вернулась (код ' + $r.Code + ')'); [void]$fail.Add($fold[$k][0]) }
+    }
+    $bd = Join-Path $dir 'browsers'
+    if ($opt['browsers'] -and (Test-Path -LiteralPath $bd)) {
+        Invoke-Stage 'Закладки браузеров' 80; $n = 0
+        $now = @{}; foreach ($p in @(Get-BrowserProfiles)) { $now[$p.Browser + '\' + $p.Profile] = $p }
+        foreach ($sv in @(Get-ChildItem -LiteralPath $bd -Recurse -Filter 'Bookmarks' -File -ErrorAction SilentlyContinue)) {
+            $key = $sv.Directory.Parent.Name + '\' + $sv.Directory.Name
+            $p = $now[$key]
+            if (-not $p) { Emit ('  ' + $key + ': браузер ещё не установлен или ни разу не открывался. Закладки можно импортировать из HTML-файла.'); continue }
+            if (Get-Process -Name $p.Proc -ErrorAction SilentlyContinue) { Emit ('  ' + $key + ': закройте браузер и повторите (или импортируйте HTML-файл).'); continue }
+            $dst = Join-Path $p.Dir 'Bookmarks'
+            if (Test-Path -LiteralPath $dst) { Copy-Item -LiteralPath $dst -Destination ($dst + '.syswell-old') -Force -ErrorAction SilentlyContinue }
+            try { Copy-Item -LiteralPath $sv.FullName -Destination $dst -Force -ErrorAction Stop; Remove-Item -LiteralPath (Join-Path $p.Dir 'Bookmarks.bak') -Force -ErrorAction SilentlyContinue; $n++; Emit ('  ' + $key + ': закладки возвращены') } catch { Emit ('  ' + $key + ': ' + $_.Exception.Message) }
+        }
+        if ($n -gt 0) { [void]$done.Add('закладки (' + $n + ')') }
+    }
+    $aj = Join-Path $dir 'apps.json'
+    if ($opt['apps'] -and (Test-Path -LiteralPath $aj)) {
+        Invoke-Stage 'Установка программ (может занять долго)' 85
+        $wg = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'; if (-not (Test-Path -LiteralPath $wg)) { $c = Get-Command winget -ErrorAction SilentlyContinue; if ($c) { $wg = $c.Source } else { $wg = '' } }
+        if (-not $wg) { Emit '  winget нет: установите «Установщик приложений» из Microsoft Store или поставьте программы по списку Программы.txt.'; [void]$fail.Add('программы') }
+        else {
+            Run-Exe $wg @('import', '-i', $aj, '--accept-package-agreements', '--accept-source-agreements', '--ignore-unavailable', '--ignore-versions', '--disable-interactivity') 'utf8'
+            [void]$done.Add('программы')
+        }
+    }
+    $kf = Join-Path $dir 'Ключ Windows.txt'
+    if (Test-Path -LiteralPath $kf) { Emit ''; Emit 'Ключ Windows (на случай, если она не активируется сама):'; foreach ($l in @([IO.File]::ReadAllLines($kf) | Where-Object { $_ -match 'Ключ' -and $_ -match ':' })) { Emit ('  ' + $l) } }
+    if ($fail.Count -eq 0) { Verdict 'ok' ('Возвращено: ' + ($done -join ', ') + '. Для драйверов может понадобиться перезагрузка.') }
+    else { Verdict 'warn' ('Возвращено: ' + ($done -join ', ') + '. Не получилось: ' + ($fail -join ', ') + '. Подробности в журнале.') }
+}
+
+# ------------------------------------------------------------------------------------
+#  Паспорт компьютера: всё о ПК в одном файле (для инвентаризации)
+# ------------------------------------------------------------------------------------
+function Get-PassportData {
+    $s = New-Object System.Collections.ArrayList
+    function Add-Sec([string]$name) { $o = @{ Name = $name; Rows = (New-Object System.Collections.ArrayList) }; [void]$s.Add($o); return $o }
+    function Add-Row($sec, [string]$k, $v, [string]$lvl = '') { if ($null -ne $v -and [string]$v -ne '') { [void]$sec.Rows.Add(@{ K = $k; V = ([string]$v).Trim(); L = $lvl }) } }
+    $flat = [ordered]@{}
+
+    $g = Add-Sec 'Компьютер'
+    try {
+        $cs = Get-CimInstance Win32_ComputerSystem
+        Add-Row $g 'Имя компьютера' $env:COMPUTERNAME; $flat['Имя'] = $env:COMPUTERNAME
+        Add-Row $g 'Домен или рабочая группа' $(if ($cs.PartOfDomain) { 'домен ' + $cs.Domain } else { 'рабочая группа ' + $cs.Workgroup })
+        Add-Row $g 'Производитель и модель' (([string]$cs.Manufacturer).Trim() + ' ' + ([string]$cs.Model).Trim()); $flat['Модель'] = (([string]$cs.Manufacturer).Trim() + ' ' + ([string]$cs.Model).Trim())
+        Add-Row $g 'Пользователь' ($env:USERDOMAIN + '\' + $env:USERNAME)
+    } catch {}
+    try { $b = Get-CimInstance Win32_BIOS; $sn = ([string]$b.SerialNumber).Trim(); Add-Row $g 'Серийный номер' $sn; $flat['Серийный номер'] = $sn; Add-Row $g 'BIOS' ([string]$b.SMBIOSBIOSVersion + $(try { ' от ' + $b.ReleaseDate.ToString('dd.MM.yyyy') } catch { '' })) } catch {}
+    try { $bb = Get-CimInstance Win32_BaseBoard; Add-Row $g 'Материнская плата' (([string]$bb.Manufacturer).Trim() + ' ' + ([string]$bb.Product).Trim() + $(if (([string]$bb.SerialNumber).Trim()) { ', S/N ' + ([string]$bb.SerialNumber).Trim() } else { '' })) } catch {}
+    try { $uuid = [string](Get-CimInstance Win32_ComputerSystemProduct).UUID; Add-Row $g 'UUID' $uuid } catch {}
+    try { $sb2 = Confirm-SecureBootUEFI -ErrorAction Stop; Add-Row $g 'Безопасная загрузка' $(if ($sb2) { 'включена' } else { 'выключена' }) } catch { Add-Row $g 'Безопасная загрузка' 'не поддерживается (BIOS) или нет прав' }
+    try { $tpm = Get-CimInstance -Namespace root/cimv2/Security/MicrosoftTpm -ClassName Win32_Tpm -ErrorAction Stop; if ($tpm) { Add-Row $g 'TPM' ('версия ' + (([string]$tpm.SpecVersion) -split ',')[0] + $(if ($tpm.IsEnabled_InitialValue) { ', включён' } else { ', выключен' })) } else { Add-Row $g 'TPM' 'нет' } } catch {}
+
+    $g = Add-Sec 'Процессор и память'
+    try { $cpu = @(Get-CimInstance Win32_Processor)[0]; Add-Row $g 'Процессор' (([string]$cpu.Name).Trim()); Add-Row $g 'Ядра и потоки' ([string]$cpu.NumberOfCores + ' / ' + $cpu.NumberOfLogicalProcessors); $flat['Процессор'] = ([string]$cpu.Name).Trim() } catch {}
+    try {
+        $mods = @(Get-CimInstance Win32_PhysicalMemory); $tot = [math]::Round((($mods | Measure-Object Capacity -Sum).Sum) / 1GB)
+        Add-Row $g 'Оперативная память' ([string]$tot + ' ГБ'); $flat['ОЗУ, ГБ'] = $tot
+        $slots = 0; try { $slots = [int](@(Get-CimInstance Win32_PhysicalMemoryArray)[0].MemoryDevices) } catch {}
+        Add-Row $g 'Занято слотов' ([string]$mods.Count + $(if ($slots) { ' из ' + $slots } else { '' }))
+        $i = 0; foreach ($m in $mods) { $i++; Add-Row $g ('Модуль ' + $i) ([string][math]::Round($m.Capacity / 1GB) + ' ГБ, ' + $(if ($m.ConfiguredClockSpeed) { [string]$m.ConfiguredClockSpeed + ' МГц, ' } else { '' }) + ([string]$m.Manufacturer).Trim() + ' ' + ([string]$m.PartNumber).Trim() + ', ' + [string]$m.DeviceLocator) }
+    } catch {}
+
+    $g = Add-Sec 'Диски'
+    $dl = @()
+    try {
+        foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object DeviceId)) {
+            $lvl = 'ok'; if ([string]$d.HealthStatus -ne 'Healthy') { $lvl = 'bad' }
+            $extra = ''
+            try {
+                $rc = $d | Get-StorageReliabilityCounter -ErrorAction Stop
+                if ($null -ne $rc.Wear) { $extra += ', износ ' + $rc.Wear + '%'; if ($rc.Wear -ge 80) { $lvl = 'warn' } }
+                if ($rc.PowerOnHours) { $extra += ', наработка ' + $rc.PowerOnHours + ' ч' }
+                if ($rc.Temperature) { $extra += ', ' + $rc.Temperature + ' °C' }
+                if ($rc.ReadErrorsUncorrected -gt 0) { $extra += ', неисправимых ошибок чтения: ' + $rc.ReadErrorsUncorrected; $lvl = 'bad' }
+            } catch {}
+            $t = [string]$d.FriendlyName + ', ' + $d.MediaType + ' ' + $d.BusType + ', ' + [math]::Round($d.Size / 1GB) + ' ГБ, ' + $(if ($lvl -eq 'bad') { 'НЕИСПРАВЕН' } else { 'исправен' }) + $extra
+            Add-Row $g ('Диск ' + $d.DeviceId) $t $lvl
+            $dl += ([string]$d.FriendlyName + ' ' + [math]::Round($d.Size / 1GB) + ' ГБ')
+        }
+    } catch {}
+    $flat['Диски'] = ($dl -join '; ')
+    try { foreach ($v in @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' })) { $pf = $v.AvailableFreeSpace / [math]::Max(1, $v.TotalSize); Add-Row $g ('Раздел ' + $v.Name.TrimEnd('\')) ([string][math]::Round($v.AvailableFreeSpace / 1GB, 1) + ' ГБ свободно из ' + [math]::Round($v.TotalSize / 1GB, 1) + ' ГБ') $(if ($pf -lt 0.1) { 'warn' } else { '' }) } } catch {}
+
+    # 2.2: шифрование дисков и ключи восстановления
+    $g = Add-Sec 'Шифрование BitLocker'
+    try {
+        $bl = @(Get-BitLockerInfo); $flat['BitLocker'] = (Format-BitLockerShort $bl); $global:PassportBl = $bl
+        foreach ($v in $bl) {
+            Add-Row $g ('Диск ' + $v.Drive) $v.Text $v.Lvl
+            foreach ($k in @($v.Keys)) { if ($global:PassportBlKeys) { Add-Row $g ('Ключ восстановления ' + $v.Drive) ($k.Key + '   (ID ключа ' + $k.Id + ')') 'warn' } else { Add-Row $g ('ID ключа ' + $v.Drive) $k.Id } }
+            if (-not $v.KeysRead -and $v.State -in 'on', 'paused', 'encrypting', 'waiting') { Add-Row $g ('Ключ восстановления ' + $v.Drive) 'виден только при запуске Syswell от имени администратора' 'warn' }
+        }
+        if (@($bl | Where-Object { @($_.Keys).Count }).Count -and $global:PassportBlKeys) { Add-Row $g 'Важно' 'Это ключ от данных компьютера: храните распечатку или файл отдельно от ПК, не пересылайте в мессенджерах.' 'warn' }
+    } catch {}
+
+    $g = Add-Sec 'Видео и мониторы'
+    try { foreach ($v in @(Get-CimInstance Win32_VideoController)) { Add-Row $g 'Видеокарта' ([string]$v.Name + $(if ($v.AdapterRAM -gt 0) { ', ' + [math]::Round($v.AdapterRAM / 1GB, 1) + ' ГБ' } else { '' }) + ', драйвер ' + $v.DriverVersion) } } catch {}
+    try {
+        foreach ($m in @(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction Stop)) {
+            $dec = { param($a) (($a | Where-Object { $_ -gt 0 } | ForEach-Object { [char]$_ }) -join '').Trim() }
+            Add-Row $g 'Монитор' ((& $dec $m.ManufacturerName) + ' ' + (& $dec $m.UserFriendlyName) + $(if ((& $dec $m.SerialNumberID)) { ', S/N ' + (& $dec $m.SerialNumberID) } else { '' }) + ', выпуск ' + $m.YearOfManufacture)
+        }
+    } catch {}
+
+    $g = Add-Sec 'Windows и лицензия'
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem
+        Add-Row $g 'Windows' ([string]$os.Caption + ', ' + $os.OSArchitecture); $flat['Windows'] = [string]$os.Caption
+        $dv = ''; try { $dv = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name DisplayVersion -ErrorAction Stop).DisplayVersion } catch {}
+        Add-Row $g 'Версия и сборка' (($dv + ' ' + $os.BuildNumber).Trim())
+        Add-Row $g 'Установлена' $os.InstallDate.ToString('dd.MM.yyyy')
+        Add-Row $g 'Последнее включение' $os.LastBootUpTime.ToString('dd.MM.yyyy HH:mm')
+    } catch {}
+    try {
+        $k = Get-WindowsKeys
+        if ($k['Активация']) { Add-Row $g 'Активация' $k['Активация'] $(if ($k['Активация'] -like 'не*') { 'warn' } else { 'ok' }); $flat['Активация'] = $k['Активация'] }
+        if ($k['Ключ из BIOS (вшит производителем)']) { Add-Row $g 'Ключ в BIOS' $k['Ключ из BIOS (вшит производителем)'] }
+        if ($k['Ключ установленной Windows']) { Add-Row $g 'Ключ Windows' $k['Ключ установленной Windows'] }
+    } catch {}
+    try {
+        $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop | ForEach-Object { [string]$_.displayName })
+        if ($av.Count) { Add-Row $g 'Антивирус' ($av -join ', ') }
+    } catch {}
+    try { $ofc = @(Get-InstalledPrograms | Where-Object { $_.Name -match '^Microsoft (Office|365)' -and $_.Name -notmatch 'Proof|Shared|MUI|Language|Click-to-Run' } | ForEach-Object { $_.Name }); if ($ofc.Count) { Add-Row $g 'Office' (($ofc | Select-Object -First 2) -join ', ') } } catch {}
+
+    $g = Add-Sec 'Сеть'
+    try {
+        foreach ($n in @(Get-NetAdapter -Physical -ErrorAction Stop)) {
+            $ip = ''; try { $ip = (@(Get-NetIPAddress -InterfaceIndex $n.ifIndex -AddressFamily IPv4 -ErrorAction Stop) | ForEach-Object { $_.IPAddress }) -join ', ' } catch {}
+            Add-Row $g ([string]$n.Name) ([string]$n.InterfaceDescription + ', MAC ' + $n.MacAddress + $(if ($n.Status -eq 'Up') { ', ' + $n.LinkSpeed + $(if ($ip) { ', IP ' + $ip } else { '' }) } else { ', не подключён' }))
+            if ($n.Status -eq 'Up' -and -not $flat['MAC']) { $flat['MAC'] = [string]$n.MacAddress; $flat['IP'] = $ip }
+        }
+    } catch {}
+
+    $g = Add-Sec 'Прочее'
+    try {
+        $bat = @(Get-CimInstance Win32_Battery)
+        if ($bat.Count) {
+            $full = $null; $des = $null
+            try { $full = @(Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -ErrorAction Stop)[0].FullChargedCapacity; $des = @(Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -ErrorAction Stop)[0].DesignedCapacity } catch {}
+            if ($full -and $des) { $h = [int](100 * $full / $des); Add-Row $g 'Батарея' ('держит ' + $h + '% от новой') $(if ($h -lt 60) { 'warn' } else { '' }) } else { Add-Row $g 'Батарея' ('есть, заряд ' + $bat[0].EstimatedChargeRemaining + '%') }
+        }
+    } catch {}
+    try { foreach ($p in @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax|Факс' })) { Add-Row $g 'Принтер' ([string]$p.Name + $(if ($p.Default) { ' (по умолчанию)' } else { '' })) } } catch {}
+    try {
+        $certs = @(Get-ChildItem Cert:\CurrentUser\My -ErrorAction Stop | Where-Object { $_.NotAfter -gt (Get-Date).AddYears(-1) })
+        foreach ($c in $certs | Select-Object -First 6) { $cn = ([regex]::Match($c.Subject, 'CN=([^,]+)').Groups[1].Value); Add-Row $g 'Сертификат' ($cn + ', до ' + $c.NotAfter.ToString('dd.MM.yyyy')) $(if ($c.NotAfter -lt (Get-Date)) { 'bad' } elseif ($c.NotAfter -lt (Get-Date).AddDays(30)) { 'warn' } else { '' }) }
+    } catch {}
+    try { Add-Row $g 'Установлено программ' (@(Get-InstalledPrograms).Count) } catch {}
+    return @{ Sections = $s; Flat = $flat }
+}
+function Invoke-PcPassport([string]$version, [string]$csvPath, [bool]$blKeys = $true) {
+    $global:PassportBlKeys = $blKeys
+    Emit 'Собираю паспорт компьютера...'
+    $p = Get-PassportData
+    $css = 'body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:24px}.c{background:#111513;border:1px solid #1E2622;border-radius:12px;padding:16px 22px;max-width:980px;margin:0 auto 14px}h1{color:#3DDC84;font-size:24px;margin:0 0 4px}h2{font-size:16px;color:#3DDC84;margin:0 0 10px}.s{color:#7F9A8B;font-size:13px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{overflow-wrap:anywhere;word-break:break-word;padding:5px 8px;border-top:1px solid #1E2622;vertical-align:top;font-size:14px}td.k{color:#9FB5A8;width:230px}.ok{color:#3DDC84}.warn{color:#F5A524}.bad{color:#E5484D}@media print{body{background:#fff;color:#000}.c{background:#fff;border-color:#ccc}td.k{color:#444}h1,h2{color:#000}}'
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Паспорт ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</title><style>' + $css + '</style></head><body>')
+    [void]$sb.Append('<div class="c"><h1>Паспорт компьютера ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</h1><div class="s">Составлен ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Syswell ' + [System.Net.WebUtility]::HtmlEncode($version) + '. Можно распечатать (Ctrl+P).</div></div>')
+    foreach ($sec in $p.Sections) {
+        if ($sec.Rows.Count -eq 0) { continue }
+        [void]$sb.Append('<div class="c"><h2>' + [System.Net.WebUtility]::HtmlEncode($sec.Name) + '</h2><table>')
+        foreach ($r in $sec.Rows) { Emit ('  ' + $r.K + ': ' + $r.V); [void]$sb.Append('<tr><td class="k">' + [System.Net.WebUtility]::HtmlEncode($r.K) + '</td><td class="' + $r.L + '">' + [System.Net.WebUtility]::HtmlEncode($r.V) + '</td></tr>') }
+        [void]$sb.Append('</table></div>')
+    }
+    [void]$sb.Append('</body></html>')
+    $desk = [Environment]::GetFolderPath('Desktop')
+    $f = Join-Path $desk ('Паспорт ПК ' + $env:COMPUTERNAME + ' ' + (Get-Date -Format 'yyyy-MM-dd') + '.html')
+    [IO.File]::WriteAllText($f, $sb.ToString(), (New-Object System.Text.UTF8Encoding $false))
+    Emit-Data ('PASSPORT|' + $f)
+    $csvMsg = ''
+    if ($csvPath) {
+        try {
+            $flat = $p.Flat; $flat['Дата'] = (Get-Date).ToString('dd.MM.yyyy')
+            $cols = @('Имя', 'Модель', 'Серийный номер', 'Процессор', 'ОЗУ, ГБ', 'Диски', 'Windows', 'Активация', 'MAC', 'IP', 'Дата', 'BitLocker')
+            $q = { param($v) '"' + ([string]$v).Replace('"', '""') + '"' }
+            $line = ($cols | ForEach-Object { & $q $flat[$_] }) -join ';'
+            $lines = @()
+            if (Test-Path -LiteralPath $csvPath) {
+                # Строка этого ПК заменяется, а не дублируется.
+                $lines = @([IO.File]::ReadAllLines($csvPath, [Text.Encoding]::UTF8) | Where-Object { $_ -notlike ('"' + $env:COMPUTERNAME + '";*') })
+            }
+            if ($lines.Count -eq 0) { $lines = @(($cols | ForEach-Object { & $q $_ }) -join ';') }
+            elseif ($lines[0] -notmatch 'BitLocker') { $lines[0] = ($cols | ForEach-Object { & $q $_ }) -join ';' }
+            $lines += $line
+            [IO.File]::WriteAllLines($csvPath, $lines, (New-Object System.Text.UTF8Encoding $true))
+            $csvMsg = ' Строка добавлена в общий список: ' + $csvPath + ' (ПК в списке: ' + ($lines.Count - 1) + ').'
+        } catch { $csvMsg = ' Общий список не обновлён: ' + $_.Exception.Message }
+    }
+    $blMsg = ''
+    try { $nk = 0; foreach ($v in @($global:PassportBl)) { $nk += @($v.Keys).Count }; if ($nk -and $blKeys) { $sn = ''; try { $sn = [string]$p.Flat['Серийный номер'] } catch {}; [void](Save-BitLockerKeys $env:COMPUTERNAME $global:PassportBl $sn); $blMsg = ' В паспорте есть ключ восстановления BitLocker: храните его отдельно от этого ПК.' } } catch {}
+    Verdict 'ok' ('Паспорт сохранён на Рабочем столе: ' + (Split-Path $f -Leaf) + '.' + $csvMsg + $blMsg)
+}
+
+# Самопроверка новых функций (вызывается из -SelfTest): ничего не меняет в системе, временные файлы удаляются.
+function Test-NewFeatures {
+    try {
+        $p = Get-PassportData; $n = 0; foreach ($s in $p.Sections) { $n += $s.Rows.Count }
+        Emit ('ST|паспорт: разделов ' + $p.Sections.Count + ', строк ' + $n + ', модель: ' + $p.Flat['Модель'] + ', S/N: ' + $p.Flat['Серийный номер'])
+        if ($n -lt 12) { Emit ('STBAD|паспорт: слишком мало сведений (' + $n + ')') }
+    } catch { Emit ('STBAD|паспорт: ' + $_.Exception.Message) }
+    try { $k = Get-WindowsKeys; Emit ('ST|лицензия: ' + (@($k.Keys) -join ', ')) } catch { Emit ('STBAD|ключ Windows: ' + $_.Exception.Message) }
+    try {
+        $js = '{"roots":{"bookmark_bar":{"type":"folder","name":"Панель","children":[{"type":"url","name":"A & <b>","url":"https://a.kz/?x=1&y=2"},{"type":"folder","name":"Папка","children":[{"type":"url","name":"B","url":"https://b.kz"}]}]},"other":{"type":"folder","name":"Другие","children":[]}}}' | ConvertFrom-Json
+        $h = ConvertTo-BookmarksHtml $js 'тест'
+        if ($h -notmatch 'A &amp; &lt;b&gt;' -or $h -notmatch 'x=1&amp;y=2' -or $h -notmatch '<H3>Папка</H3>' -or $h -notmatch 'https://b.kz') { Emit 'STBAD|закладки: HTML собран неправильно' }
+        $bp = @(Get-BrowserProfiles); $ok = 0
+        foreach ($x in $bp) { $src = Join-Path $x.Dir 'Bookmarks'; if (Test-Path -LiteralPath $src) { $hh = ConvertTo-BookmarksHtml ([IO.File]::ReadAllText($src) | ConvertFrom-Json) 't'; if ($hh -match '<DL>') { $ok++ } } }
+        Emit ('ST|закладки: профилей браузеров ' + $bp.Count + ', прочитано ' + $ok)
+    } catch { Emit ('STBAD|закладки: ' + $_.Exception.Message) }
+    try {
+        $tzs = Get-KzTzState; $fr = @(Get-KkFontReport); $el = @(Get-WEdsList)
+        $fok = @($fr | Where-Object { $_.State -eq 'ok' }).Count
+        Emit ('ST|Казахстан: пояс ' + $tzs.Id + ' (UTC+' + $tzs.Off.TotalHours + ', KZ: ' + $tzs.Kz + '), казахская раскладка: ' + (Test-KkLayout) + ', шрифтов с казахскими буквами ' + $fok + ' из ' + $fr.Count + ', сроков ЭЦП: ' + $el.Count)
+        if ($fr.Count -ne 7) { Emit 'STBAD|казахские шрифты: проверка не сработала' }
+        if ($fok -eq 0) { Emit 'STBAD|казахские шрифты: ни в одном шрифте не нашлись казахские буквы (проверка сломана?)' }
+    } catch { Emit ('STBAD|Казахстан (пояс, шрифты, ЭЦП): ' + $_.Exception.Message) }
+    try { $pr = @(Get-InstalledPrograms); Emit ('ST|программ найдено: ' + $pr.Count); if ($pr.Count -lt 3) { Emit 'STBAD|список программ пуст' } } catch { Emit ('STBAD|программы: ' + $_.Exception.Message) }
+    try { $f = Get-MoveFolders; foreach ($k in 'desktop', 'documents') { if (-not (Test-Path -LiteralPath $f[$k][1])) { Emit ('STBAD|переезд: нет папки ' + $f[$k][1]) } } } catch { Emit ('STBAD|папки: ' + $_.Exception.Message) }
+    Test-Features22
+    # Не в %TEMP%: очистка временных файлов (своя или чужая), запущенная в это же время, удалила бы папку теста.
+    $tmp = Join-Path $env:LOCALAPPDATA ('Syswell\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    try {
+        # Копирование папок: robocopy в пределах TEMP.
+        $a = Join-Path $tmp 'src\sub'; [void](New-Item -ItemType Directory -Force -Path $a)
+        [IO.File]::WriteAllText((Join-Path $a 'файл.txt'), 'тест')
+        $r = Invoke-Tool 'robocopy.exe' @((Join-Path $tmp 'src'), (Join-Path $tmp 'dst'), '/E', '/R:1', '/W:1', '/XJ', '/MT:8', '/NFL', '/NDL', '/NP', '/NJH')
+        if ($r.Code -ge 8 -or -not (Test-Path -LiteralPath (Join-Path $tmp 'dst\sub\файл.txt'))) { Emit ('STBAD|robocopy: код ' + $r.Code) }
+        # Сохранение для переезда (ключ, закладки, список программ) во временную папку.
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        Invoke-MoveSave $tmp 'key,browsers,apps'
+        $d = @(Get-ChildItem -LiteralPath $tmp -Directory -Filter 'Syswell-*')[0]
+        if (-not $d) { Emit 'STBAD|переезд: папка копии не создана' }
+        else {
+            foreach ($f in 'syswell-move.json', 'Ключ Windows.txt', 'Программы.txt', 'Прочитай меня.txt') { if (-not (Test-Path -LiteralPath (Join-Path $d.FullName $f))) { Emit ('STBAD|переезд: нет файла ' + $f) } }
+            $man = [IO.File]::ReadAllText((Join-Path $d.FullName 'syswell-move.json')) | ConvertFrom-Json
+            Emit ('ST|переезд, сохранение: ' + (@($man.saved) -join ', ') + ' за ' + $sw.ElapsedMilliseconds + ' мс')
+        }
+    } catch { Emit ('STBAD|переезд: ' + $_.Exception.Message) }
+    finally { try { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop } catch {} }
+}
+
+# ==================== 2.2: BitLocker, сброс браузера, реклама Windows, журнал отмены ====================
+
+# --- Журнал «Отменить за сегодня»: изменения, которые не откатывает точка восстановления
+#     (профили браузеров, приложения Магазина), и все изменения, если точку создать не удалось. ---
+function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:LOCALAPPDATA ('Syswell\undo\' + $day.ToString('yyyy-MM-dd'))) }
+function Add-UndoJournal([string]$title, [string]$code) {
+    if (-not $code -or -not $code.Trim()) { return }
+    try {
+        $d = Get-UndoJournalDir; [void](New-Item -ItemType Directory -Force -Path $d -ErrorAction Stop)
+        $f = Join-Path $d ((Get-Date).ToString('HHmmss_fff') + '.json')
+        $o = [ordered]@{ title = $title; time = (Get-Date).ToString('HH:mm'); code = $code }
+        [IO.File]::WriteAllText($f, ($o | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false))
+    } catch { Emit ('Журнал отмены не записан: ' + $_.Exception.Message) }
+}
+function Get-UndoJournal([datetime]$day = (Get-Date)) {
+    $d = Get-UndoJournalDir $day
+    if (-not (Test-Path -LiteralPath $d)) { return @() }
+    $r = @()
+    foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+        try { $j = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json; $r += , @{ File = $f.FullName; Title = [string]$j.title; Time = [string]$j.time; Code = [string]$j.code } } catch {}
+    }
+    return $r
+}
+# Отменяет записи журнала за сегодня, новые первыми. Возвращает число отменённых записей.
+function Invoke-UndoJournal {
+    $n = 0
+    foreach ($e in @(Get-UndoJournal)) {
+        Emit ('Отменяю: ' + $e.Title + ' (' + $e.Time + ')')
+        try { $out = & ([scriptblock]::Create($e.Code)) 2>&1; foreach ($l in @($out)) { if ($null -ne $l -and [string]$l) { Emit ('  ' + [string]$l) } }; $n++ }
+        catch { Emit ('  Не получилось: ' + $_.Exception.Message) }
+        try { Move-Item -LiteralPath $e.File -Destination ($e.File + '.done') -Force -ErrorAction Stop } catch {}
+    }
+    return $n
+}
+function ConvertTo-PsLiteral($v) {
+    if ($null -eq $v) { return '$null' }
+    if ($v -is [byte[]]) { return '([byte[]](' + (($v | ForEach-Object { [string]$_ }) -join ',') + '))' }
+    if ($v -is [string[]]) { return '@(' + (($v | ForEach-Object { "'" + ([string]$_).Replace("'", "''") + "'" }) -join ',') + ')' }
+    if ($v -is [int] -or $v -is [long] -or $v -is [uint32] -or $v -is [uint64]) { return [string]$v }
+    return "'" + ([string]$v).Replace("'", "''") + "'"
+}
+# Записывает значение реестра и возвращает строку PowerShell, которая вернёт прежнее состояние.
+function Set-RegWithUndo([string]$path, [string]$name, $value, [string]$kind = 'DWord') {
+    $undo = ''
+    $had = $false; $old = $null; $oldKind = 'DWord'
+    try {
+        $k = Get-Item -LiteralPath $path -ErrorAction Stop
+        if (@($k.GetValueNames()) -contains $name) { $had = $true; $old = $k.GetValue($name, $null, 'DoNotExpandEnvironmentNames'); $oldKind = [string]$k.GetValueKind($name) }
+    } catch {}
+    $pq = "'" + $path.Replace("'", "''") + "'"; $nq = "'" + $name.Replace("'", "''") + "'"
+    if ($had) { $undo = 'Set-ItemProperty -LiteralPath ' + $pq + ' -Name ' + $nq + ' -Value ' + (ConvertTo-PsLiteral $old) + ' -Type ' + $oldKind + ' -ErrorAction SilentlyContinue' }
+    else { $undo = 'Remove-ItemProperty -LiteralPath ' + $pq + ' -Name ' + $nq + ' -ErrorAction SilentlyContinue' }
+    if ($had -and [string]$old -eq [string]$value) { return '' }
+    if (-not (Test-Path -LiteralPath $path)) { [void](New-Item -Path $path -Force -ErrorAction Stop) }
+    New-ItemProperty -LiteralPath $path -Name $name -Value $value -PropertyType $kind -Force -ErrorAction Stop | Out-Null
+    return $undo
+}
+
+# ------------------------------------------------------------------------------------
+#  BitLocker: состояние шифрования и ключи восстановления
+# ------------------------------------------------------------------------------------
+function Get-BitLockerInfo {
+    # Возвращает список дисков: Drive, State (on, off, encrypting, decrypting, paused, waiting, none, unknown), Text, Lvl, Keys (@{ Id; Key }), KeysRead.
+    $list = New-Object System.Collections.ArrayList
+    $vols = $null
+    if (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue) { try { $vols = @(Get-BitLockerVolume -ErrorAction Stop) } catch { $vols = $null } }
+    if ($vols) {
+        foreach ($v in @($vols | Sort-Object MountPoint)) {
+            $mp = ([string]$v.MountPoint).TrimEnd('\')
+            if ($mp -notmatch '^[A-Za-z]:$') { continue }
+            $vs = [string]$v.VolumeStatus; $ps = [string]$v.ProtectionStatus; $pct = [double]$v.EncryptionPercentage
+            $keys = @(); foreach ($kp in @($v.KeyProtector)) { if ([string]$kp.KeyProtectorType -eq 'RecoveryPassword' -and [string]$kp.RecoveryPassword) { $keys += , @{ Id = ([string]$kp.KeyProtectorId).Trim('{', '}'); Key = [string]$kp.RecoveryPassword } } }
+            $kinds = @($v.KeyProtector | ForEach-Object { [string]$_.KeyProtectorType } | Select-Object -Unique)
+            $st = 'unknown'; $lvl = ''
+            switch -Wildcard ($vs) {
+                'FullyDecrypted' { $st = 'off' }
+                'FullyEncrypted' { if ($ps -eq 'On') { $st = 'on' } elseif ($kinds.Count -eq 0 -or ($kinds.Count -eq 1 -and $kinds[0] -eq 'Tpm')) { $st = 'waiting' } else { $st = 'paused' } }
+                'EncryptionInProgress' { $st = 'encrypting' }
+                'EncryptionPaused' { $st = 'encrypting' }
+                'DecryptionInProgress' { $st = 'decrypting' }
+                'DecryptionPaused' { $st = 'decrypting' }
+            }
+            $m = ''; if ([string]$v.EncryptionMethod -and [string]$v.EncryptionMethod -ne 'None') { $m = ' (' + [string]$v.EncryptionMethod + ')' }
+            switch ($st) {
+                'on' { $t = 'зашифрован' + $m + ', защита включена'; $lvl = 'ok' }
+                'off' { $t = 'не зашифрован' }
+                'paused' { $t = 'зашифрован' + $m + ', но защита приостановлена (ключ хранится открыто, включите защиту)'; $lvl = 'warn' }
+                'waiting' { $t = 'шифрование устройства ожидает активации: данные зашифрованы, но ключ ещё нигде не сохранён'; $lvl = 'warn' }
+                'encrypting' { $t = 'идёт шифрование: ' + [math]::Round($pct) + '%'; $lvl = 'warn' }
+                'decrypting' { $t = 'идёт расшифровка: ' + [math]::Round($pct) + '%'; $lvl = 'warn' }
+                default { $t = 'состояние: ' + $vs + ', защита ' + $ps }
+            }
+            if ($st -in 'on', 'paused', 'encrypting' -and $keys.Count -eq 0) { $t += '. Ключа восстановления (48 цифр) нет: если ПК попросит ключ, данные не вернуть'; $lvl = 'bad' }
+            [void]$list.Add(@{ Drive = $mp; State = $st; Text = $t; Lvl = $lvl; Keys = $keys; KeysRead = $true; Pct = $pct })
+        }
+        return $list
+    }
+    # Без прав администратора: состояние видно через свойства диска в Проводнике, ключи - нет.
+    try {
+        $sh = New-Object -ComObject Shell.Application
+        $pc = $sh.NameSpace(17)
+        foreach ($d in @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' })) {
+            $mp = $d.Name.TrimEnd('\')
+            $p = $null; try { $p = $pc.ParseName($d.Name).ExtendedProperty('System.Volume.BitLockerProtection') } catch {}
+            if ($null -eq $p) { continue }
+            $st = 'unknown'; $lvl = ''
+            switch ([int]$p) { 1 { $st = 'on' } 3 { $st = 'encrypting' } 5 { $st = 'paused' } 6 { $st = 'on' } 2 { $st = 'off' } 4 { $st = 'decrypting' } 8 { $st = 'waiting' } 0 { $st = 'none' } }
+            switch ($st) {
+                'on' { $t = 'зашифрован, защита включена'; $lvl = 'ok' }
+                'off' { $t = 'не зашифрован' }
+                'paused' { $t = 'зашифрован, защита приостановлена'; $lvl = 'warn' }
+                'waiting' { $t = 'шифрование устройства ожидает активации'; $lvl = 'warn' }
+                'encrypting' { $t = 'идёт шифрование'; $lvl = 'warn' }
+                'decrypting' { $t = 'идёт расшифровка'; $lvl = 'warn' }
+                'none' { $t = 'BitLocker не поддерживается' }
+                default { $t = 'состояние неизвестно (' + $p + ')' }
+            }
+            [void]$list.Add(@{ Drive = $mp; State = $st; Text = $t; Lvl = $lvl; Keys = @(); KeysRead = $false; Pct = -1 })
+        }
+    } catch {}
+    return $list
+}
+function Format-BitLockerShort($bl) {
+    $parts = @(); foreach ($v in @($bl)) { $parts += ($v.Drive + ' ' + $(switch ($v.State) { 'on' { 'зашифрован' } 'off' { 'нет' } 'paused' { 'приостановлен' } 'waiting' { 'ожидает активации' } 'encrypting' { 'шифруется' } 'decrypting' { 'расшифровывается' } default { [string]$v.State } }) + $(if (@($v.Keys).Count) { ', ключ есть' } elseif ($v.State -in 'on', 'paused', 'encrypting' -and $v.KeysRead) { ', КЛЮЧА НЕТ' } else { '' })) }
+    if (-not $parts.Count) { return 'нет данных' }
+    return ($parts -join '; ')
+}
+# Хранилище ключей на этом ПК (на главном ПК сюда попадают ключи со всех обслуженных ПК).
+function Get-BitLockerStorePath { return (Join-Path $env:LOCALAPPDATA 'Syswell\Ключи BitLocker\Ключи BitLocker.csv') }
+function Save-BitLockerKeys([string]$pc, $bl, [string]$serial = '', [string]$path = '') {
+    if (-not $path) { $path = Get-BitLockerStorePath }
+    $rows = @(); foreach ($v in @($bl)) { foreach ($k in @($v.Keys)) { $rows += , @($pc, $v.Drive, $k.Id, $k.Key, $serial) } }
+    if (-not $rows.Count) { return 0 }
+    $q = { param($s) '"' + ([string]$s).Replace('"', '""') + '"' }
+    $head = (@('Компьютер', 'Диск', 'ID ключа', 'Ключ восстановления', 'Серийный номер', 'Сохранён') | ForEach-Object { & $q $_ }) -join ';'
+    $dir = Split-Path $path; [void](New-Item -ItemType Directory -Force -Path $dir)
+    $lines = @()
+    if (Test-Path -LiteralPath $path) { $lines = @([IO.File]::ReadAllLines($path, [Text.Encoding]::UTF8) | Select-Object -Skip 1) }
+    foreach ($r in $rows) { $lines = @($lines | Where-Object { $_ -notlike ('*"' + $r[2] + '"*') }) }
+    foreach ($r in $rows) { $lines += ((@($r[0], $r[1], $r[2], $r[3], $r[4], (Get-Date).ToString('dd.MM.yyyy HH:mm')) | ForEach-Object { & $q $_ }) -join ';') }
+    [IO.File]::WriteAllLines($path, [string[]](@($head) + @($lines | Sort-Object)), (New-Object System.Text.UTF8Encoding $true))
+    # Файл с ключами - только для текущего пользователя, SYSTEM и администраторов.
+    try { [void](& icacls.exe $dir /inheritance:r /grant:r ('*S-1-5-18:(OI)(CI)F') ('*S-1-5-32-544:(OI)(CI)F') ($env:USERDOMAIN + '\' + $env:USERNAME + ':(OI)(CI)F') 2>&1) } catch {}
+    return $rows.Count
+}
+function Invoke-BitLockerCheck([string]$saveDir = '') {
+    $global:Worst = 0
+    Emit 'Проверка шифрования дисков BitLocker. Ничего не меняется.'
+    $bl = @(Get-BitLockerInfo)
+    if (-not $bl.Count) { Verdict 'info' 'Не удалось узнать состояние BitLocker: на этой версии Windows (например, Home без шифрования устройства) его может не быть.'; return }
+    foreach ($v in $bl) { Mark $(if ($v.Lvl -eq 'bad') { 'bad' } elseif ($v.Lvl -eq 'warn') { 'warn' } elseif ($v.Lvl -eq 'ok') { 'ok' } else { 'info' }) ('Диск ' + $v.Drive + ': ' + $v.Text) }
+    $enc = @($bl | Where-Object { $_.State -in 'on', 'paused', 'encrypting', 'waiting' })
+    if (-not $enc.Count) { Verdict 'ok' 'Диски не зашифрованы BitLocker: ключ восстановления не нужен.'; return }
+    if (-not @($bl | Where-Object { $_.KeysRead }).Count) { Verdict 'warn' 'Диски зашифрованы. Чтобы увидеть и сохранить ключ восстановления, запустите проверку от имени администратора.'; return }
+    $n = 0; foreach ($v in $bl) { $n += @($v.Keys).Count }
+    if (-not $n) { Verdict 'bad' 'Диск зашифрован, но ключа восстановления нет. Если Windows однажды попросит ключ (после обновления BIOS или замены деталей), данные будут потеряны. Добавьте ключ: Параметры - Конфиденциальность и защита - Шифрование устройства, или manage-bde -protectors -add C: -RecoveryPassword.'; return }
+    $serial = ''; try { $serial = ([string](Get-CimInstance Win32_BIOS).SerialNumber).Trim() } catch {}
+    $saved = Save-BitLockerKeys $env:COMPUTERNAME $bl $serial
+    Emit ('Ключи сохранены в хранилище Syswell на этом ПК: ' + (Get-BitLockerStorePath))
+    if (-not $saveDir) { $saveDir = [Environment]::GetFolderPath('Desktop') }
+    $f = Join-Path $saveDir ('Ключ BitLocker ' + $env:COMPUTERNAME + '.txt')
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine('Ключи восстановления BitLocker компьютера ' + $env:COMPUTERNAME + $(if ($serial) { ' (S/N ' + $serial + ')' } else { '' }))
+    [void]$sb.AppendLine('Сохранены ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Syswell.')
+    [void]$sb.AppendLine('')
+    foreach ($v in $bl) { foreach ($k in @($v.Keys)) { [void]$sb.AppendLine('Диск ' + $v.Drive + '   ID ключа: ' + $k.Id); [void]$sb.AppendLine('Ключ восстановления: ' + $k.Key); [void]$sb.AppendLine('') } }
+    [void]$sb.AppendLine('Если при включении ПК синий экран просит ключ BitLocker, найдите строку с таким же ID ключа (первые 8 знаков показаны на экране) и введите 48 цифр.')
+    [void]$sb.AppendLine('Храните этот файл НЕ на этом компьютере: распечатайте его или перенесите на флешку, затем удалите с Рабочего стола.')
+    try { [IO.File]::WriteAllText($f, $sb.ToString(), (New-Object System.Text.UTF8Encoding $true)); Emit-Data ('BLKEY|' + $f) } catch { Emit ('Файл с ключом не сохранён: ' + $_.Exception.Message); $f = '' }
+    $msg = 'Ключей восстановления: ' + $saved + '.'
+    if ($f) { $msg += ' Файл «' + (Split-Path $f -Leaf) + '» на Рабочем столе: распечатайте его или перенесите на флешку и удалите с этого ПК.' }
+    if ($global:Worst -ge 1) { Verdict 'warn' ($msg + ' Есть замечания по шифрованию, смотрите журнал.') } else { Verdict 'ok' $msg }
+}
+# Для сетевого обслуживания: файл с ключами для главного ПК (читают только SYSTEM и администраторы).
+function Invoke-BitLockerExport([string]$path) {
+    try {
+        $bl = @(Get-BitLockerInfo)
+        $o = [ordered]@{ pc = $env:COMPUTERNAME; serial = ''; time = (Get-Date).ToString('dd.MM.yyyy HH:mm'); vols = @($bl | ForEach-Object { [ordered]@{ d = $_.Drive; s = $_.State; t = $_.Text; keys = @($_.Keys | ForEach-Object { [ordered]@{ id = $_.Id; key = $_.Key } }) } }) }
+        try { $o.serial = ([string](Get-CimInstance Win32_BIOS).SerialNumber).Trim() } catch {}
+        [IO.File]::WriteAllText($path, ($o | ConvertTo-Json -Depth 6 -Compress), (New-Object System.Text.UTF8Encoding $false))
+        try { [void](& icacls.exe $path /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' 2>&1) } catch {}
+        Emit ('BitLocker: ' + (Format-BitLockerShort $bl))
+    } catch { Emit ('BitLocker: ' + $_.Exception.Message) }
+}
+# Главный ПК: ключи из папки отчёта ПК переносятся в хранилище, файл в папке отчёта удаляется.
+function Import-BitLockerReport([string]$dest) {
+    $f = Join-Path $dest 'bitlocker.json'
+    if (-not (Test-Path -LiteralPath $f)) { return '' }
+    try {
+        $j = [IO.File]::ReadAllText($f) | ConvertFrom-Json
+        $bl = @(); foreach ($v in @($j.vols)) { $bl += , @{ Drive = [string]$v.d; State = [string]$v.s; Text = [string]$v.t; KeysRead = $true; Keys = @(@($v.keys) | Where-Object { $_ } | ForEach-Object { @{ Id = [string]$_.id; Key = [string]$_.key } }) } }
+        [void](Save-BitLockerKeys ([string]$j.pc) $bl ([string]$j.serial))
+        Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+        return (Format-BitLockerShort $bl)
+    } catch { return ('ошибка: ' + $_.Exception.Message) }
+}
+
+# ------------------------------------------------------------------------------------
+#  Сброс браузера: стартовые страницы, поиск, навязанные расширения и ярлыки
+# ------------------------------------------------------------------------------------
+$global:BrResetDefs = @(
+    @{ Id = 'chrome'; Name = 'Google Chrome'; Data = 'Google\Chrome\User Data'; Proc = @('chrome'); Exe = @('Google\Chrome\Application\chrome.exe'); Pol = 'SOFTWARE\Policies\Google\Chrome'; Ext = @('SOFTWARE\Google\Chrome\Extensions', 'SOFTWARE\WOW6432Node\Google\Chrome\Extensions') },
+    @{ Id = 'edge'; Name = 'Microsoft Edge'; Data = 'Microsoft\Edge\User Data'; Proc = @('msedge'); Exe = @('Microsoft\Edge\Application\msedge.exe'); Pol = 'SOFTWARE\Policies\Microsoft\Edge'; Ext = @('SOFTWARE\Microsoft\Edge\Extensions', 'SOFTWARE\WOW6432Node\Microsoft\Edge\Extensions') },
+    @{ Id = 'yandex'; Name = 'Яндекс Браузер'; Data = 'Yandex\YandexBrowser\User Data'; Proc = @('browser'); Exe = @('Yandex\YandexBrowser\Application\browser.exe'); Pol = 'SOFTWARE\Policies\YandexBrowser'; Ext = @('SOFTWARE\Yandex\YandexBrowser\Extensions', 'SOFTWARE\WOW6432Node\Yandex\YandexBrowser\Extensions') }
+)
+# Магазины расширений: всё, что установлено не из них (и не самим браузером), считается навязанным.
+$global:BrStoreUrls = '(?i)^https://(clients2\.google\.com/service/update2/crx|edge\.microsoft\.com/extensionwebstorebase/|[\w\.-]*yandex\.(ru|net|kz|com)/|[\w\.-]*\.yandex\.net/|extension-updates\.opera\.com/|[\w\.-]*opera\.com/)'
+$global:BrPolicyValues = @('HomepageLocation', 'HomepageIsNewTabPage', 'RestoreOnStartup', 'NewTabPageLocation', 'ExtensionSettings', 'DefaultSearchProviderEnabled', 'DefaultSearchProviderName', 'DefaultSearchProviderKeyword', 'DefaultSearchProviderSearchURL', 'DefaultSearchProviderSuggestURL', 'DefaultSearchProviderIconURL', 'DefaultSearchProviderEncodings', 'DefaultSearchProviderNewTabURL', 'DefaultSearchProviderImageURL')
+$global:BrPolicyKeys = @('ExtensionInstallForcelist', 'RestoreOnStartupURLs', 'ExtensionInstallSources')
+
+# JSON настроек браузера: словари .NET (регистр ключей и пустые ключи сохраняются, в отличие от ConvertFrom-Json).
+function Read-JsonDict([string]$path) {
+    $t = [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
+    if ($PSVersionTable.PSVersion.Major -ge 6) { return ($t | ConvertFrom-Json -AsHashtable -Depth 1000) }
+    Add-Type -AssemblyName System.Web.Extensions
+    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue; $js.RecursionLimit = 1000
+    return $js.DeserializeObject($t)
+}
+function Write-JsonDict([string]$path, $obj) {
+    if ($PSVersionTable.PSVersion.Major -ge 6) { $t = $obj | ConvertTo-Json -Depth 100 -Compress }
+    else { Add-Type -AssemblyName System.Web.Extensions; $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue; $js.RecursionLimit = 1000; $t = $js.Serialize($obj) }
+    [IO.File]::WriteAllText($path, $t, (New-Object System.Text.UTF8Encoding $false))
+}
+function Get-DictPath($d, [string]$dotted) {
+    $cur = $d
+    foreach ($p in $dotted.Split('.')) { if ($cur -is [System.Collections.IDictionary] -and $cur.ContainsKey($p)) { $cur = $cur[$p] } else { return $null } }
+    return $cur
+}
+function Remove-DictPath($d, [string]$dotted) {
+    $parts = $dotted.Split('.'); $cur = $d
+    for ($i = 0; $i -lt $parts.Count - 1; $i++) { if ($cur -is [System.Collections.IDictionary] -and $cur.ContainsKey($parts[$i])) { $cur = $cur[$parts[$i]] } else { return $false } }
+    if ($cur -is [System.Collections.IDictionary] -and $cur.ContainsKey($parts[-1])) { [void]$cur.Remove($parts[-1]); return $true }
+    return $false
+}
+# Чистит один профиль (папка с Preferences). Возвращает список изменений. $dry - только посмотреть.
+function Reset-BrowserProfile([string]$dir, [bool]$dry = $false) {
+    $changes = New-Object System.Collections.ArrayList
+    $files = @('Preferences', 'Secure Preferences') | ForEach-Object { Join-Path $dir $_ } | Where-Object { Test-Path -LiteralPath $_ }
+    $docs = @{}; foreach ($f in $files) { try { $docs[$f] = Read-JsonDict $f } catch { [void]$changes.Add('не прочитан ' + (Split-Path $f -Leaf) + ': ' + $_.Exception.Message) } }
+    if (-not $docs.Count) { return $changes }
+    $removeIds = New-Object System.Collections.ArrayList
+    # Расширения: оставляем установленные из магазина, встроенные и корпоративные; остальные - навязанные.
+    foreach ($f in @($docs.Keys)) {
+        $set = Get-DictPath $docs[$f] 'extensions.settings'
+        if (-not ($set -is [System.Collections.IDictionary])) { continue }
+        foreach ($id in @($set.Keys)) {
+            $e = $set[$id]; if (-not ($e -is [System.Collections.IDictionary])) { continue }
+            $loc = 0; try { $loc = [int]$e['location'] } catch {}
+            if ($loc -in 5, 10, 7, 9) { continue }
+            $name = ''; $upd = ''
+            $man = $e['manifest']; if ($man -is [System.Collections.IDictionary]) { $name = [string]$man['name']; $upd = [string]$man['update_url'] }
+            $ver = ''; if ($man -is [System.Collections.IDictionary]) { $ver = [string]$man['version'] }
+            $mf = $null; $edir = Join-Path $dir ('Extensions\' + $id)
+            if (-not $upd -or -not $name) {
+                try { $mf = @(Get-ChildItem -LiteralPath $edir -Directory -ErrorAction Stop | Sort-Object LastWriteTime -Descending)[0]; if ($mf) { $mj = [IO.File]::ReadAllText((Join-Path $mf.FullName 'manifest.json')) | ConvertFrom-Json; if (-not $upd) { $upd = [string]$mj.update_url }; if (-not $name) { $name = [string]$mj.name } } } catch {}
+            }
+            if ($name -like '__MSG_*') { $name = '' }
+            if ([bool]$e['was_installed_by_default'] -or [bool]$e['was_installed_by_oem']) { continue }
+            $bad = $false; $why = ''
+            if ($loc -in 2, 3, 6) { $bad = $true; $why = 'установлено другой программой' }
+            elseif ($loc -in 4, 8) { $bad = $true; $why = 'загружено из папки, не из магазина' }
+            elseif ($loc -eq 1 -and $upd -and $upd -notmatch $global:BrStoreUrls) { $bad = $true; $why = 'обновляется не из магазина: ' + $upd }
+            elseif ($loc -eq 1 -and -not $upd -and (Test-Path -LiteralPath $edir)) { $bad = $true; $why = 'установлено не из магазина' }
+            if ($bad -and -not $removeIds.Contains($id)) { [void]$removeIds.Add($id); [void]$changes.Add('расширение ' + $(if ($name) { '«' + $name + '» ' } else { '' }) + '(' + $id + '): ' + $why) }
+        }
+    }
+    # Стартовые страницы, домашняя страница, поиск.
+    $startSet = $false
+    foreach ($f in @($docs.Keys)) {
+        $d = $docs[$f]
+        $urls = @(Get-DictPath $d 'session.startup_urls' | Where-Object { $_ })
+        $ros = Get-DictPath $d 'session.restore_on_startup'
+        if ($urls.Count -or ($null -ne $ros -and [int]$ros -eq 4)) { if (-not $startSet) { [void]$changes.Add('стартовые страницы: ' + $(if ($urls.Count) { ($urls | Select-Object -First 3) -join ', ' } else { 'заданы' }) + ' -> как при установке') }; $startSet = $true }
+        $hp = [string](Get-DictPath $d 'homepage')
+        if ($hp -and $hp -notmatch '^(chrome|edge|browser)://') { [void]$changes.Add('домашняя страница: ' + $hp + ' -> как при установке') }
+        $sp = Get-DictPath $d 'default_search_provider_data.template_url_data'
+        if ($sp -is [System.Collections.IDictionary] -and [string]$sp['url']) { [void]$changes.Add('поиск по умолчанию: ' + [string]$sp['short_name'] + ' (' + ([string]$sp['url']).Split('?')[0] + ') -> как при установке') }
+    }
+    if ($dry) { return $changes }
+    $paths = @('session.startup_urls', 'homepage', 'homepage_is_newtabpage', 'default_search_provider_data', 'default_search_provider', 'pinned_tabs')
+    foreach ($f in @($docs.Keys)) {
+        $d = $docs[$f]; $ch = $false
+        $ros = Get-DictPath $d 'session.restore_on_startup'
+        if ($null -ne $ros -and [int]$ros -eq 4) { if (Remove-DictPath $d 'session.restore_on_startup') { $ch = $true } }
+        foreach ($p in $paths) { if (Remove-DictPath $d $p) { $ch = $true } }
+        foreach ($id in $removeIds) { if (Remove-DictPath $d ('extensions.settings.' + $id)) { $ch = $true } }
+        # Подписи (MAC) убранных значений: без них браузер принимает значения по умолчанию молча.
+        $macs = Get-DictPath $d 'protection.macs'
+        if ($macs -is [System.Collections.IDictionary]) {
+            foreach ($p in @('session.restore_on_startup', 'session.startup_urls', 'homepage', 'homepage_is_newtabpage', 'default_search_provider_data.template_url_data', 'pinned_tabs')) { if ($p -ne 'session.restore_on_startup' -or ($null -ne $ros -and [int]$ros -eq 4)) { if (Remove-DictPath $macs $p) { $ch = $true } } }
+            foreach ($id in $removeIds) { if (Remove-DictPath $macs ('extensions.settings.' + $id)) { $ch = $true } }
+        }
+        if ($ch) { Write-JsonDict $f $d }
+    }
+    foreach ($id in $removeIds) { $edir = Join-Path $dir ('Extensions\' + $id); if (Test-Path -LiteralPath $edir) { try { Remove-Item -LiteralPath $edir -Recurse -Force -ErrorAction Stop } catch {} } }
+    return $changes
+}
+function Get-BrowserShortcuts {
+    $dirs = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('StartMenu'), [Environment]::GetFolderPath('CommonStartMenu'), (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch'))
+    $r = @()
+    try { $sh = New-Object -ComObject WScript.Shell } catch { return $r }
+    foreach ($d in $dirs) {
+        if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter '*.lnk' -Recurse -File -ErrorAction SilentlyContinue)) {
+            try { $l = $sh.CreateShortcut($f.FullName); $r += , @{ Path = $f.FullName; Name = $f.BaseName; Target = [string]$l.TargetPath; Args = [string]$l.Arguments; Lnk = $l } } catch {}
+        }
+    }
+    return $r
+}
+function Get-CleanBrowserArgs([string]$a) {
+    # Оставляем только выбор профиля; адреса сайтов и подгрузка расширений из папок убираются.
+    $keep = @([regex]::Matches($a, '--profile-directory=("[^"]*"|\S+)') | ForEach-Object { $_.Value })
+    return ($keep -join ' ')
+}
+function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
+    $global:Worst = 0
+    $defs = @($global:BrResetDefs | Where-Object { $which -eq 'all' -or ($which -split ',') -contains $_.Id })
+    $present = @($defs | Where-Object { Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA $_.Data) })
+    if (-not $present.Count) { Verdict 'info' 'Chrome, Edge и Яндекс Браузер на этом ПК не найдены (для текущего пользователя).'; return }
+    Emit ('Браузеры: ' + (($present | ForEach-Object { $_.Name }) -join ', ') + $(if ($dry) { '. Пробный прогон: ничего не меняется.' } else { '' }))
+    $inDomain = $false; try { $inDomain = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
+    $bk = Join-Path $env:LOCALAPPDATA ('Syswell\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
+    if (-not $dry) { [void](New-Item -ItemType Directory -Force -Path $bk) }
+    $undo = New-Object System.Collections.Generic.List[string]
+    $total = 0
+    foreach ($b in $present) {
+        Emit ''; Emit ('===== ' + $b.Name + ' =====')
+        $running = @(Get-Process -Name $b.Proc -ErrorAction SilentlyContinue)
+        if ($running.Count -and -not $dry) { Emit 'Закрываю браузер (открытые вкладки можно вернуть через Журнал, Ctrl+H)...'; $running | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
+        $n = 0
+        # 1. Настройки-политики, которые закрепляют стартовую страницу, поиск и расширения (их ставят рекламные программы).
+        foreach ($root in 'HKLM:\', 'HKCU:\') {
+            $pk = $root + $b.Pol
+            if (-not (Test-Path -LiteralPath $pk)) { continue }
+            $found = @()
+            try { $it = Get-Item -LiteralPath $pk; foreach ($v in $global:BrPolicyValues) { if (@($it.GetValueNames()) -contains $v) { $found += ($v + ' = ' + [string]$it.GetValue($v)) } } } catch {}
+            foreach ($sk in $global:BrPolicyKeys) { if (Test-Path -LiteralPath ($pk + '\' + $sk)) { $vals = @((Get-Item -LiteralPath ($pk + '\' + $sk)).GetValueNames() | ForEach-Object { [string](Get-Item -LiteralPath ($pk + '\' + $sk)).GetValue($_) }); if ($vals.Count) { $found += ($sk + ': ' + (($vals | Select-Object -First 3) -join ', ')) } } }
+            if (-not $found.Count) { continue }
+            foreach ($x in $found) { Emit ('  Закреплено настройкой (' + $root.TrimEnd(':\') + '): ' + $x) }
+            if ($inDomain) { Mark 'warn' 'Компьютер в домене: эти настройки могла задать организация, Syswell их не трогает. Обратитесь к администратору сети.'; continue }
+            if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать эти настройки, запустите Syswell от имени администратора.'; continue }
+            if ($dry) { $n += $found.Count; continue }
+            $reg = Join-Path $bk ($b.Id + '_policy_' + $root.Substring(0, 4) + '.reg')
+            [void](& reg.exe export ($root.Substring(0, 4) + '\' + $b.Pol) $reg /y 2>&1)
+            try {
+                $it = Get-Item -LiteralPath $pk
+                foreach ($v in $global:BrPolicyValues) { if (@($it.GetValueNames()) -contains $v) { Remove-ItemProperty -LiteralPath $pk -Name $v -ErrorAction Stop } }
+                foreach ($sk in $global:BrPolicyKeys) { if (Test-Path -LiteralPath ($pk + '\' + $sk)) { Remove-Item -LiteralPath ($pk + '\' + $sk) -Recurse -Force -ErrorAction Stop } }
+                $undo.Add("& reg.exe import '" + $reg.Replace("'", "''") + "' 2>`$null | Out-Null")
+                Mark 'ok' ('Закреплённые настройки убраны (' + $found.Count + ').'); $n += $found.Count
+            } catch { Mark 'warn' ('Не все настройки удалось убрать: ' + $_.Exception.Message) }
+        }
+        # 2. Расширения, которые другие программы прописали в реестре или в папке External Extensions.
+        $ei = 0
+        foreach ($ek in $b.Ext) {
+            $ei++
+            foreach ($root in 'HKLM:\', 'HKCU:\') {
+                $p = $root + $ek
+                if (-not (Test-Path -LiteralPath $p)) { continue }
+                $subs = @(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue)
+                if (-not $subs.Count) { continue }
+                Emit ('  Расширения, прописанные программами (' + $root.TrimEnd(':\') + '): ' + (($subs | ForEach-Object { $_.PSChildName }) -join ', '))
+                if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать их, запустите Syswell от имени администратора.'; continue }
+                if ($dry) { $n += $subs.Count; continue }
+                $reg = Join-Path $bk ($b.Id + '_ext_' + $root.Substring(0, 4) + '_' + $ei + '.reg')
+                [void](& reg.exe export ($root.Substring(0, 4) + '\' + $ek) $reg /y 2>&1)
+                foreach ($s in $subs) { try { Remove-Item -LiteralPath $s.PSPath -Recurse -Force -ErrorAction Stop; $n++ } catch {} }
+                $undo.Add("& reg.exe import '" + $reg.Replace("'", "''") + "' 2>`$null | Out-Null")
+            }
+        }
+        $ud = Join-Path (Join-Path $env:LOCALAPPDATA $b.Data) 'External Extensions'
+        if (Test-Path -LiteralPath $ud) {
+            $js = @(Get-ChildItem -LiteralPath $ud -Filter '*.json' -File -ErrorAction SilentlyContinue)
+            if ($js.Count) {
+                Emit ('  Расширения из папки External Extensions: ' + (($js | ForEach-Object { $_.BaseName }) -join ', ')); $n += $js.Count
+                if (-not $dry) { $to = Join-Path $bk ($b.Id + '_External Extensions'); [void](New-Item -ItemType Directory -Force -Path $to); foreach ($j in $js) { Move-Item -LiteralPath $j.FullName -Destination $to -Force -ErrorAction SilentlyContinue }; $undo.Add("Copy-Item -Path '" + ($to + '\*').Replace("'", "''") + "' -Destination '" + $ud.Replace("'", "''") + "' -Force -ErrorAction SilentlyContinue") }
+            }
+        }
+        # 3. Профили: стартовые страницы, домашняя страница, поиск, расширения не из магазина.
+        $root = Join-Path $env:LOCALAPPDATA $b.Data
+        $profs = @(); foreach ($d in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Default' -or $_.Name -like 'Profile *' })) { if (Test-Path -LiteralPath (Join-Path $d.FullName 'Preferences')) { $profs += $d } }
+        foreach ($pr in $profs) {
+            if (-not $dry) {
+                $to = Join-Path $bk ($b.Id + '\' + $pr.Name); [void](New-Item -ItemType Directory -Force -Path $to)
+                foreach ($fn in 'Preferences', 'Secure Preferences') { $src = Join-Path $pr.FullName $fn; if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination $to -Force } }
+                $undo.Add("Get-Process -Name '" + $b.Proc[0] + "' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1; Copy-Item -Path '" + ($to + '\*').Replace("'", "''") + "' -Destination '" + $pr.FullName.Replace("'", "''") + "' -Force -ErrorAction SilentlyContinue")
+            }
+            $ch = @(Reset-BrowserProfile $pr.FullName $dry)
+            foreach ($c in $ch) { Emit ('  Профиль «' + $pr.Name + '»: ' + $c) }
+            $n += $ch.Count
+        }
+        # 4. Ярлыки браузера с адресом сайта или подгрузкой расширения в строке запуска.
+        foreach ($s in @(Get-BrowserShortcuts)) {
+            $isB = ($b.Exe | Where-Object { $s.Target -like ('*\' + $_) }).Count -gt 0
+            if (-not $isB) { continue }
+            $clean = Get-CleanBrowserArgs $s.Args
+            if ($s.Args.Trim() -eq $clean) { continue }
+            Emit ('  Ярлык «' + $s.Name + '»: в строке запуска было «' + $s.Args + '»'); $n++
+            if ($dry) { continue }
+            try { $undo.Add("`$l = (New-Object -ComObject WScript.Shell).CreateShortcut('" + $s.Path.Replace("'", "''") + "'); `$l.Arguments = '" + $s.Args.Replace("'", "''") + "'; `$l.Save()"); $s.Lnk.Arguments = $clean; $s.Lnk.Save() } catch { Mark 'warn' ('Ярлык не исправлен: ' + $_.Exception.Message) }
+        }
+        if ($n -eq 0) { Mark 'ok' 'Ничего навязанного не найдено.' } elseif (-not $dry) { Mark 'ok' ('Исправлено: ' + $n + '.') } else { Mark 'warn' ('Будет исправлено: ' + $n + '.') }
+        $total += $n
+    }
+    if ($dry) { if ($total) { Verdict 'warn' ('Найдено навязанных настроек и расширений: ' + $total + '. Нажмите «Сбросить браузер», чтобы убрать их.') } else { Verdict 'ok' 'Браузеры в порядке: навязанных стартовых страниц, поиска и расширений нет.' }; return }
+    if ($undo.Count) {
+        $code = (@($undo) | Select-Object -Unique) -join "`n"
+        Undo $code
+        Add-UndoJournal 'сброс браузера' $code
+        Emit ('Резервная копия прежних настроек: ' + $bk)
+    } else { try { Remove-Item -LiteralPath $bk -Recurse -Force -ErrorAction SilentlyContinue } catch {} }
+    if ($total -eq 0) { Verdict 'ok' 'Браузеры уже в порядке: навязанных стартовых страниц, поиска и расширений не нашлось.' }
+    elseif ($global:Worst -ge 1) { Verdict 'warn' ('Исправлено: ' + $total + '. Часть настроек осталась, смотрите журнал.') }
+    else { Verdict 'ok' ('Браузер возвращён к обычным настройкам (исправлено: ' + $total + '). Закладки, пароли и история сохранены. Если браузер спросит про сброс настроек, согласитесь.') }
+}
+
+# ------------------------------------------------------------------------------------
+#  Реклама и мусор Windows: предустановленные игры, реклама в «Пуске», советы, Copilot, Recall
+# ------------------------------------------------------------------------------------
+$global:DebloatApps = @(
+    @('Microsoft.MicrosoftSolitaireCollection', 'Solitaire Collection (игры с рекламой)'), @('king.com.*', 'игры King (Candy Crush и др.)'),
+    @('*CandyCrush*', 'Candy Crush'), @('*BubbleWitch*', 'Bubble Witch'), @('*MarchofEmpires*', 'March of Empires'), @('*HiddenCity*', 'Hidden City'),
+    @('*DisneyMagicKingdoms*', 'Disney Magic Kingdoms'), @('*Asphalt8Airborne*', 'Asphalt 8'), @('*FarmVille*', 'FarmVille'), @('*RoyalRevolt*', 'Royal Revolt'),
+    @('Microsoft.MicrosoftOfficeHub', 'реклама Office («Microsoft 365»)'), @('Microsoft.Getstarted', '«Советы»'), @('Microsoft.BingNews', 'Новости (Bing)'),
+    @('Microsoft.549981C3F5F10', 'Кортана'), @('Microsoft.MixedReality.Portal', 'Портал смешанной реальности'), @('Clipchamp.Clipchamp', 'Clipchamp (реклама видеоредактора)')
+)
+$global:DebloatAiApps = @(@('Microsoft.Copilot', 'Copilot'), @('Microsoft.Windows.Ai.Copilot.Provider', 'Copilot (поставщик)'))
+function Get-DebloatTweaks([string]$opts) {
+    $cdm = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+    $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    $t = @()
+    if ($opts -match 'a') {
+        $t += , @($cdm, 'SilentInstalledAppsEnabled', 0, 'тихая установка игр и рекламных приложений')
+        $t += , @($cdm, 'PreInstalledAppsEnabled', 0, 'предложенные приложения')
+        $t += , @($cdm, 'OemPreInstalledAppsEnabled', 0, 'приложения производителя ПК')
+        $t += , @($cdm, 'SystemPaneSuggestionsEnabled', 0, 'реклама в «Пуске»')
+        $t += , @($cdm, 'SubscribedContent-338388Enabled', 0, 'предложения в «Пуске»')
+        $t += , @($adv, 'Start_IrisRecommendations', 0, 'рекомендации в «Пуске» (Windows 11)')
+        $t += , @($adv, 'Start_AccountNotifications', 0, 'уведомления учётной записи в «Пуске»')
+        $t += , @($adv, 'ShowSyncProviderNotifications', 0, 'реклама OneDrive и Microsoft 365 в Проводнике')
+        $t += , @($cdm, 'RotatingLockScreenOverlayEnabled', 0, 'реклама на экране блокировки')
+        $t += , @($cdm, 'SubscribedContent-338387Enabled', 0, 'факты и подсказки на экране блокировки')
+        $t += , @('HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', 'Enabled', 0, 'рекламный идентификатор')
+        $t += , @('HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings', 'IsDynamicSearchBoxEnabled', 0, 'картинки и новости в поиске')
+        if ($IsAdmin) { $t += , @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent', 'DisableWindowsConsumerFeatures', 1, 'установка рекламных приложений для новых пользователей') }
+    }
+    if ($opts -match 't') {
+        $t += , @($cdm, 'SoftLandingEnabled', 0, 'советы и подсказки Windows')
+        $t += , @($cdm, 'SubscribedContent-338389Enabled', 0, 'советы при работе с Windows')
+        $t += , @($cdm, 'SubscribedContent-310093Enabled', 0, 'экран «Добро пожаловать» после обновлений')
+        $t += , @($cdm, 'SubscribedContent-353694Enabled', 0, 'предложения в Параметрах')
+        $t += , @($cdm, 'SubscribedContent-353696Enabled', 0, 'предложения в Параметрах')
+        $t += , @($cdm, 'SubscribedContent-338393Enabled', 0, 'предложения в Параметрах')
+        $t += , @('HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement', 'ScoobeSystemSettingEnabled', 0, '«Давайте завершим настройку устройства»')
+        $t += , @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy', 'TailoredExperiencesWithDiagnosticDataEnabled', 0, 'персональные советы и реклама по диагностическим данным')
+    }
+    if ($opts -match 'c') {
+        $t += , @('HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot', 'TurnOffWindowsCopilot', 1, 'Copilot в Windows')
+        $t += , @($adv, 'ShowCopilotButton', 0, 'кнопка Copilot на панели задач')
+        if ($IsAdmin) { $t += , @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot', 'TurnOffWindowsCopilot', 1, 'Copilot для всех пользователей') }
+    }
+    if ($opts -match 'r') {
+        $t += , @('HKCU:\Software\Policies\Microsoft\Windows\WindowsAI', 'DisableAIDataAnalysis', 1, 'Recall (снимки экрана для поиска)')
+        if ($IsAdmin) { $t += , @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI', 'DisableAIDataAnalysis', 1, 'Recall для всех пользователей'); $t += , @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI', 'AllowRecallEnablement', 0, 'включение Recall') }
+    }
+    return $t
+}
+function Get-DebloatAppList([string]$opts) {
+    $defs = @(); if ($opts -match 'a') { $defs += $global:DebloatApps }; if ($opts -match 'c') { $defs += $global:DebloatAiApps }
+    $found = @(); $seen = @{}
+    foreach ($d in $defs) { foreach ($p in @(Get-AppxPackage -Name $d[0] -ErrorAction SilentlyContinue)) { if (-not $seen.ContainsKey($p.PackageFullName) -and -not $p.NonRemovable) { $seen[$p.PackageFullName] = 1; $found += , @{ Pkg = $p; Title = $d[1] } } } }
+    return $found
+}
+# opts: a - приложения и реклама, t - советы, c - Copilot, r - Recall. dry - только показать.
+function Invoke-Debloat([string]$opts = 'at', [bool]$dry = $false) {
+    $global:Worst = 0
+    Emit $(if ($dry) { 'Поиск рекламы и лишних приложений Windows: только чтение, ничего не меняется.' } else { 'Убираю рекламу и лишние приложения Windows. Всё можно вернуть кнопкой «Отменить изменения за сегодня».' })
+    $undo = New-Object System.Collections.Generic.List[string]
+    $nApps = 0; $nSet = 0
+    $apps = @(Get-DebloatAppList $opts)
+    if ($apps.Count) {
+        Emit ''; Emit ('Приложения (' + $apps.Count + '):')
+        foreach ($a in $apps) {
+            $p = $a.Pkg
+            if ($dry) { Mark 'warn' ($a.Title + ' - ' + $p.Name); $nApps++; continue }
+            $fam = $p.PackageFamilyName; $nm = $p.Name
+            try {
+                Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop
+                $undo.Add("foreach (`$q in @(Get-AppxPackage -AllUsers -Name '" + $nm + "' -ErrorAction SilentlyContinue)) { try { Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path `$q.InstallLocation 'AppxManifest.xml') -ErrorAction Stop } catch {} }; if (-not (Get-AppxPackage -Name '" + $nm + "' -ErrorAction SilentlyContinue)) { 'Приложение " + $nm + " вернуть не удалось: установите его из Microsoft Store.' }")
+                Mark 'ok' ('Удалено: ' + $a.Title); $nApps++
+            } catch { Mark 'warn' ('Не удалено: ' + $a.Title + ' - ' + $_.Exception.Message) }
+        }
+    } else { Emit ''; Mark 'ok' 'Рекламных игр и лишних приложений не найдено.' }
+    Emit ''; Emit 'Реклама, советы и предложения:'
+    foreach ($tw in @(Get-DebloatTweaks $opts)) {
+        $cur = $null; try { $cur = (Get-ItemProperty -LiteralPath $tw[0] -Name $tw[1] -ErrorAction Stop).($tw[1]) } catch {}
+        if ($null -ne $cur -and [int]$cur -eq [int]$tw[2]) { continue }
+        if ($dry) { Mark 'warn' ('включено: ' + $tw[3]); $nSet++; continue }
+        try { $u = Set-RegWithUndo $tw[0] $tw[1] $tw[2]; if ($u) { $undo.Add($u) }; Mark 'ok' ('выключено: ' + $tw[3]); $nSet++ } catch { Mark 'warn' ('не выключено: ' + $tw[3] + ' - ' + $_.Exception.Message) }
+    }
+    if ($opts -match 'r') {
+        $f = $null; try { $f = Get-WindowsOptionalFeature -Online -FeatureName 'Recall' -ErrorAction Stop } catch {}
+        if ($f -and [string]$f.State -eq 'Enabled') {
+            if ($dry) { Mark 'warn' 'Компонент Recall установлен' ; $nSet++ }
+            elseif (-not $IsAdmin) { Mark 'warn' 'Чтобы удалить компонент Recall, нужны права администратора.' }
+            else { try { [void](Disable-WindowsOptionalFeature -Online -FeatureName 'Recall' -NoRestart -ErrorAction Stop); $undo.Add("Enable-WindowsOptionalFeature -Online -FeatureName 'Recall' -NoRestart -ErrorAction SilentlyContinue | Out-Null"); Mark 'ok' 'Компонент Recall выключен (окончательно после перезагрузки).'; $nSet++ } catch { Mark 'warn' ('Recall: ' + $_.Exception.Message) } }
+        } elseif ($f) { Mark 'ok' 'Компонент Recall выключен.' }
+    }
+    if ($nSet -eq 0 -and $opts -notmatch 'r') { Mark 'ok' 'Реклама и советы уже выключены.' }
+    if ($dry) {
+        if ($nApps + $nSet) { Verdict 'warn' ('Найдено: приложений ' + $nApps + ', рекламных настроек ' + $nSet + '. Нажмите «Убрать рекламу и мусор», чтобы выключить их.') } else { Verdict 'ok' 'Реклама и лишние приложения Windows не найдены.' }
+        return
+    }
+    if ($undo.Count) {
+        $undo.Add('Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue')
+        $code = @($undo) -join "`n"
+        Undo $code; Add-UndoJournal 'реклама и лишние приложения Windows' $code
+        Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+    }
+    if ($nApps + $nSet -eq 0) { Verdict 'ok' 'Реклама и лишние приложения уже убраны, менять нечего.' }
+    elseif ($global:Worst -ge 1) { Verdict 'warn' ('Удалено приложений: ' + $nApps + ', выключено рекламы и советов: ' + $nSet + '. Часть не получилась, смотрите журнал.') }
+    else { Verdict 'ok' ('Удалено приложений: ' + $nApps + ', выключено рекламы и советов: ' + $nSet + '. Вернуть всё: «Отменить изменения за сегодня».') }
+}
+
+# Самопроверка 2.2: ничего не меняет в системе (браузер и реестр проверяются на временных копиях).
+function Test-Features22 {
+    try { $bl = @(Get-BitLockerInfo); Emit ('ST|BitLocker: ' + (Format-BitLockerShort $bl) + $(if (@($bl | Where-Object { $_.KeysRead }).Count) { ' (ключи читаются)' } else { ' (без ключей: нужны права администратора)' })) } catch { Emit ('STBAD|BitLocker: ' + $_.Exception.Message) }
+    $tmp = Join-Path $env:LOCALAPPDATA ('Syswell\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    try {
+        $st = Join-Path $tmp 'store.csv'
+        $fake = @(@{ Drive = 'C:'; State = 'on'; Keys = @(@{ Id = 'AAAA-1111'; Key = '111111-222222-333333-444444-555555-666666-777777-888888' }) })
+        [void](New-Item -ItemType Directory -Force -Path $tmp)
+        [void](Save-BitLockerKeys 'ТЕСТ-ПК' $fake 'SN1' $st); [void](Save-BitLockerKeys 'ТЕСТ-ПК' $fake 'SN1' $st)
+        $ll = @([IO.File]::ReadAllLines($st, [Text.Encoding]::UTF8))
+        if ($ll.Count -ne 2 -or $ll[1] -notmatch '111111-222222') { Emit ('STBAD|ключи BitLocker: хранилище записано неправильно (' + $ll.Count + ' строк)') } else { Emit 'ST|ключи BitLocker: хранилище ok' }
+        # Профиль браузера с навязанными настройками.
+        $pd = Join-Path $tmp 'Default'; [void](New-Item -ItemType Directory -Force -Path (Join-Path $pd 'Extensions\badbadbadbadbadbadbadbadbadbadba\1.0'))
+        [IO.File]::WriteAllText((Join-Path $pd 'Extensions\badbadbadbadbadbadbadbadbadbadba\1.0\manifest.json'), '{"name":"Search Helper","version":"1.0","update_url":"https://ads.example.com/upd"}')
+        $pref = '{"homepage":"http://ads.example.com","homepage_is_newtabpage":false,"session":{"restore_on_startup":4,"startup_urls":["http://ads.example.com/start"]},"default_search_provider_data":{"template_url_data":{"short_name":"AdSearch","url":"http://ads.example.com/s?q={searchTerms}"}},"Case":1,"case":2,"":{"x":"пусто"},"extensions":{"settings":{"badbadbadbadbadbadbadbadbadbadba":{"location":1,"manifest":{"name":"Search Helper"}},"goodgoodgoodgoodgoodgoodgoodgood":{"location":1,"manifest":{"name":"AdBlock","update_url":"https://clients2.google.com/service/update2/crx"}},"compcompcompcompcompcompcompcomp":{"location":5}}},"bookmark_bar":{"show_on_all_tabs":true},"title":"Тест ü"}'
+        [IO.File]::WriteAllText((Join-Path $pd 'Preferences'), $pref, (New-Object System.Text.UTF8Encoding $false))
+        [IO.File]::WriteAllText((Join-Path $pd 'Secure Preferences'), '{"protection":{"macs":{"homepage":"AB","session":{"startup_urls":"CD","restore_on_startup":"EF"},"extensions":{"settings":{"badbadbadbadbadbadbadbadbadbadba":"11","goodgoodgoodgoodgoodgoodgoodgood":"22"}}},"super_mac":"X"}}', (New-Object System.Text.UTF8Encoding $false))
+        $dryCh = @(Reset-BrowserProfile $pd $true)
+        $ch = @(Reset-BrowserProfile $pd $false)
+        $d = Read-JsonDict (Join-Path $pd 'Preferences'); $s = Read-JsonDict (Join-Path $pd 'Secure Preferences')
+        $bad = @()
+        if ($dryCh.Count -ne 4) { $bad += 'пробный прогон нашёл ' + $dryCh.Count + ' из 4' }
+        if ($d.ContainsKey('homepage') -or (Get-DictPath $d 'session.startup_urls') -or (Get-DictPath $d 'default_search_provider_data')) { $bad += 'стартовая страница или поиск не сброшены' }
+        if (Get-DictPath $d 'extensions.settings.badbadbadbadbadbadbadbadbadbadba') { $bad += 'навязанное расширение осталось' }
+        if (-not (Get-DictPath $d 'extensions.settings.goodgoodgoodgoodgoodgoodgoodgood') -or -not (Get-DictPath $d 'extensions.settings.compcompcompcompcompcompcompcomp')) { $bad += 'удалено нужное расширение' }
+        if ([int]$d['Case'] -ne 1 -or [int]$d['case'] -ne 2 -or [string]$d['title'] -ne 'Тест ü' -or -not $d['bookmark_bar']['show_on_all_tabs']) { $bad += 'испорчены другие настройки' }
+        if ((Get-DictPath $s 'protection.macs.homepage') -or (Get-DictPath $s 'protection.macs.extensions.settings.badbadbadbadbadbadbadbadbadbadba') -or -not (Get-DictPath $s 'protection.macs.extensions.settings.goodgoodgoodgoodgoodgoodgoodgood')) { $bad += 'подписи настроек обработаны неправильно' }
+        if (Test-Path -LiteralPath (Join-Path $pd 'Extensions\badbadbadbadbadbadbadbadbadbadba')) { $bad += 'папка расширения не удалена' }
+        if ((Get-CleanBrowserArgs '--profile-directory="Profile 1" http://ads.example.com --load-extension=C:\x') -ne '--profile-directory="Profile 1"') { $bad += 'ярлык: адрес не убран' }
+        if ($bad.Count) { Emit ('STBAD|сброс браузера: ' + ($bad -join '; ')) } else { Emit ('ST|сброс браузера на тестовом профиле: ok (' + $ch.Count + ' исправлений)') }
+        # Отмена значений реестра: на тестовом разделе HKCU.
+        $rk = 'HKCU:\Software\Syswell\selftest22'
+        [void](New-Item -Path $rk -Force); New-ItemProperty -LiteralPath $rk -Name 'Was' -Value 5 -PropertyType DWord -Force | Out-Null
+        $u1 = Set-RegWithUndo $rk 'Was' 0; $u2 = Set-RegWithUndo $rk 'New' 1
+        & ([scriptblock]::Create($u1 + "`n" + $u2))
+        $p = Get-ItemProperty -LiteralPath $rk
+        if ([int]$p.Was -ne 5 -or $null -ne $p.New) { Emit 'STBAD|отмена изменений реестра не вернула прежние значения' } else { Emit 'ST|отмена изменений реестра: ok' }
+        Remove-Item -LiteralPath $rk -Recurse -Force -ErrorAction SilentlyContinue
+        $tw = @(Get-DebloatTweaks 'atcr'); $ap = @(Get-DebloatAppList 'ac')
+        Emit ('ST|реклама Windows: настроек ' + $tw.Count + ', найдено лишних приложений ' + $ap.Count + ': ' + ((@($ap | ForEach-Object { $_.Title }) | Select-Object -First 6) -join ', '))
+        foreach ($x in $tw) { if (-not ($x[0] -match '^HK(CU|LM):\\') -or -not $x[1]) { Emit ('STBAD|реклама Windows: неверная настройка ' + $x[1]) } }
+        foreach ($x in @(Get-UndoJournal)) { if (-not $x.Code) { Emit 'STBAD|журнал отмены: пустая запись' } }
+        Emit ('ST|журнал отмены за сегодня: записей ' + @(Get-UndoJournal).Count)
+    } catch { Emit ('STBAD|функции 2.2: ' + $_.Exception.Message) }
+    finally { try { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop } catch {} }
+}
+# ==================== конец блока 2.2 ====================
+
 function Invoke-Stage([string]$name, [int]$pct) { Emit-Data ('STAGE|' + $name + '|' + $pct); Emit ''; Emit ('===== ' + $name + ' =====') }
 function Reset-ChkList { $global:ChkList.Clear(); Emit-Data 'RESETCHK' }
 
 # ===== MAIN LOOP =====
+# Процент выполнения: вместо бесконечной бегущей полосы показываем реальный ход (0..100 %).
+# $global:StepTotal/$global:StepIndex видны из Run-Exe: если утилита (SFC, DISM, CHKDSK) сама
+# печатает свой процент, он масштабируется в долю текущего шага, поэтому полоса растёт ровно.
+$global:StepTotal = @($Steps).Count
+$global:StepIndex = 0
 foreach ($st in $Steps) {
     if ($Cancel.Stop) { Emit 'Остановлено пользователем.'; break }
     try {
@@ -2241,4 +3678,6 @@ foreach ($st in $Steps) {
             'fn'  { $fa = @($st.Args); & $st.Text @fa }
         }
     } catch { Emit ('ОШИБКА: ' + $_.Exception.Message) }
+    $global:StepIndex++
+    if ($global:StepTotal -gt 1) { Emit ('@@PROG|' + [int][math]::Round(100.0 * $global:StepIndex / $global:StepTotal)) }
 }

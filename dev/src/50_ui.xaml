@@ -283,7 +283,12 @@
           <TextBlock x:Name="TbAppVersionFooter" Foreground="#5E6E66" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Text="Версия"/>
         </DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="18,10,18,0">
-          <Button x:Name="BtnSettingsSide" Style="{StaticResource BtnGhost}" Margin="0,0,0,10" Padding="10,6" HorizontalAlignment="Stretch" Content="Настройки" ToolTip="Тема, язык, анимация, крупный шрифт"/>
+          <Button x:Name="BtnSettingsSide" Visibility="Collapsed" Style="{StaticResource BtnGhost}" Margin="0,0,0,10" Padding="10,6" HorizontalAlignment="Stretch" ToolTip="Тема, язык, анимация, крупный шрифт">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBlock Text="Настройки" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <TextBlock x:Name="TbModeName" Foreground="#A9B8B0" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" Text="Режим: простой"/>
           <Button x:Name="BtnMode" Style="{StaticResource BtnGhost}" Margin="0" Padding="10,6" Content="Перейти в режим Pro" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
         </StackPanel>
@@ -323,7 +328,7 @@
         <ScrollViewer x:Name="P_Simple" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,18,10,8">
             <DockPanel Margin="0,0,12,16">
-              <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="#0C1A12" CornerRadius="14" Padding="14,6">
+              <Border DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,90,0" Background="#0C1A12" CornerRadius="14" Padding="14,6">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="8" Height="8" Fill="#3DDC84" VerticalAlignment="Center" Margin="0,0,8,0"/>
                   <TextBlock Text="Перед изменениями создаётся точка восстановления" Foreground="#4BE38A" FontWeight="SemiBold"/>
@@ -420,7 +425,7 @@
               <StackPanel><TextBlock Style="{StaticResource Lbl}" Text="winget / служба печати"/><TextBlock x:Name="TbTools" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
             </UniformGrid>
           </Border>
-            <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+            <Border x:Name="ProChecksCard" Visibility="Collapsed" Style="{StaticResource Card}" Margin="0,0,12,12">
               <StackPanel>
                 <TextBlock Text="Результаты диагностики" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
                 <ListBox x:Name="LbChecks" BorderThickness="0" MaxHeight="340" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" ItemTemplate="{StaticResource CheckTpl}"/>
@@ -482,7 +487,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleBackup" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSimpleBackup" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8F1;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -491,7 +496,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnTray" Style="{StaticResource Tile}">
+              <Button x:Name="BtnTray" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7F4;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -500,7 +505,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnInstallSelf" Style="{StaticResource Tile}">
+              <Button x:Name="BtnInstallSelf" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE896;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -509,7 +514,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnRecovery" Style="{StaticResource Tile}">
+              <Button x:Name="BtnRecovery" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE777;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -518,7 +523,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnPxe" Style="{StaticResource Tile}">
+              <Button x:Name="BtnPxe" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE968;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -536,7 +541,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnTelegram" Style="{StaticResource Tile}">
+              <Button x:Name="BtnTelegram" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE724;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -545,25 +550,43 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnProUndo" Style="{StaticResource Tile}">
+              <Button x:Name="BtnProUndo" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7A7;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Отменить изменения"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="вернуть ПК к утреннему состоянию"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="вернуть ПК к состоянию до изменений"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleReboot" Style="{StaticResource Tile}">
+              <Button x:Name="BtnMove" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7E8;"/>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8DE;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Перезагрузить"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="решает много мелких проблем"/>
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Переезд"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="сохранить всё перед переустановкой Windows и вернуть после"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnTheme" Style="{StaticResource Tile}">
+              <Button x:Name="BtnPassport" Style="{StaticResource Tile}" Visibility="Collapsed">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7EE;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Паспорт компьютера"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="серийные номера, комплектующие, лицензия, общий список ПК"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnRegEdit" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE74C;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Редактор реестра"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="с резервной копией перед каждым изменением"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnTheme" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE790;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -599,7 +622,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnRestorePoint" Style="{StaticResource Tile}">
+              <Button x:Name="BtnRestorePoint" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE81C;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -626,7 +649,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleHardware" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSimpleHardware" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7F8;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -635,7 +658,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleDrivers" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSimpleDrivers" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8B7;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -644,7 +667,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleApps" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSimpleApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE719;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -653,7 +676,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleUpdateApps" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSimpleUpdateApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE895;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -662,7 +685,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleAutoCheck" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSimpleAutoCheck" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE787;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -671,7 +694,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleUpdate" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSimpleUpdate" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE72C;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -680,7 +703,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnCopyChecks" Style="{StaticResource Tile}">
+              <Button x:Name="BtnCopyChecks" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8C8;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -689,7 +712,7 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSaveReport" Style="{StaticResource Tile}">
+              <Button x:Name="BtnSaveReport" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE74E;"/>
                   <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
@@ -699,8 +722,84 @@
                 </DockPanel>
               </Button>
             </UniformGrid>
-            <TextBlock Text="Мастера: шаг за шагом под частую жалобу" FontSize="17" FontWeight="SemiBold" Margin="0,12,0,8"/>
-            <UniformGrid x:Name="HomeWizPanel" Columns="4">
+            <TextBlock Text="Папки инструментов" FontSize="17" FontWeight="SemiBold" Margin="0,16,0,2"/>
+            <TextBlock Text="Похожие инструменты собраны в папки — нажмите, чтобы открыть." Foreground="#8C9A93" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <UniformGrid Columns="4">
+              <Button x:Name="BtnGrpSettings" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE713;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Настройки"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="тема, автозапуск, обновления"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnGrpReports" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE9F9;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Отчёты"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="копировать, сохранить, Telegram"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnGrpBackup" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8C8;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Резервные копии"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="файлы, драйверы, переезд"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnGrpRestore" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7A7;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Откат изменений"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="точка восстановления, отмена"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnGrpApps" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE71D;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Программы"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="установка и обновление"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnGrpInfo" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE946;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Сведения о ПК"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="характеристики, паспорт"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnGrpWizards" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE897;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Мастера"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="решение частых проблем"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnGrpRecovery" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE777;"/>
+                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Восстановление"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="при загрузке, по сети"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Мастера: шаг за шагом под частую жалобу" FontSize="17" FontWeight="SemiBold" Margin="0,12,0,8" Visibility="Collapsed"/>
+            <UniformGrid x:Name="HomeWizPanel" Columns="4" Visibility="Collapsed">
               <Button x:Name="BtnWizSlow" Style="{StaticResource Tile}">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE916;"/>
@@ -1041,7 +1140,7 @@
                 <WrapPanel Margin="0,0,0,8">
                   <Button x:Name="BtnListInst" Style="{StaticResource BtnBase}" Content="Показать установленные"/>
                   <Button x:Name="BtnListUpg" Style="{StaticResource BtnBase}" Content="Показать доступные обновления"/>
-                  <Button x:Name="BtnListReg" Style="{StaticResource BtnBase}" Content="Все программы (из реестра)"/>
+                  <Button x:Name="BtnListReg" Style="{StaticResource BtnBase}" Content="Все программы (для удаления)" ToolTip="Полный список программ, как в «Приложения» Windows, включая те, которых нет в winget"/>
                 </WrapPanel>
                 <DataGrid x:Name="GridInst" Grid.Row="1" Style="{StaticResource DG}">
                   <DataGrid.Columns>
@@ -1240,6 +1339,15 @@
             <Button x:Name="BtnRCopy" Style="{StaticResource BtnGhost}" Content="Копировать команду"/>
           </WrapPanel>
         </Grid>
+        <!-- Значки «?» (помощь) и «⚙» (настройки) в правом верхнем углу: видны на всех страницах -->
+        <StackPanel x:Name="TopIcons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,26,0" Panel.ZIndex="5">
+          <Button x:Name="BtnHelpTop" Style="{StaticResource BtnGhost}" Width="36" Height="32" Padding="0" Margin="0" ToolTip="Помощь и вопросы (FAQ)">
+            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE897;" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Button>
+          <Button x:Name="BtnGearTop" Style="{StaticResource BtnGhost}" Width="36" Height="32" Padding="0" Margin="6,0,0,0" ToolTip="Настройки">
+            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE713;" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Button>
+        </StackPanel>
       </Grid>
 
       <!-- Итог задачи (паутина теперь живёт фоном журнала внизу) -->
@@ -1248,6 +1356,8 @@
         <StackPanel>
           <TextBlock x:Name="TbVerdict" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock x:Name="TbHints" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#B5C2BB"/>
+          <!-- Кнопки «что делать дальше» по итогу задачи (например, «Проверить диск», «Проверить память») -->
+          <WrapPanel x:Name="VerdictActions" Margin="0,10,0,0" Visibility="Collapsed"/>
           <Button x:Name="BtnUndoLast" Style="{StaticResource BtnGhost}" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="12,5" Visibility="Collapsed" Content="Отменить это действие"/>
         </StackPanel>
       </Border>
@@ -1259,7 +1369,8 @@
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,6">
-              <ProgressBar x:Name="Prog" DockPanel.Dock="Right" Width="120" Height="10" IsIndeterminate="False" Visibility="Hidden" Margin="10,0,0,0"/>
+              <TextBlock x:Name="TbProg" DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="34" TextAlignment="Right" Foreground="#3DDC84" FontWeight="SemiBold" Visibility="Collapsed" Margin="8,0,0,0"/>
+              <ProgressBar x:Name="Prog" DockPanel.Dock="Right" Width="120" Height="10" Minimum="0" Maximum="100" IsIndeterminate="False" Visibility="Hidden" Margin="10,0,0,0"/>
               <Button x:Name="BtnStop" DockPanel.Dock="Right" Style="{StaticResource BtnWarn}" Padding="10,3" Margin="10,0,0,0" IsEnabled="False" Content="Остановить"/>
               <Button x:Name="BtnLogFolder" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="10,3" Margin="6,0,0,0" Content="Папка журналов"/>
               <Button x:Name="BtnLogCopy" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="10,3" Margin="6,0,0,0" Content="Копировать"/>

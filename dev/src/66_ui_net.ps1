@@ -301,12 +301,13 @@ $script:UI.BtnNetHistory.Add_Click({ try { Show-NetHistory } catch { Show-Msg ('
 # --- Веб-панель: ход обслуживания и отчёты в браузере телефона или другого ПК ---
 $script:Web = [hashtable]::Synchronized(@{ Json = '{}'; Out = ''; Key = ''; Run = $false; Err = '' })
 $script:WebPort = 8765
-$script:WebPs = $null
+$script:WebPanelPs = $null
 $script:WebLast = [datetime]::MinValue
 function Update-WebState {
     if (-not $script:Web.Run) { return }
     if (((Get-Date) - $script:WebLast).TotalSeconds -lt 2) { return }
     $script:WebLast = Get-Date
+    $script:Web.NetUser = $script:UI.TbNetUser.Text.Trim(); $script:Web.NetPass = $script:UI.PbNetPass.Password
     $rows = @(); foreach ($r in $script:dtNet.Rows) { $rows += [ordered]@{ g = [string]$r['Group']; ip = [string]$r['Ip']; n = [string]$r['Name']; s = [string]$r['State']; p = [string]$r['Pct']; f = [string]$r['Fin']; sc = [string]$r['Score']; rep = $(if ([string]$r['Rep']) { 1 } else { 0 }) } }
     $o = [ordered]@{ big = $script:UI.TbNetBig.Text; now = $script:UI.TbNetNow.Text; eta = $script:UI.TbNetEta.Text; pct = [int]$script:UI.ProgNet.Value; stat = $script:UI.TbNetStat.Text; time = (Get-Date).ToString('HH:mm:ss'); rows = $rows; sum = [bool]$script:NetIdx }
     $script:Web.Json = ($o | ConvertTo-Json -Depth 4 -Compress)
@@ -318,11 +319,13 @@ $script:WebCode = {
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Syswell</title>
 <style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:14px}h1{color:#3DDC84;font-size:20px;margin:0 0 6px}.s{color:#8C9A93;font-size:13px}.bar{height:10px;background:#1E2622;border-radius:6px;margin:10px 0}.bar i{display:block;height:10px;background:#3DDC84;border-radius:6px}table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}td,th{padding:6px;border-bottom:1px solid #1E2622;text-align:left}th{color:#8C9A93}a{color:#3DDC84}</style></head>
 <body><h1 id="big">Syswell</h1><div class="bar"><i id="bar" style="width:0"></i></div><div id="now" class="s"></div><div id="eta"></div><div id="stat" class="s"></div><div id="sum"></div>
-<table><thead><tr><th>Группа</th><th>Компьютер</th><th>Состояние</th><th>Ход</th><th>Закончит</th><th>Оценка</th></tr></thead><tbody id="t"></tbody></table><p class="s" id="tm"></p>
+<table><thead><tr><th>Группа</th><th>Компьютер</th><th>Состояние</th><th>Ход</th><th>Закончит</th><th>Оценка</th><th>Экран</th></tr></thead><tbody id="t"></tbody></table><p class="s" id="tm"></p>
+<p class="s">Снимок экрана ПК по IP: <input id="sip" placeholder="192.168.1.25" style="width:130px"> <button onclick="sh(sip.value,sip.value)">Снять</button></p><div id="shw" class="s"></div><img id="shi" style="max-width:100%;display:none;border:1px solid #1E2622;border-radius:8px;margin-top:8px">
 <script>const k=new URLSearchParams(location.search).get('k');function e(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function u(){try{const d=await (await fetch('data?k='+k)).json();big.textContent=d.big||'Syswell: ждёт запуска';bar.style.width=(d.pct||0)+'%';now.textContent=d.now||'';eta.textContent=d.eta||'';stat.textContent=d.stat||'';
 sum.innerHTML=d.sum?'<p><a href="r/Сводка.html?k='+k+'">Открыть сводку</a> · <a href="r/Отчёт для руководства.pdf?k='+k+'">Отчёт для руководства (PDF)</a></p>':'';
 t.innerHTML=(d.rows||[]).map(r=>'<tr><td>'+e(r.g)+'</td><td>'+e(r.n||r.ip)+'</td><td>'+e(r.s)+'</td><td>'+e(r.p)+'</td><td>'+e(r.f)+'</td><td>'+e(r.sc)+'</td></tr>').join('');tm.textContent='Обновлено '+d.time}catch(x){tm.textContent='Нет связи с главным ПК'}}
+async function sh(ip,n){if(!ip)return;shw.textContent='Снимаю экран '+n+', это займёт до минуты...';try{const r=await fetch('shot?k='+k+'&ip='+encodeURIComponent(ip));if(r.ok){const b=await r.blob();shi.src=URL.createObjectURL(b);shi.style.display='block';shw.textContent='Экран '+n+', '+new Date().toLocaleTimeString()}else{shw.textContent=await r.text()}}catch(x){shw.textContent='Нет связи с главным ПК'}}
 u();setInterval(u,5000)</script></body></html>
 '@
     $l = New-Object System.Net.HttpListener
@@ -345,6 +348,17 @@ u();setInterval(u,5000)</script></body></html>
                     if ($f -like '*.html') { $html = [Text.Encoding]::UTF8.GetString($b) -replace 'href="file:///[^"]*?/([^/"]+_[\d\.]+)/report\.html"', ('href="$1/report.html?k=' + $W.Key + '"'); $b = [Text.Encoding]::UTF8.GetBytes($html); $rs.ContentType = 'text/html; charset=utf-8' }
                     elseif ($f -like '*.csv') { $rs.ContentType = 'text/csv; charset=utf-8' } elseif ($f -like '*.pdf') { $rs.ContentType = 'application/pdf' } elseif ($f -like '*.jpg') { $rs.ContentType = 'image/jpeg' } else { $rs.ContentType = 'application/octet-stream' }
                 } else { $rs.StatusCode = 404; $b = [Text.Encoding]::UTF8.GetBytes('Не найдено') }
+            } elseif ($path -eq 'shot' -and $W.ShotSb) {
+                # 2.2: снимок экрана ПК (выполняется здесь же, до минуты).
+                $ip = [string]$rq.QueryString['ip']
+                if ($ip -notmatch '^(\d{1,3}\.){3}\d{1,3}$') { $rs.StatusCode = 400; $b = [Text.Encoding]::UTF8.GetBytes('Укажите IP-адрес ПК.'); $rs.ContentType = 'text/plain; charset=utf-8' }
+                else {
+                    [void](New-Item -ItemType Directory -Force -Path $W.ShotDir)
+                    $f = Join-Path $W.ShotDir ('web_' + $ip + '.jpg')
+                    $res = [string](@(& ([scriptblock]::Create($W.ShotSb)) $ip $W.NetUser $W.NetPass $f $W.ShotUserPs (@($W.MyIps) -contains $ip)) | Select-Object -Last 1)
+                    if ($res -like 'OK|*') { $b = [IO.File]::ReadAllBytes($f); Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; $rs.ContentType = 'image/jpeg'; $rs.AddHeader('Cache-Control', 'no-store') }
+                    else { $rs.StatusCode = 502; $b = [Text.Encoding]::UTF8.GetBytes('Снимок не получился: ' + ($res -replace '^ERR\|', '')); $rs.ContentType = 'text/plain; charset=utf-8' }
+                }
             } else { $rs.StatusCode = 404; $b = [Text.Encoding]::UTF8.GetBytes('Не найдено') }
             $rs.OutputStream.Write($b, 0, $b.Length)
         } catch {}
@@ -362,11 +376,12 @@ function Switch-WebPanel {
     try { if (-not (Get-NetFirewallRule -DisplayName 'Syswell web' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Syswell web' -Direction Inbound -Protocol TCP -LocalPort $script:WebPort -Action Allow -Profile Domain, Private) } } catch {}
     $script:Web.Key = -join ((1..10) | ForEach-Object { 'abcdefghjkmnpqrstuvwxyz23456789'[(Get-Random -Maximum 31)] })
     $script:Web.Run = $true; $script:Web.Err = ''
+    if ($script:ShotSb) { $script:Web.ShotSb = $script:ShotSb.ToString(); $script:Web.ShotUserPs = $script:ShotUserPs; $script:Web.ShotDir = $script:ShotDir; $script:Web.MyIps = @(Get-MyIpsUi) }
     $script:WebLast = [datetime]::MinValue; Update-WebState
     $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
-    $script:WebPs = [powershell]::Create(); $script:WebPs.Runspace = $rs
-    [void]$script:WebPs.AddScript($script:WebCode.ToString()).AddArgument($script:Web).AddArgument($script:WebPort)
-    [void]$script:WebPs.BeginInvoke()
+    $script:WebPanelPs = [powershell]::Create(); $script:WebPanelPs.Runspace = $rs
+    [void]$script:WebPanelPs.AddScript($script:WebCode.ToString()).AddArgument($script:Web).AddArgument($script:WebPort)
+    [void]$script:WebPanelPs.BeginInvoke()
     Start-Sleep -Milliseconds 600
     if ($script:Web.Err) { Show-Msg ('Веб-панель не запустилась: ' + $script:Web.Err) '' 'Warning'; $script:Web.Run = $false; return }
     $ip = ''; try { $ip = [string](@(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.IPAddress -notmatch '^(127|169\.254)\.' -and $_.PrefixOrigin -ne 'WellKnown' })[0].IPAddress) } catch {}
@@ -517,5 +532,6 @@ $script:RepTimer.Add_Tick({
     Update-InboxText
 })
 $script:RepTimer.Start()
-if ($script:IsAdmin -and (Get-Cfg)['RepOn']) { [void](Start-RepReceiver) }
+if ($script:IsAdmin -and -not $SelfTest -and (Get-Cfg)['RepOn']) { [void](Start-RepReceiver) }
 try { Update-InboxText } catch {}
+Mark-Boot '66'

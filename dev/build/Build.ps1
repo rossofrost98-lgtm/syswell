@@ -33,6 +33,7 @@ $usbB64 = [Convert]::ToBase64String($cp866.GetBytes((Read-Text (Join-Path $src '
 $iconPart += "`n# Меню восстановления и сборщик флешки (CP866, base64)`n`$script:RecoveryCmdB64 = '" + $recB64 + "'`n`$script:MakeUsbB64 = '" + $usbB64 + "'`n"
 $iconPart += (Embed 'PxeCs' (Read-Text (Join-Path $src 'pxe\SyswellPxe.cs')))
 $iconPart += (Embed 'WebCs' (Read-Text (Join-Path $src 'web\SyswellWeb.cs')))
+$iconPart += (Embed 'WhatsNew' (Read-Text (Join-Path $src 'data\whatsnew.txt')))
 $iconPart += "`$script:RecoveryHtaB64 = '" + [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $src 'recovery\recovery.hta'))) + "'`n"
 $sep = "`n# ------------------------------------------------------------------------------------`n"
 $parts = @(
@@ -44,7 +45,7 @@ $parts = @(
     (Read-Text (Join-Path $src '30_actions.ps1')),
     ($sep + '#  Фоновый исполнитель (отдельный поток)' + $sep + (Embed 'WorkerCode' (Read-Text (Join-Path $src '40_worker.ps1')))),
     ($sep + '#  Интерфейс (XAML)' + $sep + (Embed 'Xaml' (Read-Text (Join-Path $src '50_ui.xaml')))),
-    ((Get-ChildItem -Path $src -Filter '6?_ui_*.ps1' | Sort-Object Name | ForEach-Object { (Read-Text $_.FullName).TrimEnd("`r", "`n") + "`n" }) -join '')
+    ((Get-ChildItem -Path $src -Filter '6*_ui_*.ps1' | Sort-Object Name | ForEach-Object { (Read-Text $_.FullName).TrimEnd("`r", "`n") + "`n" }) -join '')
 )
 $full = (($parts | ForEach-Object { $_.TrimEnd("`r", "`n") + "`n" }) -join "`n").Replace("`n", "`r`n")
 $out = Join-Path $Root 'dist\WinHelper.ps1'

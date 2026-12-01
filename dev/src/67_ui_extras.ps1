@@ -357,11 +357,7 @@ function Show-TelegramDialog {
         if ($pin -and -not (Test-BotPinStrong $pin)) { $st.Text = 'PIN-код: 4-8 цифр, не одинаковые и не по порядку (не 1111, не 1234).'; return }
         if ($cbBot.IsChecked -and -not $pin -and -not (Test-BotPinSet)) { $st.Text = 'Чтобы включить бота, задайте PIN-код для опасных команд.'; return }
         if ($pin) { Set-BotPin $pin }
-        $cc = Get-Cfg; $cc['TgToken'] = Protect-Secret $tbTok.Text.Trim(); $cc['TgChat'] = $tbChat.Text.Trim(); $cc['BotOn'] = [bool]$cbBot.IsChecked; $cc['BotAllow'] = ($tbAllow.Text -replace '[^\d\s\-]', ' ').Trim()
-        # ПК, с которого добавили бота, — главный: его чат автоматически разрешён, сетевые настройки/кабинеты уже в конфиге (NetIps/NetUser)
-        $cc['MainPc'] = $env:COMPUTERNAME
-        if (-not $cc['BotAllow'] -and $cc['TgChat'] -match '^-?\d+$') { $cc['BotAllow'] = $cc['TgChat'] }
-        Save-Cfg $cc
+        $cc = Get-Cfg; $cc['TgToken'] = Protect-Secret $tbTok.Text.Trim(); $cc['TgChat'] = $tbChat.Text.Trim(); $cc['BotOn'] = [bool]$cbBot.IsChecked; $cc['BotAllow'] = ($tbAllow.Text -replace '[^\d\s\-]', ' ').Trim(); Save-Cfg $cc
         try { Start-Bot } catch {}
         $msg = 'Telegram настроен: еженедельная проверка и обслуживание сети будут присылать итоги вам в Telegram.'
         if ($cbBot.IsChecked) { $msg += ' Бот включён: напишите ему «помощь» в личном чате. Опасные команды подтверждаются PIN-кодом, журнал команд: ' + $script:BotAuditPath }
@@ -380,7 +376,7 @@ function Show-TelegramDialog {
 function Restart-Self {
     $argLine = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '"'
     if ($script:ExePath) { $argLine += ' -ExePath "' + $script:ExePath + '"' }
-    if ($script:Mode -eq 'pro' -and $script:IsAdmin) { $argLine += ' -StartPro' }
+    if ($script:Mode -eq 'pro') { $argLine += ' -StartPro' }
     Start-Process -FilePath 'conhost.exe' -ArgumentList $argLine
     $script:Window.Close()
 }
@@ -404,6 +400,9 @@ function Show-ThemeDialog {
     $chBig = New-Object System.Windows.Controls.CheckBox; $chBig.Content = 'Крупный шрифт / Ірі қаріп / Large text'; $chBig.Margin = '0,14,0,4'; $chBig.Foreground = Br '#E6EFEA'; $chBig.IsChecked = [bool]$cc0['BigFont']; [void]$sp.Children.Add($chBig)
     $chVoice = New-Object System.Windows.Controls.CheckBox; $chVoice.Content = 'Озвучивать результаты / Нәтижелерді дауыспен айту / Read results aloud'; $chVoice.Margin = '0,4,0,4'; $chVoice.Foreground = Br '#E6EFEA'; $chVoice.IsChecked = [bool]$cc0['Voice']; [void]$sp.Children.Add($chVoice)
     $chAnim = New-Object System.Windows.Controls.CheckBox; $chAnim.Content = 'Анимация «паутина» / «Өрмек» анимациясы / Web animation'; $chAnim.Margin = '0,4,0,4'; $chAnim.Foreground = Br '#E6EFEA'; $chAnim.IsChecked = ($cc0['Anim'] -ne $false); $chAnim.ToolTip = 'Выключите на слабом компьютере: журнал будет обычным текстом.'; [void]$sp.Children.Add($chAnim)
+    $trayOn = $false; try { $trayOn = [bool](Get-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch {}
+    $chWarn = New-Object System.Windows.Controls.CheckBox; $chWarn.Content = (T 'Предупреждать заранее: диск портится, кончается место, перегрев (значок у часов)'); $chWarn.Margin = '0,4,0,4'; $chWarn.Foreground = Br '#E6EFEA'; $chWarn.IsChecked = $trayOn; [void]$sp.Children.Add($chWarn)
+    $chTg = New-Object System.Windows.Controls.CheckBox; $chTg.Content = (T 'Дублировать такие предупреждения в Telegram (если он настроен)'); $chTg.Margin = '22,0,0,4'; $chTg.Foreground = Br '#E6EFEA'; $chTg.IsChecked = ($cc0['TrayTg'] -ne $false); [void]$sp.Children.Add($chTg)
     $note = New-Tb 'Переводятся меню, плитки, кнопки, заголовки и список действий. Подробный журнал команд остаётся как есть.' 12 '#8C9A93'; $note.Margin = '0,12,0,12'; [void]$sp.Children.Add($note)
     $bOk = New-DlgButton 'Применить (программа перезапустится)' 'BtnGreen'; $bOk.Margin = '0'; $bOk.HorizontalAlignment = 'Left'
     [void]$sp.Children.Add($bOk)
@@ -418,8 +417,9 @@ function Show-ThemeDialog {
         $cc = Get-Cfg
         if ($rLight.IsChecked) { $cc['Theme'] = 'light' } else { $cc['Theme'] = 'dark' }
         foreach ($k in $rl.Keys) { if ($rl[$k].IsChecked) { $cc['Lang'] = $k } }
-        $cc['BigFont'] = [bool]$chBig.IsChecked; $cc['Voice'] = [bool]$chVoice.IsChecked; $cc['Anim'] = [bool]$chAnim.IsChecked
+        $cc['BigFont'] = [bool]$chBig.IsChecked; $cc['Voice'] = [bool]$chVoice.IsChecked; $cc['Anim'] = [bool]$chAnim.IsChecked; $cc['TrayTg'] = [bool]$chTg.IsChecked
         Save-Cfg $cc
+        if ([bool]$chWarn.IsChecked -ne $trayOn) { try { Switch-Tray } catch {} }
         $win.Close()
         if ($script:Job -and -not $script:Job.Done) { Show-Msg 'Настройки сохранены. Они применятся после завершения текущей задачи и перезапуска программы.' ''; return }
         Restart-Self
@@ -427,20 +427,16 @@ function Show-ThemeDialog {
     [void]$win.ShowDialog()
 }
 $script:UI.BtnTelegram.Add_Click({ try { Show-TelegramDialog } catch { Show-Msg ('Не удалось открыть настройки Telegram: ' + $_.Exception.Message) '' 'Warning' } })
-# Быстрое переключение языка (кнопки RU / KZ / EN рядом с версией). Программа перезапускается на новом языке.
-function Set-AppLang([string]$lang) {
-    if ($lang -eq $script:Lang) { return }
-    if ($script:Job -and -not $script:Job.Done) { Show-Msg 'Дождитесь окончания текущей задачи, потом смените язык.'; return }
-    Set-CfgValue 'Lang' $lang
-    Restart-Self
-}
 foreach ($p in @(@('BtnLangRu', 'ru'), @('BtnLangKk', 'kk'), @('BtnLangEn', 'en'))) {
     $b = $script:UI[$p[0]]
     $b.Tag = $p[1]
     if ($p[1] -eq $script:Lang) { $b.Foreground = Br '#3DDC84'; $b.BorderBrush = Br '#3DDC84'; $b.FontWeight = 'Bold' }
     $b.Add_Click({ param($s, $e) Set-AppLang ([string]$s.Tag) })
 }
-$script:UI.BtnSettingsSide.Add_Click({ try { Show-ThemeDialog } catch { Show-Msg ('Не удалось открыть настройки: ' + $_.Exception.Message) '' 'Warning' } })
-$script:UI.BtnTheme.Add_Click({ try { Show-ThemeDialog } catch { Show-Msg ('Не удалось открыть настройки: ' + $_.Exception.Message) '' 'Warning' } })
+$script:UI.BtnSettingsSide.Add_Click({ try { Show-SettingsWindow 'general' } catch { Show-Msg ('Не удалось открыть настройки: ' + $_.Exception.Message) '' 'Warning' } })
+$script:UI.BtnTheme.Add_Click({ try { Show-SettingsWindow 'general' } catch { Show-Msg ('Не удалось открыть настройки: ' + $_.Exception.Message) '' 'Warning' } })
 $script:UI.BtnSimpleUndo.Add_Click({ Invoke-FixAction 'undo-today' })
 $script:UI.BtnProUndo.Add_Click({ Invoke-FixAction 'undo-today' })
+
+$script:UI.BtnRegEdit.Add_Click({ try { Show-RegEditor } catch { Show-Msg ('Не удалось открыть редактор реестра: ' + $_.Exception.Message) '' 'Warning' } })
+Mark-Boot '67'
