@@ -137,7 +137,7 @@ function Build-SetSection([string]$id) {
             [void]$sp.Children.Add((New-SetRow 'Крупный шрифт' 'для тех, кому мелко' (New-SetCheck 'BigFont' ([bool]$c['BigFont']))))
             [void]$sp.Children.Add((New-SetRow 'Анимация «паутина»' 'журнал и окна-вопросы с живым фоном' (New-SetCheck 'Anim' ($c['Anim'] -ne $false))))
             [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Supernova прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))
-            $sm = [string]$c['StartMode']; if (-not $sm) { $sm = 'simple' }
+            $sm = [string]$c['StartMode']; if (-not $sm) { $sm = 'last' }
             [void]$sp.Children.Add((New-SetRow 'При запуске открывать' 'простой режим, Pro или как в прошлый раз' (New-SetChoice 'StartMode' @(@('simple', 'Простой'), @('pro', 'Pro'), @('last', 'Как в прошлый раз')) $sm)))
             $n = New-Tb (T 'Язык меняется кнопками RU / KZ / EN внизу меню.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
         }
@@ -316,8 +316,7 @@ function Start-Tour([bool]$NoSave = $false) {
         $cb.Add_Click({
             $t = $script:Tour; if (-not $t) { return }
             $m = [string]$this.Tag; $t.Chosen = $m
-            # Выбор режима в обучении только для текущего запуска; настройка открытия остаётся в «Общих».
-            # Чтобы Supernova всегда открывался в этом режиме, выберите его в «Настройки → Общие → При запуске открывать».
+            # Выбранный режим запоминается: по умолчанию Supernova открывается так же, как в прошлый раз.
             foreach ($x in $this.Parent.Children) { try { $x.Style = $script:Window.FindResource($(if ($x -eq $this) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} }
             Show-TourStep ($t.I + 1)
         })
@@ -414,5 +413,5 @@ function Stop-Tour {
     try { [void]$w.Content.Children.Remove($t.Canvas) } catch {}
     $end = $t.PrevMode; if ($t.Chosen) { $end = $t.Chosen }
     if ($end -and $end -ne $script:Mode) { Set-AppMode $end }
-    if (-not $t.NoSave) { Set-CfgValue 'TourDone3' $true }
+    if (-not $t.NoSave) { Set-CfgValue 'TourDone3' $true; try { Set-CfgValue 'LastMode' $script:Mode } catch {} }
 }
