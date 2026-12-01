@@ -25,7 +25,7 @@ function Convert-ToLightColor([string]$rgb) {
         if ($mx -eq $r) { $h = ($g - $b) / $d + $(if ($g -lt $b) { 6 } else { 0 }) } elseif ($mx -eq $g) { $h = ($b - $r) / $d + 2 } else { $h = ($r - $g) / $d + 4 }
         $h = $h / 6
     }
-    if ($l -lt 0.28) { $l = 0.985 - $l * 0.55; $s = [Math]::Min($s, 0.35) }
+    if ($l -lt 0.36) { $l = 0.985 - $l * 0.55; $s = [Math]::Min($s, 0.35) }
     elseif ($l -gt 0.84 -or ($l -gt 0.62 -and $s -lt 0.45)) { $l = [Math]::Max(0.10, 1.04 - $l); $s = [Math]::Min($s, 0.3) }
     elseif ($s -ge 0.45) { $l = [Math]::Max(0.30, $l - 0.14) }
     else { return $rgb }

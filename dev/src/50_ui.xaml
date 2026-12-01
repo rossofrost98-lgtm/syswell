@@ -600,7 +600,7 @@
                 </Border>
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                   <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="58" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
                       <Border x:Name="BarCpu" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
                     </Border>
                     <TextBlock Text="Процессор" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
@@ -618,7 +618,7 @@
                 </Border>
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                   <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="58" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
                       <Border x:Name="BarRam" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#4C8DFF"/>
                     </Border>
                     <TextBlock Text="Память" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
@@ -636,7 +636,7 @@
                 </Border>
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                   <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="58" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
                       <Border x:Name="BarDisk" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#B26BFF"/>
                     </Border>
                     <TextBlock Text="Диск C:" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
@@ -654,7 +654,7 @@
                 </Border>
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                   <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="58" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
                       <Border x:Name="BarNet" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#F5A524"/>
                     </Border>
                     <TextBlock Text="Сеть" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>

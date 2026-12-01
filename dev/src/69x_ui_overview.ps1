@@ -111,7 +111,8 @@ function Get-RecentActions {
     try {
         if (Test-Path -LiteralPath $script:RecentFile) {
             $j = [System.IO.File]::ReadAllText($script:RecentFile, [System.Text.Encoding]::UTF8)
-            if ($j.Trim()) { return @($j | ConvertFrom-Json) }
+            # Windows PowerShell 5.1 отдаёт массив из JSON одним объектом: раскладываем его по элементам.
+            if ($j.Trim()) { $o = $j | ConvertFrom-Json; return @($o | ForEach-Object { $_ }) }
         }
     } catch {}
     return @()
@@ -189,7 +190,7 @@ try {
     $script:MetH = $script:MetPs.BeginInvoke()
 } catch {}
 $script:Window.Add_Closed({ $script:Met.Run = $false })
-function Set-MetBar($bar, [double]$frac) { try { $bar.Width = 58.0 * [Math]::Max(0.0, [Math]::Min(1.0, $frac)) } catch {} }
+function Set-MetBar($bar, [double]$frac) { try { $bar.Width = 44.0 * [Math]::Max(0.0, [Math]::Min(1.0, $frac)) } catch {} }
 function Update-Metrics {
     $ui = $script:UI; $m = $script:Met
     if ($m.Cpu -ge 0) { $ui.TbMetCpu.Text = [string]$m.Cpu + '%'; Set-MetBar $ui.BarCpu ($m.Cpu / 100.0) }
