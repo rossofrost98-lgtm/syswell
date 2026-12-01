@@ -1,6 +1,6 @@
 <p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
-<p align="center"><img src="docs/ru/01_cover.png" alt="Supernova" width="100%"></p>
+<p align="center"><img src="docs/ru/01_cover.jpg" alt="Supernova" width="100%"></p>
 
 <h1 align="center">Supernova Engine</h1>
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
@@ -36,25 +36,25 @@
 
 ## Главные фишки
 
-![Одна большая зелёная кнопка](docs/ru/02_idea.png)
-![Проверка и оценка из 100](docs/ru/03_check.png)
-![Мастера по шагам](docs/ru/04_problem.png)
-![Безопасно](docs/ru/05_safe.png)
-![Дизайн «стекло»](docs/ru/06_design.png)
-![Живой журнал](docs/ru/07_live.png)
-![Инструменты по смыслу и цвету](docs/ru/08_tools.png)
-![Два режима](docs/ru/09_modes.png)
-![Обслуживание ПК по сети](docs/ru/10_net.png)
+![Одна большая зелёная кнопка](docs/ru/02_idea.jpg)
+![Проверка и оценка из 100](docs/ru/03_check.jpg)
+![Мастера по шагам](docs/ru/04_problem.jpg)
+![Безопасно](docs/ru/05_safe.jpg)
+![Дизайн «стекло»](docs/ru/06_design.jpg)
+![Живой журнал](docs/ru/07_live.jpg)
+![Инструменты по смыслу и цвету](docs/ru/08_tools.jpg)
+![Два режима](docs/ru/09_modes.jpg)
+![Обслуживание ПК по сети](docs/ru/10_net.jpg)
 
 ## Остальные функции
 
-![Разделы Pro](docs/ru/11_sections.png)
-![Диски и справочник ошибок](docs/ru/12_more.png)
-![Программы и резервные копии](docs/ru/13_menus.png)
-![Настройки](docs/ru/14_settings.png)
-![Supernova Recovery](docs/ru/15_recovery.png)
-![Три языка](docs/ru/16_langs.png)
-![Установка](docs/ru/17_install.png)
+![Разделы Pro](docs/ru/11_sections.jpg)
+![Диски и справочник ошибок](docs/ru/12_more.jpg)
+![Программы и резервные копии](docs/ru/13_menus.jpg)
+![Настройки](docs/ru/14_settings.jpg)
+![Supernova Recovery](docs/ru/15_recovery.jpg)
+![Три языка](docs/ru/16_langs.jpg)
+![Установка](docs/ru/17_install.jpg)
 
 ## Обновления
 

@@ -1,6 +1,6 @@
 <p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
 
-<p align="center"><img src="docs/en/01_cover.png" alt="Supernova" width="100%"></p>
+<p align="center"><img src="docs/en/01_cover.jpg" alt="Supernova" width="100%"></p>
 
 <h1 align="center">Supernova Engine</h1>
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>An assistant that finds and fixes Windows 10 / 11 problems by itself.<br>Plain language, no command line.</p>
@@ -36,25 +36,25 @@ The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supern
 
 ## Highlights
 
-![One big green button](docs/en/02_idea.png)
-![Check with a score out of 100](docs/en/03_check.png)
-![Step-by-step wizards](docs/en/04_problem.png)
-![Safe](docs/en/05_safe.png)
-![Glass design](docs/en/06_design.png)
-![Live log](docs/en/07_live.png)
-![Tools by meaning and colour](docs/en/08_tools.png)
-![Two modes](docs/en/09_modes.png)
-![Network maintenance](docs/en/10_net.png)
+![One big green button](docs/en/02_idea.jpg)
+![Check with a score out of 100](docs/en/03_check.jpg)
+![Step-by-step wizards](docs/en/04_problem.jpg)
+![Safe](docs/en/05_safe.jpg)
+![Glass design](docs/en/06_design.jpg)
+![Live log](docs/en/07_live.jpg)
+![Tools by meaning and colour](docs/en/08_tools.jpg)
+![Two modes](docs/en/09_modes.jpg)
+![Network maintenance](docs/en/10_net.jpg)
 
 ## Everything else
 
-![Pro sections](docs/en/11_sections.png)
-![Disks and error reference](docs/en/12_more.png)
-![Apps and backups](docs/en/13_menus.png)
-![Settings](docs/en/14_settings.png)
-![Supernova Recovery](docs/en/15_recovery.png)
-![Three languages](docs/en/16_langs.png)
-![Get started](docs/en/17_install.png)
+![Pro sections](docs/en/11_sections.jpg)
+![Disks and error reference](docs/en/12_more.jpg)
+![Apps and backups](docs/en/13_menus.jpg)
+![Settings](docs/en/14_settings.jpg)
+![Supernova Recovery](docs/en/15_recovery.jpg)
+![Three languages](docs/en/16_langs.jpg)
+![Get started](docs/en/17_install.jpg)
 
 ## Updates
 
