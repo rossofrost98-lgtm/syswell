@@ -1,0 +1,41 @@
+# Снимки окна Syswell на настоящей Windows для сверки дизайна с шаблоном.
+# Запускается только в рабочих ветках claude/*, на main и релизы не влияет.
+name: Design shots
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          python build/build.py
+          if (-not (Test-Path dist\WinHelper.ps1)) { throw 'build failed' }
+      - name: Shots
+        run: |
+          $out = Join-Path $PWD 'shots'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
+          New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+          $pages = 'Simple,Home,Fix,Disks,Net,Winget'
+          foreach ($combo in @('dark|ru', 'light|ru')) {
+            $t, $l = $combo.Split('|')
+            [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), ('{"Theme":"' + $t + '","Lang":"' + $l + '","TourDone2":true,"LastVersion":"x"}'))
+            $o = Join-Path $out $t
+            New-Item -ItemType Directory -Force -Path $o | Out-Null
+            $p = Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File','dist\WinHelper.ps1','-Shot',$pages,'-ShotOut',$o) -PassThru -Wait -NoNewWindow
+            Write-Host ($combo + ' exit ' + $p.ExitCode)
+          }
+          Get-ChildItem -Recurse $out | ForEach-Object { Write-Host $_.FullName $_.Length }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: dev/shots

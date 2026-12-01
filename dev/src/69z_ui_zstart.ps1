@@ -219,5 +219,44 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
         })
     })
 }
+# Снимки окна для сверки дизайна (-Shot "Simple,Home,..." -ShotOut папка): открывает разделы по очереди,
+# сохраняет каждый в PNG и закрывает программу. Нужен для проверки внешнего вида на Windows без человека.
+function Save-WindowShot([string]$path) {
+    $w = $script:Window; $el = $w.Content
+    $wd = [int][Math]::Ceiling($el.ActualWidth); $ht = [int][Math]::Ceiling($el.ActualHeight)
+    $dv = New-Object System.Windows.Media.DrawingVisual
+    $dc = $dv.RenderOpen()
+    $r = New-Object System.Windows.Rect 0, 0, $wd, $ht
+    $dc.DrawRectangle($w.Background, $null, $r)
+    $dc.DrawRectangle((New-Object System.Windows.Media.VisualBrush $el), $null, $r)
+    $dc.Close()
+    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap $wd, $ht, 96, 96, ([System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb.Render($dv)
+    $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+    $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+    $fs = [System.IO.File]::Create($path); try { $enc.Save($fs) } finally { $fs.Close() }
+}
+if ($Shot) {
+    if (-not $ShotOut) { $ShotOut = Join-Path $env:LOCALAPPDATA 'Syswell\shots' }
+    [void](New-Item -ItemType Directory -Force -Path $ShotOut)
+    $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
+    $script:Window.Width = 1440; $script:Window.Height = 900
+    $script:ShotQ = New-Object System.Collections.ArrayList
+    foreach ($s0 in ($Shot -split ',')) { if ($s0.Trim()) { [void]$script:ShotQ.Add($s0.Trim()) } }
+    $script:ShotCur = $null
+    $script:ShotTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:ShotTimer.Interval = [TimeSpan]::FromMilliseconds(2500)
+    $script:ShotTimer.Add_Tick({
+        try {
+            if ($script:ShotCur) { Save-WindowShot (Join-Path $ShotOut ($script:ShotCur + '.png')); Write-Host ('shot ' + $script:ShotCur) }
+        } catch { Write-Host ('shot failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
+        if ($script:ShotQ.Count -eq 0) { $script:ShotTimer.Stop(); $script:Window.Close(); return }
+        $script:ShotCur = [string]$script:ShotQ[0]; $script:ShotQ.RemoveAt(0)
+        try {
+            if ($script:ShotCur -eq 'Simple') { Set-AppMode 'simple' } else { Set-NavTo $script:ShotCur }
+        } catch { Write-Host ('nav failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
+    })
+    $script:Window.Add_ContentRendered({ $script:ShotTimer.Start() })
+}
 Mark-Boot 'ui'
 [void]$script:Window.ShowDialog()

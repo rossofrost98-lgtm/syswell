@@ -35,7 +35,7 @@ $script:Window.Add_ContentRendered({
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { if (-not $script:FixReady) { $script:FixReady = $true; try { Build-FixList } catch { Append-Log ('Список исправлений: ' + $_.Exception.Message) } } })
     # Поток для первой задачи открываем заранее, когда окно свободно: кнопки запускают задачу без задержки.
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { Open-SpareRunspace })
-    try { Start-AutoUpdate } catch {}
+    if (-not $Shot) { try { Start-AutoUpdate } catch {} }
     Append-Log ('Окно открылось через ' + $shownMs + ' мс после запуска, подготовка вкладок ' + $sw.ElapsedMilliseconds + ' мс.')
     Mark-Boot 'shown'
     $exeMs = -1; try { $t0 = [long]$env:SYSWELL_T0; if ($t0 -gt 0) { $exeMs = [int](([DateTime]::UtcNow.Ticks - $t0) / 10000) } } catch {}
@@ -43,6 +43,7 @@ $script:Window.Add_ContentRendered({
     # Сигнал запускателю: окно этой версии открылось (иначе после обновления он вернёт прошлую).
     try { [System.IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'Syswell\started.ok'), $script:AppVersion) } catch {}
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] {
+        if ($Shot) { return }
         try { Show-WhatsNew } catch {}
         # Обучение: один раз при первом запуске (не при самопроверке и не при запуске по расписанию).
         try { if (-not $SelfTest -and -not $NetAuto -and -not (Get-Cfg)['TourDone2']) { Start-Tour } } catch { Append-Log ('Обучение: ' + $_.Exception.Message) }

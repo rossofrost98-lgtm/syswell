@@ -9,7 +9,7 @@
 =====================================================================================
 #>
 
-param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch]$StartPro, [switch]$RemoteJob, [string]$Opts = 'dpr', [switch]$RemoteView, [switch]$NetAuto, [switch]$Tray, [switch]$Uninstall, [string]$Then = '')
+param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch]$StartPro, [switch]$RemoteJob, [string]$Opts = 'dpr', [switch]$RemoteView, [switch]$NetAuto, [switch]$Tray, [switch]$Uninstall, [string]$Then = '', [string]$Shot = '', [string]$ShotOut = '')
 
 
 $ErrorActionPreference = 'Continue'
