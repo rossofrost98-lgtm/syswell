@@ -189,12 +189,13 @@ function Set-DarkTitleBar($win) {
 $script:CapH = 40
 $script:CapBtnXaml = @'
 <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
-  <Border x:Name="bd" Height="30" CornerRadius="15" Padding="12,0,14,0" Margin="3,0" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
-    <ContentPresenter VerticalAlignment="Center"/>
+  <Border x:Name="bd" Width="34" Height="32" CornerRadius="10" Margin="3,0" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
   </Border>
   <ControlTemplate.Triggers>
     <Trigger Property="IsMouseOver" Value="True">
-      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="16" ShadowDepth="0" Opacity="0.35"/></Setter.Value></Setter>
+      <Setter TargetName="bd" Property="Background" Value="HOVERBG"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="White" BlurRadius="14" ShadowDepth="0" Opacity="0.18"/></Setter.Value></Setter>
     </Trigger>
     <MultiTrigger>
       <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="close"/></MultiTrigger.Conditions>
@@ -231,12 +232,12 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
     if ($root.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($bar, $root.RowDefinitions.Count) }
     $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,4,10,0'; $btns.VerticalAlignment = 'Center'
     [System.Windows.Controls.DockPanel]::SetDock($btns, 'Right')
-    $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml)
-    # Кнопки с подписью (понятно даже новичку): значок + слово, стеклянные; «Закрыть» краснеет при наведении.
+    $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml.Replace('HOVERBG', $(if ($script:Theme -eq 'light') { '#F2FFFFFF' } else { '#3DFFFFFF' })))
+    # Стеклянные квадратные кнопки со значками (нейтральное стекло, без оттенка); «Закрыть» краснеет при наведении.
     $defs = @(@('min', [string][char]0xE921, 'Свернуть', 'Убрать окно вниз, на панель задач'), @('max', [string][char]0xE922, 'Развернуть', 'Развернуть окно на весь экран'), @('close', [string][char]0xE8BB, 'Закрыть', 'Закрыть окно'))
     $lightCap = ($script:Theme -eq 'light')
-    $capBg = $script:BC.ConvertFromString($(if ($lightCap) { '#99FFFFFF' } else { '#A6142822' }))
-    $capBd = $script:BC.ConvertFromString($(if ($lightCap) { '#CCFFFFFF' } else { '#4D5AC896' }))
+    $capBg = $script:BC.ConvertFromString($(if ($lightCap) { '#A6FFFFFF' } else { '#1FFFFFFF' }))
+    $capBd = $script:BC.ConvertFromString($(if ($lightCap) { '#E6FFFFFF' } else { '#33FFFFFF' }))
     $capFg = $script:BC.ConvertFromString($(if ($lightCap) { '#1E2A25' } else { '#E6F0EB' }))
     foreach ($d in $defs) {
         if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
@@ -245,8 +246,8 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
         $b.Template = $tpl; $b.Background = $capBg; $b.BorderBrush = $capBd; $b.Foreground = $capFg; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
         $hasT = [bool](Get-Command T -ErrorAction SilentlyContinue)
         $cp = New-Object System.Windows.Controls.StackPanel; $cp.Orientation = 'Horizontal'
-        $gi = New-Object System.Windows.Controls.TextBlock; $gi.Text = $d[1]; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.FontSize = 10; $gi.VerticalAlignment = 'Center'; $gi.Margin = '0,1,8,0'
-        $lt = New-Object System.Windows.Controls.TextBlock; $lt.Text = $(if ($hasT) { T $d[2] } else { $d[2] }); $lt.FontSize = 12.5; $lt.FontWeight = 'SemiBold'; $lt.VerticalAlignment = 'Center'
+        $gi = New-Object System.Windows.Controls.TextBlock; $gi.Text = $d[1]; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.FontSize = 11; $gi.VerticalAlignment = 'Center'
+        $lt = New-Object System.Windows.Controls.TextBlock; $lt.Text = $(if ($hasT) { T $d[2] } else { $d[2] }); $lt.Visibility = 'Collapsed'
         [void]$cp.Children.Add($gi); [void]$cp.Children.Add($lt); $b.Content = $cp
         $b.ToolTip = $(if ($hasT) { T $d[3] } else { $d[3] })
         [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
