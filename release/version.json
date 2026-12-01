@@ -1,9 +1,9 @@
 {
-  "version": "2.1.2",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.1.2",
-  "sha256": "aa756f2e342a0d5cc5f16634b42b33f4a5b6600d75d084c5511ac65884b02093",
-  "size": 1175040,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.1.2",
-  "notes": "Исправлены кракозябры в диагностике и обслуживании; процент выполнения при долгих операциях; Чистый реестр с откатом; группировка плиток (Папки инструментов)",
-  "sig": "LwzASCx+bVy1RGlstGTYZpR9xJHFYs6i65dtbb+0NVDyp+Ls48xqY+sNcLzBXz3mnbsRmpTPsaXIBc+hqrF2+wvZRt0+zprNUP0zP0oTDDvLuP/m8r5xSHZyGkel1D/6iIj0I+BDhmD/WGSthCuflgRqiVwNg9XQxwhmBoZPc7HAlxqwglfns5Ef3GYvSKLBRAGo896TlqOyH9JZ1h13scvxfBLrqFoO8vBn4K38ZigfkWJi0Vcs/QKWTEUzQYhlXRWvHCUbGnUFvNR1P8prJG3nMtnwweCJBVN8pvPxE0yIiBCa3OFn9rk+fxJCNuoJ0zARvsG2tLJgGEof22FWSySb2VoOLnA0xmjyhDcHlJVC9RCMEZ/JzCZcXwHC0GZ7IfEGUoMI5hLVghxFIIiOiCgVdbTMtk5hJD7Uh08ZD/KoJlstpAbR3ZhM0xooNYdjvlo4tuQrhyy5SAyvBhnFgu8OUJnL5e+27lI/lFp0WXEdnWEtpjlchMhquvHhvbah"
+  "version": "2.2.0",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.0",
+  "sha256": "789b07f8c69a1af95985138137c2826da20cb52f9c5d9975039bfb30e3d169ce",
+  "size": 1612288,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.0",
+  "notes": "BitLocker и ключ восстановления; «Вернуть браузер как было»; снимок экрана ПК по сети; удаление рекламы и мусора Windows; исправлены «Папки инструментов» в Pro",
+  "sig": "kPP++B5efaKxtill5S1LfLyBTMWUfXKuTCerS5fLJrpQFI5U+8himg8VHGN1iOgUNnqQ9Hb+wFsBEbzHdiBsr7ENb/nBoFCdCh7PEZkMZb00SCQnASr+hnLQGBnGpRX++bHCOSIaHLHigP1ocOdzl8d9Xs9dwtddbVREFFJeV69f7JcTRG3IC43LCIbxnexnlajKOtAdUOm3RvrGuW65XoZDuCV2i32KtGGCuLPhOuH6SyTmy0eco9A2T+4QjTsYYAg2eYpr7iWha2Wg6hkCc0cbh/hLZxdbveyZP/h0aQJouI6eZVMgKo50E0tmV0aDuBBGxTEtoP1MduqzkL8W3MfHTkp8F6n1E2mRgpu9NK96cLXkmQglBq4mbgwV2AXpStk1B5WZilBTsA0RuRu/dI9BdDGRAPK343OZ6cQyLtpT8WivZbuniy/teZe1Dlqt8Lcsz0+X4uUHRjOJT/viTgYerUD3K7vhNAWE+Ud3C6KeS/XvKw7jo55LD0YLm2LE"
 }
