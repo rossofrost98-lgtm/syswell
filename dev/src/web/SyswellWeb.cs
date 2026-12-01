@@ -372,10 +372,10 @@ namespace SyswellUi
             built = Accent; pens = new Pen[16]; dots = new SolidColorBrush[16]; halo = new SolidColorBrush[16];
             for (int i = 0; i < 16; i++)
             {
-                SolidColorBrush b = new SolidColorBrush(Color.FromArgb((byte)(8 + i * 7), Accent.R, Accent.G, Accent.B)); b.Freeze();
-                pens[i] = new Pen(b, 0.9); pens[i].Freeze();
-                dots[i] = new SolidColorBrush(Color.FromArgb((byte)(50 + i * 13), Accent.R, Accent.G, Accent.B)); dots[i].Freeze();
-                halo[i] = new SolidColorBrush(Color.FromArgb((byte)(i * 3), Accent.R, Accent.G, Accent.B)); halo[i].Freeze();
+                SolidColorBrush b = new SolidColorBrush(Color.FromArgb((byte)(6 + i * 6), Accent.R, Accent.G, Accent.B)); b.Freeze();
+                pens[i] = new Pen(b, 0.8); pens[i].Freeze();
+                dots[i] = new SolidColorBrush(Color.FromArgb((byte)(40 + i * 12), Accent.R, Accent.G, Accent.B)); dots[i].Freeze();
+                halo[i] = new SolidColorBrush(Color.FromArgb((byte)(i * 2), Accent.R, Accent.G, Accent.B)); halo[i].Freeze();
             }
         }
         static int Lvl(double f) { int i = (int)(f * 15.99); return i < 0 ? 0 : (i > 15 ? 15 : i); }
@@ -388,8 +388,8 @@ namespace SyswellUi
             double R = Math.Min(w, h) * 0.46, cx = w / 2, cy = h / 2;
             // Мягкое свечение позади сферы.
             RadialGradientBrush g = new RadialGradientBrush();
-            g.GradientStops.Add(new GradientStop(Color.FromArgb(60, Accent.R, Accent.G, Accent.B), 0));
-            g.GradientStops.Add(new GradientStop(Color.FromArgb(18, Accent.R, Accent.G, Accent.B), 0.6));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(70, Accent.R, Accent.G, Accent.B), 0));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(22, Accent.R, Accent.G, Accent.B), 0.6));
             g.GradientStops.Add(new GradientStop(Color.FromArgb(0, Accent.R, Accent.G, Accent.B), 1));
             dc.DrawEllipse(g, null, new Point(cx, cy), R * 1.25, R * 1.25);
             int n = pts.Count;
@@ -410,8 +410,8 @@ namespace SyswellUi
             for (int i = 0; i < n; i++)
             {
                 double f = (sz[i] + 1) / 2;
-                double r = 0.8 + f * 1.9;
-                if (f > 0.55) dc.DrawEllipse(halo[Lvl(f)], null, new Point(sx[i], sy[i]), r * 3.2, r * 3.2);
+                double r = 0.7 + f * 1.6;
+                if (f > 0.7) dc.DrawEllipse(halo[Lvl(f)], null, new Point(sx[i], sy[i]), r * 3.2, r * 3.2);
                 dc.DrawEllipse(dots[Lvl(0.1 + f * 0.9)], null, new Point(sx[i], sy[i]), r, r);
             }
         }

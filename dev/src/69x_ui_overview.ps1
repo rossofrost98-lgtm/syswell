@@ -341,4 +341,5 @@ $script:Window.Add_PreviewKeyDown({
 })
 
 Update-Greeting
-try { Update-RecentList } catch {}
+try { Update-Overview } catch {}
+$script:Window.Add_ContentRendered({ try { Update-Overview } catch {} })

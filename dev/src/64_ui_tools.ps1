@@ -40,12 +40,12 @@ function Update-ModeCard {
         $ui.TbLogoSub.Text = 'Pro'
         $ui.TbModeTitle.Text = (T 'Простой режим')
         $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.')
-        $ui.BtnMode.Content = (T 'Перейти в простой режим') + ' ' + [char]0x2192
+        $ui.BtnMode.Content = (T 'Перейти') + ' ' + [char]0x2192
     } else {
         $ui.TbLogoSub.Text = (T 'Простой режим')
         $ui.TbModeTitle.Text = 'Syswell Pro'
         $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы')
-        $ui.BtnMode.Content = (T 'Перейти в режим Pro') + ' ' + [char]0x2192
+        $ui.BtnMode.Content = (T 'Подробнее') + ' ' + [char]0x2192
     }
 }
 # Переключение режимов мгновенное, без перезапуска программы.

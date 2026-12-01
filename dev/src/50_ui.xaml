@@ -553,8 +553,8 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <!-- Сфера из точек: позади карточек, между главной карточкой и кольцом оценки -->
-            <ContentControl x:Name="SphereHost" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Width="470" Height="470" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-150,150,-110" IsHitTestVisible="False" Focusable="False"/>
-            <Border x:Name="HeroCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Glass}" Padding="30,28" MinHeight="290" CornerRadius="24" Effect="{StaticResource CardShadow}">
+            <ContentControl x:Name="SphereHost" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Width="500" Height="500" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-170,150,-130" Opacity="0.85" IsHitTestVisible="False" Focusable="False"/>
+            <Border x:Name="HeroCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Glass}" Padding="34,30" MinHeight="330" CornerRadius="24" Effect="{StaticResource CardShadow}">
               <StackPanel VerticalAlignment="Center">
                 <Grid Width="52" Height="58" HorizontalAlignment="Left">
                   <Grid.Effect><DropShadowEffect x:Name="HeroGlow" Color="#22E07A" BlurRadius="28" ShadowDepth="0" Opacity="0.6"/></Grid.Effect>
@@ -577,7 +577,7 @@
             </Border>
             <StackPanel Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
               <Grid Width="236" Height="236">
-                <Ellipse Margin="7" Stroke="#22FFFFFF" StrokeThickness="12"/>
+                <Ellipse Margin="7" Stroke="#33208A62" StrokeThickness="12"/>
                 <Ellipse Margin="22" Fill="#B3040B09"/>
                 <Path x:Name="RingArc" Stroke="{StaticResource AccentGrad}" StrokeThickness="12" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
                   <Path.Effect><DropShadowEffect Color="#22E07A" BlurRadius="26" ShadowDepth="0" Opacity="0.6"/></Path.Effect>
@@ -591,7 +591,7 @@
             </StackPanel>
             <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,20,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="0" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
               <DockPanel>
                 <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A">
                   <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
@@ -609,7 +609,7 @@
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="1" Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="1" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
               <DockPanel>
                 <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF">
                   <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
@@ -627,7 +627,7 @@
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="2" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
               <DockPanel>
                 <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55B26BFF">
                   <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
@@ -645,7 +645,7 @@
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="3" Style="{StaticResource Glass}" Padding="16,14" Margin="0" CornerRadius="18">
+            <Border Grid.Column="3" Style="{StaticResource Glass}" Padding="18,18" Margin="0" CornerRadius="18">
               <DockPanel>
                 <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55F5A524">
                   <Border.Effect><DropShadowEffect Color="#F5A524" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
@@ -664,7 +664,7 @@
               </DockPanel>
             </Border>
             </Grid>
-            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="22,18" CornerRadius="22">
+            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="22" MinHeight="196">
               <StackPanel>
                 <TextBlock Text="Инструменты" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <UniformGrid x:Name="OvTools" Columns="4">
@@ -711,7 +711,7 @@
                 </UniformGrid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="22,18" CornerRadius="22">
+            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="22" MinHeight="196">
               <StackPanel>
                 <TextBlock Text="Последние действия" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
                 <StackPanel x:Name="SpRecent"/>
@@ -869,7 +869,7 @@
                 </StackPanel>
               </Border>
               <StackPanel>
-                <TextBlock Text="Здравствуйте!" FontSize="26" FontWeight="Bold"/>
+                <TextBlock Text="Диагностика" FontSize="22" FontWeight="SemiBold"/>
                 <TextBlock Text="Выберите, что нужно сделать. Если не знаете, начните с большой зелёной кнопки." Foreground="#8C9A93" TextWrapping="Wrap"/>
               </StackPanel>
             </DockPanel>
@@ -946,7 +946,7 @@
         <ScrollViewer x:Name="P_Home" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,10,8">
             <StackPanel Margin="0,0,12,12">
-              <TextBlock Text="Режим Pro" FontSize="26" FontWeight="Bold"/>
+              <TextBlock Text="Режим Pro" FontSize="22" FontWeight="SemiBold"/>
               <TextBlock Text="Все инструменты Syswell. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже." Foreground="#8C9A93" TextWrapping="Wrap"/>
             </StackPanel>
           <Border Style="{StaticResource Card}" Margin="0,0,12,12">
@@ -1891,7 +1891,13 @@
       <!-- Строка состояния: что делается сейчас, ход задачи, кнопка «Остановить» -->
       <Border x:Name="StatusBar" Grid.Row="4" Margin="28,0,28,14" Padding="16,8" CornerRadius="16" Background="#990A1513" BorderBrush="#1A2E28" BorderThickness="1">
         <DockPanel>
-          <Button x:Name="BtnStop" DockPanel.Dock="Right" Style="{StaticResource BtnWarn}" Padding="12,4" Margin="10,0,0,0" IsEnabled="False" Content="Остановить"/>
+          <Button x:Name="BtnStop" DockPanel.Dock="Right" Padding="12,4" Margin="10,0,0,0" IsEnabled="False" Content="Остановить">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource BtnWarn}">
+                <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
           <TextBlock x:Name="TbProg" DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="34" TextAlignment="Right" Foreground="#3DDC84" FontWeight="SemiBold" Visibility="Collapsed" Margin="8,0,0,0"/>
           <ProgressBar x:Name="Prog" DockPanel.Dock="Right" Width="160" Height="6" Minimum="0" Maximum="100" IsIndeterminate="False" Visibility="Hidden" Margin="10,0,0,0"/>
           <Button x:Name="BtnOpenLog" DockPanel.Dock="Right" Style="{StaticResource BtnFlat}" Foreground="#8FA39C" Padding="10,3" Content="Журнал →"/>
