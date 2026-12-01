@@ -414,7 +414,7 @@ namespace SyswellUi
                     }
                 }
             }
-            double gain = Light ? 1.1 : 1.35;
+            double gain = Light ? 1.1 : 1.7;
             for (int p = 0; p < buf.Length; p++)
             {
                 double rr = 1 - Math.Exp(-r[p] * gain), gg = 1 - Math.Exp(-g[p] * gain), bb = 1 - Math.Exp(-b[p] * gain);

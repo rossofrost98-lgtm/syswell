@@ -241,6 +241,16 @@ if ($Shot) {
     [void](New-Item -ItemType Directory -Force -Path $ShotOut)
     $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
     $script:Window.Width = 1320; $script:Window.Height = 860
+    # Для проверки на сборочном сервере: как программа масштабируется под монитор.
+    $script:Window.Add_ContentRendered({
+        $info = 'dpimode=' + $script:DpiMode
+        try {
+            $ht = [System.Windows.Interop.HwndTarget]; $bf = [System.Reflection.BindingFlags]'NonPublic,Static,Public'
+            foreach ($pn in 'IsPerMonitorDpiScalingEnabled', 'IsProcessPerMonitorDpiAware') { $pi = $ht.GetProperty($pn, $bf); if ($pi) { $info += ' ' + $pn + '=' + $pi.GetValue($null, $null) } }
+            $info += ' dpi=' + [System.Windows.Media.VisualTreeHelper]::GetDpi($script:Window).PixelsPerDip
+        } catch { $info += ' err=' + $_.Exception.Message }
+        try { [System.IO.File]::WriteAllText((Join-Path $ShotOut 'dpi.txt'), $info) } catch {}
+    })
     $script:ShotQ = New-Object System.Collections.ArrayList
     foreach ($s0 in ($Shot -split ',')) { if ($s0.Trim()) { [void]$script:ShotQ.Add($s0.Trim()) } }
     $script:ShotCur = $null

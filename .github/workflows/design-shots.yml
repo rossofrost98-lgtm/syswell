@@ -75,6 +75,7 @@ jobs:
             if (-not $p.WaitForExit(120000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }
           }
           Get-ChildItem -Recurse $out | ForEach-Object { Write-Host $_.FullName $_.Length }
+          Get-ChildItem -Recurse $out -Filter dpi.txt | ForEach-Object { Write-Host ('DPI ' + (Get-Content -Raw $_.FullName)) }
       - name: SelfTest
         if: always()
         continue-on-error: true

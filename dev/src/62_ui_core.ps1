@@ -145,11 +145,17 @@ $script:LoadCachedType = {
     Add-Type @p
     return 'собран без кэша'
 }
-$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'
+$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v);'
 try {
     $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
     [void](& $script:LoadCachedType 'Syswell.Shell' $dllShell $script:ShellCs $null $true)
     [void][Syswell.Shell]::SetCurrentProcessExplicitAppUserModelID('Syswell.App')
+    # Чёткий текст на любом мониторе: программа сама масштабируется под каждый экран (Per-Monitor v2),
+    # а не растягивается Windows картинкой (из-за этого шрифт был размыт на втором мониторе с другим масштабом).
+    # Работает в паре с переключателем DoNotScaleForDpiChanges=false в начале программы.
+    $script:DpiMode = 'system'
+    try { if ([Syswell.Shell]::SetProcessDpiAwarenessContext([IntPtr](-4))) { $script:DpiMode = 'pmv2' } } catch {}
+    if ($script:DpiMode -eq 'system') { try { if ([Syswell.Shell]::SetProcessDpiAwareness(2) -eq 0) { $script:DpiMode = 'pm' } } catch {} }
 } catch {}
 Mark-Boot 'shell'
 # Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.

@@ -42,6 +42,8 @@ function Write-SpeedLog([string]$line) {
         [System.IO.File]::AppendAllText($f, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $script:AppVersion + ' ' + $line + "`r`n")
     } catch {}
 }
+# WPF должен сам пересчитывать размеры при переходе окна на монитор с другим масштабом (иначе шрифт размыт).
+try { [System.AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChanges', $false) } catch {}
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Data, System.Drawing
 Mark-Boot 'wpf'
 
