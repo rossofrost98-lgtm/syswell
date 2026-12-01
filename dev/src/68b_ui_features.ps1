@@ -194,10 +194,22 @@ function Start-BotShot($p, [string]$chat) {
 }
 
 # --- Иконка плитки в цветном квадрате со свечением (дизайн 2026); цвет выбирается по имени кнопки ---
-$script:IcoPalette = @(@('#22E07A', '#1E7A4A', '#0C3520'), @('#5EC8F2', '#1F5168', '#0C2330'), @('#B26BFF', '#4A2A7C', '#22123F'), @('#F5A524', '#6E4710', '#2F1F08'), @('#2EE6B0', '#1A6B55', '#0B2E26'), @('#4C8DFF', '#1E3A70', '#0D1B3A'))
-function New-IcoBox([string]$icon, [string]$key) {
-    $h = 0; foreach ($ch in $key.ToCharArray()) { $h = ($h * 31 + [int]$ch) % 9973 }
-    $c = $script:IcoPalette[$h % $script:IcoPalette.Count]
+# Цвет иконки - по смыслу плитки (как в разметке окна): сеть голубая, безопасность фиолетовая,
+# обслуживание синее, устройства и программы бирюзовые, проверки зелёные.
+$script:IcoPalette = @{ green = @('#22E07A', '#1E7A4A', '#0C3520'); sky = @('#5EC8F2', '#1F5168', '#0C2330'); purple = @('#B26BFF', '#4A2A7C', '#22123F'); teal = @('#2EE6B0', '#1A6B55', '#0B2E26'); blue = @('#4C8DFF', '#1E3A70', '#0D1B3A') }
+$script:IcoRules = @(
+    @('sky', 'интернет|сеть|сети|сетев|wi-?fi|dns|прокси|\bip\b|скорост|подключ|роутер|удалённ|удаленн'),
+    @('purple', 'безопас|bitlocker|эцп|egov|актива|ключ|вирус|пароль|защит|лиценз|шифр|права|резервн|восстановл|откат|отмен|копия'),
+    @('blue', 'обслуж|очист|мусор|реклам|браузер|автозагруз|реестр|обновл|удал|оптимиз|ускор|sfc|dism|исправ|ремонт|сброс|переезд|win\+r|команд|настрой|мало места'),
+    @('teal', 'устройств|драйвер|диск|ssd|hdd|принтер|печат|батаре|звук|экран|монитор|память|процессор|система\b|время работы|winget|программ|приложен|установ'),
+    @('green', 'диагност|провер|отчёт|отчет|паспорт|журнал|ошиб|справоч|сведен|оценк'))
+function Get-IcoColorKey([string]$title) {
+    $t = $title.ToLowerInvariant()
+    foreach ($r in $script:IcoRules) { if ($t -match $r[1]) { return $r[0] } }
+    return 'teal'
+}
+function New-IcoBox([string]$icon, [string]$title) {
+    $c = $script:IcoPalette[(Get-IcoColorKey $title)]
     $bx = New-Object System.Windows.Controls.Border
     try { $bx.Style = $script:Window.FindResource('IcoBox') } catch {}
     $bx.Width = 48; $bx.Height = 48; $bx.VerticalAlignment = 'Center'
@@ -218,7 +230,7 @@ function New-FeatTile([string]$name, [string]$icon, [string]$title, [string]$sub
     $b = New-Object System.Windows.Controls.Button; $b.Name = $name
     try { $b.Style = $script:Window.FindResource($style) } catch {}
     $dp = New-Object System.Windows.Controls.DockPanel
-    $ic = New-IcoBox $icon $name
+    $ic = New-IcoBox $icon $title
     [System.Windows.Controls.DockPanel]::SetDock($ic, 'Left'); [void]$dp.Children.Add($ic)
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'; $sp.Margin = '14,0,0,0'
     $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = (T $title); try { $t1.Style = $script:Window.FindResource('TileTitle') } catch {}

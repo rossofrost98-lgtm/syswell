@@ -244,6 +244,7 @@ if ($Shot) {
     # Для проверки на сборочном сервере: как программа масштабируется под монитор.
     $script:Window.Add_ContentRendered({
         $info = 'dpimode=' + $script:DpiMode
+        try { $info += ' theme=' + $script:Theme + ' ' + ((@('#34F08E', '#13A85A', '#22E07A', '#040A09', '#B8102521') | ForEach-Object { $_ + '>' + (Get-ThemeColor $_) }) -join ' ') } catch {}
         try {
             $ht = [System.Windows.Interop.HwndTarget]; $bf = [System.Reflection.BindingFlags]'NonPublic,Static,Public'
             foreach ($pn in 'IsPerMonitorDpiScalingEnabled', 'IsProcessPerMonitorDpiAware') { $pi = $ht.GetProperty($pn, $bf); if ($pi) { $info += ' ' + $pn + '=' + $pi.GetValue($null, $null) } }
