@@ -1,9 +1,9 @@
 {
-  "version": "3.0.4",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.4",
-  "sha256": "0ace204c0003b97fdeb8fb89db6bd56a2ecd9d5506cbeb5e950638d5b157856e",
-  "size": 1790976,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.4",
-  "notes": "Кнопка «Свернуть» у результатов проверки; тонкая полоса прокрутки в цвет темы",
-  "sig": "XxhuNeczz6q8m+J4isDdJ5qSM+wq1Hw5UVY3cRFw5HXxD0m5+nG2fLaybX6D1Q0VuNBqyNBs+0GfH8BW9tJ7wMjrRCHl0UUMaCJBPiW/iNWoKY8LrqUbhKEiSk2nUTkvgoLR8bIdaQNsEsw6Pfow1Iub9fjwiJl4/AlYyjgOxN9YSWojEAW159MS7hkWz753AJxNoHFrqS7pIeObq53ze77xM8/4x+pSUnNdsqrJso/3fgtwAA+z3J9GIB/cOYXh02hilxyf+k4tO68eymbpwDPHxKepscQeV5Vba4z8LdejBM86B91uGEAH0k8viehg73vSRvACrdIHYK43GrqPQbfzRvPs9VCHYaC+E5DuOvpQbSPeHlsY80q65aNgWjY2Y3jYnY4d5Q2OBHDFLmmhvAiUpcM/z3ZQEWhCSUidqbhVafj9G3fvXzXv/qwRoXnDB1hHm1SHzuN5Ve5fEdwBZuXYrEfzJco5VIYhdMUI7pCy8DHMtNSqU/5YyvvaEVrC"
+  "version": "3.0.5",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.5",
+  "sha256": "bf746ddc907db0cc2724bca210a5cc62852c636d17537779a9cb513db4e5149e",
+  "size": 1795072,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.5",
+  "notes": "Тёмные поле пароля и выпадающие списки вместо белых.",
+  "sig": "FNIOFsplfW3fkzb6fkHRM1kswpIkzHbTAybWDnd79TEsB5SM8MQyVVpSIfi2KAxX5SOwYSVoLG9MlssYtH5KlFsH80L+TPQ7yJqIRH+a2ZheLPJuNUxKShiJpAOblW1EeIZgRn32TPF6EjV1FLGpTJErfQLonocp11qqeJMuq1eIUaM7boN9ZnGUAypZZ/YX9TV0n8Pycc8Msaw7VFsshH5brtAxt/JcajQ7y1OXk3EFKqcy1bFQEyycV5LNiIXyvRDqCjcqF66ol04sI4LpwiYQisS+ytTpXDuC9hn3rvsVOfPNjcloW3OWcT07dCagWLty24TIw2HtJAK57j4fqEp0Gk1jA4iH5L3RzNKnPBLmABu1becLXohv+O7bthXQWkG5IsIEBIVE7MN9v6YvzOqYnCuIZHqkOL80DfJaho3a0Vc86mz+uljEpIaMN6bgb4DbPDMOGHoMmK1YDMPHT4Y/IETdxQxvpFxFNkTvcZMzpgjgNUl08aFrI+aTXOMo"
 }
