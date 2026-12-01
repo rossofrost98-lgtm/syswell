@@ -181,12 +181,12 @@ function Set-DarkTitleBar($win) {
 }
 # Прозрачная верхняя полоса окна: фон приложения идёт до самого верха, системная полоса скрыта.
 # Свои кнопки-кружки справа: жёлтая сворачивает, синяя разворачивает, красная закрывает.
-$script:CapH = 34
+$script:CapH = 40
 $script:CapBtnXaml = @'
 <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
-  <Grid Background="Transparent" Width="26" Height="34">
-    <Ellipse x:Name="dot" Width="14" Height="14" Fill="{TemplateBinding Background}" Stroke="#33000000" StrokeThickness="1"/>
-    <TextBlock x:Name="gl" Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="7" Foreground="#B3000000" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+  <Grid Background="Transparent" Width="34" Height="40">
+    <Ellipse x:Name="dot" Width="22" Height="22" Fill="{TemplateBinding Background}" Stroke="#33000000" StrokeThickness="1"/>
+    <TextBlock x:Name="gl" Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="10" FontWeight="Bold" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8"/>
   </Grid>
   <ControlTemplate.Triggers>
     <Trigger Property="IsMouseOver" Value="True">
@@ -219,10 +219,10 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
     [System.Windows.Controls.Panel]::SetZIndex($bar, 1000)
     if ($root.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($bar, $root.ColumnDefinitions.Count) }
     if ($root.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($bar, $root.RowDefinitions.Count) }
-    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,0,12,0'
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,0,10,0'
     [System.Windows.Controls.DockPanel]::SetDock($btns, 'Right')
     $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml)
-    $defs = @(@('min', '#F5C043', [string][char]0xE921, 'Свернуть'), @('max', '#4C8DFF', [string][char]0xE922, 'Развернуть'), @('close', '#FF5F57', [string][char]0xE8BB, 'Закрыть'))
+    $defs = @(@('min', '#F5C043', [string][char]0xE921, 'Свернуть окно (убрать вниз, на панель задач)'), @('max', '#4C8DFF', [string][char]0xE922, 'Развернуть окно на весь экран'), @('close', '#FF5F57', [string][char]0xE8BB, 'Закрыть окно'))
     foreach ($d in $defs) {
         if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
         if ($d[0] -eq 'max' -and $win.ResizeMode -eq 'CanMinimize') { continue }
