@@ -414,5 +414,5 @@ function Stop-Tour {
     try { [void]$w.Content.Children.Remove($t.Canvas) } catch {}
     $end = $t.PrevMode; if ($t.Chosen) { $end = $t.Chosen }
     if ($end -and $end -ne $script:Mode) { Set-AppMode $end }
-    if (-not $t.NoSave) { Set-CfgValue 'TourDone2' $true }
+    if (-not $t.NoSave) { Set-CfgValue 'TourDone3' $true }
 }

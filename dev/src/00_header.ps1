@@ -78,20 +78,33 @@ try {
     }
 } catch {}
 $script:CfgPath = Join-Path $env:LOCALAPPDATA 'Supernova\settings.json'
+function Read-CfgFile([string]$path) {
+    # Файл может на миг быть занят другой копией Supernova (значок у часов) или антивирусом: пробуем несколько раз.
+    for ($i = 0; $i -lt 5; $i++) {
+        try {
+            $o = [System.IO.File]::ReadAllText($path) | ConvertFrom-Json
+            $h = @{}; if ($o) { foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value } }
+            return $h
+        } catch { Start-Sleep -Milliseconds 120 }
+    }
+    return $null
+}
 function Get-Cfg {
-    $h = @{}
-    try {
-        if (Test-Path -LiteralPath $script:CfgPath) {
-            $o = [System.IO.File]::ReadAllText($script:CfgPath) | ConvertFrom-Json
-            foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value }
-        }
-    } catch {}
+    $h = $null
+    if (Test-Path -LiteralPath $script:CfgPath) { $h = Read-CfgFile $script:CfgPath }
+    # Основной файл не прочитался: берём запасную копию, чтобы не потерять тему, язык и остальное.
+    if ($null -eq $h -and (Test-Path -LiteralPath ($script:CfgPath + '.bak'))) { $h = Read-CfgFile ($script:CfgPath + '.bak') }
+    if ($null -eq $h) { $h = @{} }
     return $h
 }
 function Save-Cfg($h) {
     try {
         [void](New-Item -ItemType Directory -Force -Path (Split-Path $script:CfgPath))
-        [System.IO.File]::WriteAllText($script:CfgPath, ($h | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+        # Сначала во временный файл, потом подмена: настройки не обрежутся, даже если программу закрыть в этот момент.
+        $tmp = $script:CfgPath + '.tmp'
+        [System.IO.File]::WriteAllText($tmp, ($h | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+        if (Test-Path -LiteralPath $script:CfgPath) { [System.IO.File]::Replace($tmp, $script:CfgPath, $script:CfgPath + '.bak') }
+        else { [System.IO.File]::Move($tmp, $script:CfgPath) }
     } catch {}
 }
 function Set-CfgValue([string]$k, $v) { $c = Get-Cfg; $c[$k] = $v; Save-Cfg $c }
