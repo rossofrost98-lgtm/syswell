@@ -101,11 +101,11 @@ function Save-ChecksReport {
     $meta.Add('Компьютер', $env:COMPUTERNAME)
     try { $os = Get-CimInstance Win32_OperatingSystem; $meta.Add('Система', $os.Caption + ' (сборка ' + $os.BuildNumber + ')') } catch {}
     $meta.Add('Права программы', $(if ($script:IsAdmin) { 'администратор' } else { 'обычный пользователь' }))
-    $meta.Add('Syswell', 'версия ' + $script:AppVersion)
+    $meta.Add('Supernova', 'версия ' + $script:AppVersion)
     try {
         $html = ConvertTo-ReportHtml -Checks $checks -Meta $meta
         $desk = [Environment]::GetFolderPath('Desktop')
-        $path = Join-Path $desk ('Syswell_report_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.html')
+        $path = Join-Path $desk ('Supernova_report_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.html')
         [System.IO.File]::WriteAllText($path, $html, (New-Object System.Text.UTF8Encoding $true))
         Set-Status ('Отчёт сохранён: ' + $path)
         Show-Msg ('Отчёт сохранён на рабочем столе:' + "`r`n" + $path + "`r`n`r`nЕго можно открыть в браузере, сохранить или отправить.")
@@ -937,10 +937,10 @@ $script:UI.BtnLogFolder.Add_Click({ try { Start-Process explorer.exe -ArgumentLi
 function New-BugReport {
     try {
         $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
-        $tmp = Join-Path $env:TEMP ('Syswell_report_' + $ts)
+        $tmp = Join-Path $env:TEMP ('Supernova_report_' + $ts)
         [void](New-Item -ItemType Directory -Force -Path $tmp)
         $lines = New-Object System.Collections.ArrayList
-        [void]$lines.Add('Syswell ' + $script:AppVersion)
+        [void]$lines.Add('Supernova ' + $script:AppVersion)
         [void]$lines.Add('Date: ' + (Get-Date).ToString('s'))
         try {
             $os = Get-CimInstance Win32_OperatingSystem
@@ -966,7 +966,7 @@ function New-BugReport {
             Set-Content -Path (Join-Path $tmp 'last_task_output.txt') -Value (Protect-Text $script:Job.Text.ToString()) -Encoding UTF8
         }
         $desk = [Environment]::GetFolderPath('Desktop')
-        $zip = Join-Path $desk ('Syswell_report_' + $ts + '.zip')
+        $zip = Join-Path $desk ('Supernova_report_' + $ts + '.zip')
         Compress-Archive -Path (Join-Path $tmp '*') -DestinationPath $zip -Force
         Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
         Append-Log ('Отчёт об ошибке сохранён: ' + $zip)

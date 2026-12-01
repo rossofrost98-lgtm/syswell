@@ -9,7 +9,7 @@ $script:RestoreStep = S-Ps (SB {
         $before = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Select-Object -Last 1)
         $beforeSeq = $null; if ($before.Count -gt 0) { $beforeSeq = $before[0].SequenceNumber }
         $wv = $null
-        Checkpoint-Computer -Description 'Syswell' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable wv
+        Checkpoint-Computer -Description 'Supernova' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable wv
         $after = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Select-Object -Last 1)
         $afterSeq = $null; if ($after.Count -gt 0) { $afterSeq = $after[0].SequenceNumber }
         if ($null -ne $afterSeq -and $afterSeq -ne $beforeSeq) { 'Точка восстановления создана.' }
@@ -131,13 +131,13 @@ Add-Action 'clean-scan' $gClean 'Посчитать, сколько места �
 Add-Action 'drivers-backup' $gSys 'Сохранить копию всех драйверов на Рабочий стол' 'Копирует установленные сторонние драйверы (видеокарта, звук, Wi-Fi, принтеры) в папку на Рабочем столе. Пригодится после переустановки Windows: в папке лежит инструкция, как вернуть драйверы.' $true 'low' '1-5 мин' @(
     (S-Ps (SB {
         $desk = [Environment]::GetFolderPath('Desktop')
-        $dest = Join-Path $desk ('Syswell_drivers_' + (Get-Date -Format 'yyyy-MM-dd'))
+        $dest = Join-Path $desk ('Supernova_drivers_' + (Get-Date -Format 'yyyy-MM-dd'))
         [void](New-Item -ItemType Directory -Force -Path $dest)
         'Копирую драйверы в ' + $dest + ' ...'
         $out = & pnputil.exe /export-driver * $dest 2>&1
         $n = @(Get-ChildItem -LiteralPath $dest -Recurse -Filter '*.inf' -ErrorAction SilentlyContinue).Count
         $readme = @(
-            'Копия драйверов, сделанная программой Syswell ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'),
+            'Копия драйверов, сделанная программой Supernova ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'),
             'Компьютер: ' + $env:COMPUTERNAME,
             '',
             'Как вернуть драйверы после переустановки Windows:',
@@ -146,7 +146,7 @@ Add-Action 'drivers-backup' $gSys 'Сохранить копию всех дра
             '3. Выполните команду (путь замените на свой):',
             '   pnputil /add-driver "' + $dest + '\*.inf" /subdirs /install',
             '',
-            'Либо через Syswell: режим Pro, вкладка «Принтеры», кнопка установки драйвера из папки.'
+            'Либо через Supernova: режим Pro, вкладка «Принтеры», кнопка установки драйвера из папки.'
         )
         Set-Content -LiteralPath (Join-Path $dest 'КАК ВЕРНУТЬ ДРАЙВЕРЫ.txt') -Value $readme -Encoding UTF8
         if ($n -gt 0) {
@@ -391,7 +391,7 @@ Add-Action 'clean-registry' $gClean 'Чистый реестр (с откато�
         'Прогресс: 50%'
         'Проверено записей: ' + $all.Count + '. Записей удалённых программ найдено: ' + $bad.Count
         if ($bad.Count -eq 0) { 'Прогресс: 100%'; 'Реестр в порядке, удалять нечего.'; return }
-        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Syswell_реестр_копия_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
+        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_реестр_копия_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
         $lines = New-Object System.Collections.Generic.List[string]; $lines.Add('Windows Registry Editor Version 5.00')
         $n = 0
         foreach ($b in $bad) {
@@ -526,11 +526,11 @@ Add-Action 'debloat' $gSec 'Убрать рекламу и мусор Windows' '
 Add-Action 'debloat-ai' $gSec 'Выключить Copilot и Recall' 'Выключает помощника Copilot (и убирает его кнопку) и функцию Recall Windows 11, которая делает снимки экрана для поиска. Вернуть: «Отменить изменения за сегодня».' $true 'medium' '1-2 мин' @( (S-Fn 'Invoke-Debloat' @('cr', $false)) )
 
 # ---------- Перезагрузка ----------
-Add-Action 'undo-today' $gSys 'Отменить все изменения Syswell за сегодня' 'Возвращает Windows к состоянию до первого изменения, которое Syswell сделал сегодня (по точке восстановления). Компьютер перезагрузится. Документы, фото и другие личные файлы не затрагиваются, но программы, установленные сегодня, могут пропасть.' $true 'high' '10-20 мин с перезагрузкой' @( (S-Fn 'Invoke-UndoToday') )
+Add-Action 'undo-today' $gSys 'Отменить все изменения Supernova за сегодня' 'Возвращает Windows к состоянию до первого изменения, которое Supernova сделала сегодня (по точке восстановления). Компьютер перезагрузится. Документы, фото и другие личные файлы не затрагиваются, но программы, установленные сегодня, могут пропасть.' $true 'high' '10-20 мин с перезагрузкой' @( (S-Fn 'Invoke-UndoToday') )
 Add-Action 'reboot-now' $gPower 'Перезагрузить компьютер сейчас' 'Перезапускает компьютер через 30 секунд - этого времени хватит, чтобы передумать. Сохраните работу перед нажатием. Можно отменить кнопкой «Отменить это действие», пока не истекли 30 секунд.' $false 'high' '30 сек + время загрузки' @(
     (S-Ps (SB {
         Undo 'shutdown /a'
-        shutdown /r /t 30 /c 'Перезагрузка запущена программой Syswell. Отменить: кнопка «Отменить это действие» в программе, или команда shutdown /a.'
+        shutdown /r /t 30 /c 'Перезагрузка запущена программой Supernova. Отменить: кнопка «Отменить это действие» в программе, или команда shutdown /a.'
         'Перезагрузка запланирована через 30 секунд. Сохраните работу.'
     })) )
 

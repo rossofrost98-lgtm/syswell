@@ -1,13 +1,13 @@
 <p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
-<p align="center"><img src="docs/ru/01_cover.png" alt="Syswell" width="100%"></p>
+<p align="center"><img src="docs/ru/01_cover.png" alt="Supernova" width="100%"></p>
 
-<h1 align="center">Syswell</h1>
+<h1 align="center">Supernova</h1>
 <p align="center">Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe"><img src="https://img.shields.io/badge/Скачать-setup__syswell.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать установщик"></a>
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe"><img src="https://img.shields.io/badge/Без_установки-Syswell.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать Syswell.exe"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Без_установки-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать Supernova.exe"></a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/версия-2.2.2-3DDC84" alt="версия 2.2.2">
@@ -20,7 +20,7 @@
 | Файл | Для чего |
 |---|---|
 | [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
-| [**Syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe) | Запуск без установки, например с флешки. |
+| [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
@@ -43,12 +43,12 @@
 ![Разделы Pro](docs/ru/13_sections.png)
 ![Полезные инструменты](docs/ru/14_extra.png)
 ![Настройки](docs/ru/15_settings.png)
-![Syswell Recovery](docs/ru/16_recovery.png)
+![Supernova Recovery](docs/ru/16_recovery.png)
 ![Установка](docs/ru/17_install.png)
 
 ## Обновления
 
-Syswell сам проверяет обновления при запуске (папка `release/`) и ставит только версии, подписанные ключом разработчика. После обновления окно «Что нового» показывает все изменения с вашей прошлой версии.
+Supernova сама проверяет обновления при запуске (папка `release/`) и ставит только версии, подписанные ключом разработчика. После обновления окно «Что нового» показывает все изменения с вашей прошлой версии.
 
 ## Автор
 

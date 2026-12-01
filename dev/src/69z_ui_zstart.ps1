@@ -11,7 +11,7 @@ if ($SelfTest) {
     # Проверки интерфейса на настоящем Windows: окна, анимация, журнал, переводы.
     $uiRes = New-Object System.Collections.ArrayList
     try { $script:WebPs.EndInvoke($script:WebH) | Out-Null } catch { [void]$problems.Add('анимация не скомпилировалась: ' + $_.Exception.Message) }
-    if (-not ('SyswellUi.WebView' -as [type])) { [void]$problems.Add('нет типа SyswellUi.WebView') }
+    if (-not ('SupernovaUi.WebView' -as [type])) { [void]$problems.Add('нет типа SupernovaUi.WebView') }
     else {
         try { Enable-WebLog; if (-not $script:WebView) { throw 'журнал-паутина не создан' }; [void]$uiRes.Add('журнал-паутина: ok') } catch { [void]$problems.Add('журнал-паутина: ' + $_) }
         try {
@@ -40,7 +40,7 @@ if ($SelfTest) {
         [void]$uiRes.Add('плитки-группы: нажато 8, открылось меню: ' + $script:TileMenuProbe.Count + ' (' + ($script:TileMenuProbe -join ', ') + ')')
     } catch { [void]$problems.Add('плитки-группы, нажатие: ' + $_.Exception.Message) } finally { $script:TileMenuProbe = $null }
     $lj = $script:LangJson | ConvertFrom-Json
-    foreach ($lg in 'en', 'kk') { foreach ($k in 'Да', 'Нет', 'Отмена', 'Настройки', 'Что нового', 'Syswell обновлён') { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k) } } }
+    foreach ($lg in 'en', 'kk') { foreach ($k in 'Да', 'Нет', 'Отмена', 'Настройки', 'Что нового', 'Supernova обновлена') { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k) } } }
     if (-not $script:WhatsNew) { [void]$problems.Add('нет текста «Что нового»') }
     try {
         $wnAll = Get-WhatsNewText ''; $wnNew = Get-WhatsNewText '2.0.8'
@@ -57,7 +57,7 @@ if ($SelfTest) {
     foreach ($cs in $cases) {
         try {
             $script:DlgAutoClick = $cs[1]
-            $r = Show-SwDialog $null ('Самопроверка: ' + $cs[0] + ' / ' + $cs[1]) 'Syswell самопроверка' $cs[0] 'Question'
+            $r = Show-SwDialog $null ('Самопроверка: ' + $cs[0] + ' / ' + $cs[1]) 'Supernova самопроверка' $cs[0] 'Question'
             if ($r -ne $cs[2]) { [void]$problems.Add('окно ' + $cs[0] + ', действие ' + $cs[1] + ': ждали ' + $cs[2] + ', получили ' + $r) }
         } catch { [void]$problems.Add('окно ' + $cs[0] + ': ' + $_.Exception.Message) }
     }
@@ -183,11 +183,11 @@ if ($SelfTest) {
         Append-Log 'проверка журнала'; Flush-LogFile
         if (-not ((Get-Content -LiteralPath $script:LogFile -Tail 3 -Encoding UTF8) -match 'проверка журнала')) { [void]$problems.Add('журнал: строка не записалась в файл') } else { [void]$uiRes.Add('журнал в файл: ok') }
     } catch { [void]$problems.Add('ускорение 2.2: ' + $_.Exception.Message) }
-    $rep = Join-Path $env:LOCALAPPDATA 'Syswell\selftest.txt'
-    $txt = @('Syswell ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
+    $rep = Join-Path $env:LOCALAPPDATA 'Supernova\selftest.txt'
+    $txt = @('Supernova ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
     try { [System.IO.File]::WriteAllLines($rep, [string[]]$txt) } catch {}
     Flush-LogFile
-    Write-Host ('Syswell ' + $script:AppVersion + ' SelfTest')
+    Write-Host ('Supernova ' + $script:AppVersion + ' SelfTest')
     Write-Host ('Actions: ' + $script:Actions.Count + ', wizards: ' + $script:Wizards.Count + ', error-db rows: ' + $script:ErrorDb.Count + ', WinR commands: ' + $script:WinRDb.Count + ', catalog apps: ' + $script:AppDb.Count)
     Write-Host ('Admin: ' + $script:IsAdmin + '; winget: ' + [bool](Get-Command winget -ErrorAction SilentlyContinue) + '; Windows build: ' + $script:OsBuild)
     foreach ($pr in $problems) { Write-Host ('PROBLEM: ' + $pr) }
@@ -237,7 +237,7 @@ function Save-WindowShot([string]$path, $w = $null) {
     $fs = [System.IO.File]::Create($path); try { $enc.Save($fs) } finally { $fs.Close() }
 }
 if ($Shot) {
-    if (-not $ShotOut) { $ShotOut = Join-Path $env:LOCALAPPDATA 'Syswell\shots' }
+    if (-not $ShotOut) { $ShotOut = Join-Path $env:LOCALAPPDATA 'Supernova\shots' }
     [void](New-Item -ItemType Directory -Force -Path $ShotOut)
     $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
     $script:Window.Width = 1320; $script:Window.Height = 860

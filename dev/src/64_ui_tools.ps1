@@ -37,13 +37,13 @@ function Set-AppMode([string]$mode) {
 function Update-ModeCard {
     $ui = $script:UI
     if ($script:Mode -eq 'pro') {
-        $ui.TbLogoSub.Text = 'Pro'
+        $ui.TbLogoSub.Text = 'ENGINE  ' + [char]0x2022 + '  PRO'
         $ui.TbModeTitle.Text = (T 'Простой режим')
         $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.')
         $ui.BtnMode.Content = (T 'Перейти') + ' ' + [char]0x2192
     } else {
-        $ui.TbLogoSub.Text = (T 'Простой режим')
-        $ui.TbModeTitle.Text = 'Syswell Pro'
+        $ui.TbLogoSub.Text = 'ENGINE'
+        $ui.TbModeTitle.Text = 'Supernova Pro'
         $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы')
         $ui.BtnMode.Content = (T 'Подробнее') + ' ' + [char]0x2192
     }
@@ -122,7 +122,7 @@ $script:UI.BtnSimpleLicense.Add_Click({ Invoke-FixAction 'license-check' })
 $script:UI.BtnSimpleDevices.Add_Click({ Invoke-FixAction 'devices-problems' })
 $script:UI.BtnSimpleReport.Add_Click({ Start-MasterReport })
 # ------------------------------------------------------------------------------------
-#  Syswell 2.0: оценка, «Исправить всё», автозагрузка, очистка, монитор, безопасность,
+#  Supernova 2.0: оценка, «Исправить всё», автозагрузка, очистка, монитор, безопасность,
 #  сведения о ПК, копия драйверов, проверка раз в неделю, обновления, отчёт мастеру
 # ------------------------------------------------------------------------------------
 function Get-JobData([string]$prefix) {
@@ -154,7 +154,7 @@ function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     try { $win.Icon = $script:Window.Icon } catch {}
     # Тёмные стили кнопок, галочек и списков берём из главного окна.
     try { foreach ($k in @($script:Window.Resources.Keys)) { $win.Resources[$k] = $script:Window.Resources[$k] } } catch {}
-    # Во всех окнах Syswell на фоне живая «паутина», как в окнах-вопросах.
+    # Во всех окнах Supernova на фоне живая «паутина», как в окнах-вопросах.
     $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {} })
     return $win
 }
@@ -168,9 +168,9 @@ function Set-WebBackground($win, $content) {
         foreach ($st in @(@('#071311', 0), @('#040A09', 0.55), @('#030706', 1))) { $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Br $st[0]).Color, $st[1]))) }
         $bg.Fill = $lg; [void]$g.Children.Add($bg)
     } catch {}
-    if ('SyswellUi.Nebula' -as [type]) {
+    if ('SupernovaUi.Nebula' -as [type]) {
         try {
-            $au = New-Object SyswellUi.Nebula
+            $au = New-Object SupernovaUi.Nebula
             $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
             if ($au.Light) { $au.Opacity = 0.5 } else { $au.Opacity = 1.0 }
             [void]$g.Children.Add($au)
@@ -179,15 +179,15 @@ function Set-WebBackground($win, $content) {
             return
         } catch {}
     }
-    if ($script:AnimOn -ne $false -and ('SyswellUi.WebView' -as [type])) {
+    if ($script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
         try {
-            $v = New-Object SyswellUi.WebView
+            $v = New-Object SupernovaUi.WebView
             $v.AmbientCount = 34; $v.LinkDistance = 120
             $v.Accent = (Br '#3DDC84').Color
             $v.IsHitTestVisible = $false; $v.Opacity = 0.75
             [void]$g.Children.Add($v)
             $v.Start(); $v.Height = [double]::NaN; $v.Finish()
-            $win.Add_Closed({ param($s, $e) try { foreach ($c in $s.Content.Children) { if ($c.GetType().FullName -eq 'SyswellUi.WebView') { $c.Stop() } } } catch {} })
+            $win.Add_Closed({ param($s, $e) try { foreach ($c in $s.Content.Children) { if ($c.GetType().FullName -eq 'SupernovaUi.WebView') { $c.Stop() } } } catch {} })
         } catch { $g.Children.Clear() }
     }
     [void]$g.Children.Add($content)
@@ -263,7 +263,7 @@ function Start-FixAll {
     $script:FixBefore = @(Get-FixableProblems)
     $started = (Start-WorkJob -Title 'Исправить всё' -Steps @(Get-ActionSteps $ids) -NeedAdmin $admin -Risk 'medium' -Warn ('По очереди будут выполнены исправления (' + $acts.Count + '):' + "`r`n" + $list) -SkipVerdict $true -OnDone {
         param($t, $x)
-        $msg = 'Исправления выполнены. Сейчас Syswell проверит компьютер ещё раз.'
+        $msg = 'Исправления выполнены. Сейчас Supernova проверит компьютер ещё раз.'
         if ($script:FixAllReboot) { $msg += ' После этого перезагрузите компьютер.' }
         Set-Status $msg
         Start-QuickDiag
@@ -331,7 +331,7 @@ function Set-StartupFromCheck($cb) {
     $owner = [System.Windows.Window]::GetWindow($cb)
     if ($e.Admin -and -not $script:IsAdmin) {
         $cb.IsChecked = -not $on
-        [void](Show-SwDialog $owner ('«' + $e.Name + '» запускается для всех пользователей компьютера. Чтобы изменить это, нужны права администратора: закройте окно и запустите Syswell от имени администратора.') $script:AppTitle 'OK' 'Information')
+        [void](Show-SwDialog $owner ('«' + $e.Name + '» запускается для всех пользователей компьютера. Чтобы изменить это, нужны права администратора: закройте окно и запустите Supernova от имени администратора.') $script:AppTitle 'OK' 'Information')
         return
     }
     try {
@@ -472,7 +472,7 @@ function Show-CleanDialog($items) {
         [void]$sp.Children.Add($cb)
     }
     if (-not $script:IsAdmin) {
-        $n = New-Tb 'Чтобы очистить и системные папки, запустите Syswell от имени администратора.' 12 '#8C9A93'
+        $n = New-Tb 'Чтобы очистить и системные папки, запустите Supernova от имени администратора.' 12 '#8C9A93'
         $n.Margin = '0,6,0,0'
         [void]$sp.Children.Add($n)
     }
@@ -655,7 +655,7 @@ function Start-HardwareInfo {
 }
 
 # --- 8. Проверка раз в неделю с уведомлением ---
-$script:AutoTaskName = 'Syswell weekly check'
+$script:AutoTaskName = 'Supernova weekly check'
 function Switch-AutoCheck {
     $t = $null
     try { $t = Get-ScheduledTask -TaskName $script:AutoTaskName -ErrorAction Stop } catch {}
@@ -672,29 +672,29 @@ function Switch-AutoCheck {
         }
         $trg = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At '12:00'
         $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-        [void](Register-ScheduledTask -TaskName $script:AutoTaskName -Action $act -Trigger $trg -Settings $set -Description 'Syswell: еженедельная проверка компьютера с уведомлением' -Force -ErrorAction Stop)
+        [void](Register-ScheduledTask -TaskName $script:AutoTaskName -Action $act -Trigger $trg -Settings $set -Description 'Supernova: еженедельная проверка компьютера с уведомлением' -Force -ErrorAction Stop)
         Show-Verdict 'ok' 'Проверка раз в неделю включена: по понедельникам в 12:00 придёт уведомление с оценкой. Нажмите плитку ещё раз, чтобы выключить.' ''
     } catch { Show-Msg ('Не удалось включить: ' + $_.Exception.Message) '' 'Warning' }
 }
 
-# --- 9. Проверка обновлений Syswell ---
+# --- 9. Проверка обновлений Supernova ---
 function Start-UpdateCheck {
     if (-not $script:UpdateUrl) {
-        Show-Msg ('У вас Syswell ' + $script:AppVersion + '.' + "`r`n`r`n" + 'Автоматическая проверка обновлений заработает, когда у программы появится страница для скачивания (например, на GitHub). Тогда эта кнопка будет сама сообщать о новой версии.')
+        Show-Msg ('У вас Supernova ' + $script:AppVersion + '.' + "`r`n`r`n" + 'Автоматическая проверка обновлений заработает, когда у программы появится страница для скачивания (например, на GitHub). Тогда эта кнопка будет сама сообщать о новой версии.')
         return
     }
-    [void](Start-WorkJob -Title 'Проверка обновлений Syswell' -Steps @( (S-Fn 'Invoke-UpdateCheck' @($script:UpdateUrl, $script:AppVersion)) ) -OnDone {
+    [void](Start-WorkJob -Title 'Проверка обновлений Supernova' -Steps @( (S-Fn 'Invoke-UpdateCheck' @($script:UpdateUrl, $script:AppVersion)) ) -OnDone {
         param($t, $x)
         $u = @(Get-JobData 'UPDATE')
         if ($u.Count -gt 0) { $u = @(, $u[0].Split('|')) }
         if ($u.Count -gt 0) {
             $notes = ''; if ($u[0].Count -gt 3 -and $u[0][3]) { $notes = "`r`n`r`nЧто нового: " + $u[0][3] }
-            # Обновление ставит сам Syswell.exe при запуске (с проверкой подписи): просто перезапускаем программу.
+            # Обновление ставит сам Supernova.exe при запуске (с проверкой подписи): просто перезапускаем программу.
             if ($script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) {
-                $r = (Show-SwDialog $script:Window ('Вышла новая версия Syswell ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nПерезапустить Syswell и обновить сейчас?") $script:AppTitle 'YesNo' 'Question')
+                $r = (Show-SwDialog $script:Window ('Вышла новая версия Supernova ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nПерезапустить Supernova и обновить сейчас?") $script:AppTitle 'YesNo' 'Question')
                 if ($r -eq 'Yes') { try { Start-Process -FilePath $script:ExePath -ArgumentList '--update-now'; $script:Window.Close() } catch {} }
             } else {
-                $r = (Show-SwDialog $script:Window ('Вышла новая версия Syswell ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nОткрыть страницу скачивания?") $script:AppTitle 'YesNo' 'Question')
+                $r = (Show-SwDialog $script:Window ('Вышла новая версия Supernova ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nОткрыть страницу скачивания?") $script:AppTitle 'YesNo' 'Question')
                 if ($r -eq 'Yes' -and $u[0][2]) { try { Start-Process -FilePath $u[0][2] } catch {} }
             }
         }
@@ -725,7 +725,7 @@ function Show-ProblemDialog {
     $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb (T 'Что-то не работает') 18 '#3DDC84' $true))
-    $h = New-Tb (T 'Выберите, что случилось. Syswell выполнит все исправления подряд и в конце покажет, стало ли лучше.') 13 '#8C9A93'; $h.Margin = '0,6,0,12'; [void]$sp.Children.Add($h)
+    $h = New-Tb (T 'Выберите, что случилось. Supernova выполнит все исправления подряд и в конце покажет, стало ли лучше.') 13 '#8C9A93'; $h.Margin = '0,6,0,12'; [void]$sp.Children.Add($h)
     $items = @($script:Wizards | ForEach-Object { ,@($_.Id, $_.Title) }) + ,@('reboot', 'Просто перезагрузить компьютер')
     foreach ($it in $items) {
         $b = New-DlgButton (T $it[1]); $b.Margin = '0,0,0,8'; $b.HorizontalAlignment = 'Stretch'; $b.HorizontalContentAlignment = 'Left'; $b.Tag = $it[0]
@@ -834,7 +834,7 @@ function Initialize-StressKit {
 }
 function Start-GpuLoad {
     $w = New-Object System.Windows.Window
-    $w.Title = 'Syswell: нагрузка на видеокарту (закроется сама в конце теста)'
+    $w.Title = 'Supernova: нагрузка на видеокарту (закроется сама в конце теста)'
     $w.Width = 1000; $w.Height = 640; $w.Background = Br '#000000'
     $w.WindowStartupLocation = 'CenterScreen'
     try { $w.Icon = $script:Window.Icon } catch {}
@@ -1048,7 +1048,7 @@ $script:UI.BtnNetMode.Add_Click({ Set-NavTo 'Net' })
 
 # ------------------------------------------------------------------------------------
 #  Редактор реестра: просмотр веток и значений, изменение с резервной копией.
-#  Перед каждым изменением ветка сохраняется (reg export) в %LOCALAPPDATA%\Syswell\reg-backup,
+#  Перед каждым изменением ветка сохраняется (reg export) в %LOCALAPPDATA%\Supernova\reg-backup,
 #  кнопка «Отменить последнее» возвращает её (reg import). HKLM меняется только с правами администратора.
 # ------------------------------------------------------------------------------------
 $script:RegFav = @(
@@ -1102,7 +1102,7 @@ function Show-RegKey([string]$path) {
 }
 # Резервная копия ветки перед изменением. Возвращает путь к .reg или $null.
 function Backup-RegKey([string]$path) {
-    $dir = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'
+    $dir = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'
     [void](New-Item -ItemType Directory -Path $dir -Force)
     $safe = ($path -replace '[\\/:*?"<>|]', '_') -replace '_+', '_'
     if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80) }
@@ -1216,7 +1216,7 @@ function Show-RegEditor {
         try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Applets\Regedit' -Name LastKey -Value ('Компьютер\' + (ConvertTo-RegExePath $script:Reg.Path)) -ErrorAction SilentlyContinue } catch {}
         try { Start-Process regedit.exe } catch { Show-Msg ((T 'Не удалось открыть regedit:') + ' ' + $_.Exception.Message) '' 'Warning' }
     })
-    $bBk.Add_Click({ $d = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
+    $bBk.Add_Click({ $d = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
     $win.Add_ContentRendered({ Show-RegKey 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' })
     [void]$win.ShowDialog()
 }

@@ -57,7 +57,7 @@ $script:BotAwait = @{}
 $script:BotFails = @{}
 $script:BotLockUntil = @{}
 $script:BotRate = @{}
-$script:BotAuditPath = Join-Path $env:LOCALAPPDATA 'Syswell\telegram_audit.log'
+$script:BotAuditPath = Join-Path $env:LOCALAPPDATA 'Supernova\telegram_audit.log'
 function Get-BotPinHash([string]$pin, [byte[]]$salt) {
     $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pin, $salt, 100000)
     try { return [Convert]::ToBase64String($kdf.GetBytes(32)) } finally { $kdf.Dispose() }
@@ -124,7 +124,7 @@ function Resolve-BotTarget([string]$s) {
     return @{ Error = ('Не нашёл «' + $s + '». Напишите номер кабинета, имя ПК или IP. Список групп: «кабинеты».') }
 }
 function Get-BotStatus {
-    $t = 'Syswell на ' + $env:COMPUTERNAME + "`n"
+    $t = 'Supernova на ' + $env:COMPUTERNAME + "`n"
     if ($script:Job -and -not $script:Job.Done) { $t += 'Сейчас выполняется: ' + $script:Job.Title + "`n" } else { $t += "Сейчас свободен.`n" }
     $h = Get-NetHistoryData
     if ($h.Count) {
@@ -163,8 +163,8 @@ function Get-BotPcInfo([string]$s) {
     return $t.TrimEnd()
 }
 $script:BotHelp = @'
-Команды Syswell (можно без косой черты):
-статус - что с сетью и чем занят Syswell
+Команды Supernova (можно без косой черты):
+статус - что с сетью и чем занят Supernova
 кабинеты - список групп
 что с ПК-05 - оценка, диск, жалобы и в сети ли ПК
 сообщения - последние жалобы пользователей
@@ -184,7 +184,7 @@ function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     if ($l -match '^(status|статус|состояние|как дела)$') { Send-BotMsg $chat (Get-BotStatus); return }
     if ($l -match '^(кабинеты|группы|groups)$') {
         $g = @(Get-NetGroups)
-        if (-not $g.Count) { Send-BotMsg $chat 'Группы не заданы. В Syswell на странице «Сеть» впишите строки вида «Кабинет 12: 192.168.1.10-40».'; return }
+        if (-not $g.Count) { Send-BotMsg $chat 'Группы не заданы. В Supernova на странице «Сеть» впишите строки вида «Кабинет 12: 192.168.1.10-40».'; return }
         Send-BotMsg $chat ('Группы: ' + "`n" + (($g | ForEach-Object { $_ + ' - ' + (Get-IpCount (Get-NetLinesFor $_)) + ' ПК' }) -join "`n")); return
     }
     if ($l -match '^(сообщения|жалобы|inbox)$') {
@@ -210,17 +210,17 @@ function Request-BotAction([string]$chat, [string]$kind, [string]$target, [strin
     if (-not ([string]$r.Text).Trim()) { Send-BotMsg $chat 'Список IP для этой цели пуст. Заполните адреса на странице «Сеть».'; return }
     $p = @{ Kind = $kind; Text = [string]$r.Text; Label = [string]$r.Label; Msg = $msg; Exp = (Get-Date).AddMinutes(2); From = $from }
     if (-not $confirm) { Write-BotAudit $from ($kind + ' ' + $p.Label) 'выполнено'; Invoke-BotAction $p $chat; return }
-    if (-not (Test-BotPinSet)) { Send-BotMsg $chat 'Опасные команды выключены: в Syswell не задан PIN-код бота (Pro - «Отчёты в Telegram»).'; Write-BotAudit $from ($kind + ' ' + $p.Label) 'отказ: PIN не задан'; return }
+    if (-not (Test-BotPinSet)) { Send-BotMsg $chat 'Опасные команды выключены: в Supernova не задан PIN-код бота (Pro - «Отчёты в Telegram»).'; Write-BotAudit $from ($kind + ' ' + $p.Label) 'отказ: PIN не задан'; return }
     if ($script:BotLockUntil[$from] -and $script:BotLockUntil[$from] -gt (Get-Date)) { Send-BotMsg $chat ('Опасные команды заблокированы до ' + $script:BotLockUntil[$from].ToString('HH:mm') + ' из-за неверного PIN-кода.'); return }
     $script:BotAwait[$chat] = $p
     $n = Get-IpCount $p.Text
     $q = $script:BotKindRu[$kind] + ': ' + $p.Label + ' (' + $n + ' ПК).'
     if ($kind -in 'reboot', 'off') { $q += ' У пользователей будет 1 минута, чтобы сохранить работу.' }
-    $q += "`n" + 'Для подтверждения отправьте PIN-код Syswell (действует 2 минуты, сообщение с PIN будет удалено). Для отмены напишите «отмена».'
+    $q += "`n" + 'Для подтверждения отправьте PIN-код Supernova (действует 2 минуты, сообщение с PIN будет удалено). Для отмены напишите «отмена».'
     Send-BotMsg $chat $q
 }
 function Invoke-BotAction($p, [string]$chat) {
-    if (-not $script:IsAdmin) { Send-BotMsg $chat 'Syswell на главном ПК запущен без прав администратора: команды по сети недоступны. Запустите Syswell от имени администратора.'; return }
+    if (-not $script:IsAdmin) { Send-BotMsg $chat 'Supernova на главном ПК запущен без прав администратора: команды по сети недоступны. Запустите Supernova от имени администратора.'; return }
     if ($p.Kind -eq 'shot') { Start-BotShot $p $chat; return }
     if ($script:Job -and -not $script:Job.Done) { Send-BotMsg $chat ('Сейчас выполняется: ' + $script:Job.Title + '. Повторите команду, когда закончится.'); return }
     $o = Get-NetCfgJson | ConvertFrom-Json
@@ -228,13 +228,13 @@ function Invoke-BotAction($p, [string]$chat) {
     $o | Add-Member -NotePropertyName only -NotePropertyValue @() -Force
     $json = $o | ConvertTo-Json -Depth 4 -Compress
     $script:BotJobChat = $chat
-    $done = { param($t, $x) $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Готово.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Syswell: ' + $txt) }
+    $done = { param($t, $x) $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Готово.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Supernova: ' + $txt) }
     $ok = $false
     switch ($p.Kind) {
         'wake' { $ok = Start-WorkJob -Title ('Telegram: включить ' + $p.Label) -Steps @( (S-Fn 'Invoke-NetWake' @($json)) ) -NoRestore $true -OnDone $done }
         'service' {
             $script:NetOut = $o.out; Reset-NetProgress ('Обслуживание по команде из Telegram: ' + $p.Label)
-            $ok = Start-WorkJob -Title ('Telegram: обслужить ' + $p.Label) -Steps @( (S-Fn 'Invoke-NetDeploy' @($json)) ) -ActionId 'net-deploy' -NoRestore $true -OnDone { param($t, $x) Save-MacCache; if ($script:NetOut -and (Test-Path -LiteralPath $script:NetOut)) { $script:UI.BtnNetOpen.IsEnabled = $true }; $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Обслуживание закончено.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Syswell: ' + $txt) }
+            $ok = Start-WorkJob -Title ('Telegram: обслужить ' + $p.Label) -Steps @( (S-Fn 'Invoke-NetDeploy' @($json)) ) -ActionId 'net-deploy' -NoRestore $true -OnDone { param($t, $x) Save-MacCache; if ($script:NetOut -and (Test-Path -LiteralPath $script:NetOut)) { $script:UI.BtnNetOpen.IsEnabled = $true }; $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Обслуживание закончено.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Supernova: ' + $txt) }
         }
         default {
             $script:dtNet.Rows.Clear()
@@ -244,7 +244,7 @@ function Invoke-BotAction($p, [string]$chat) {
     if ($ok) {
         Send-BotMsg $chat ('Выполняю: ' + $script:BotKindRu[$p.Kind] + ' - ' + $p.Label + '.')
         $own = Get-BotOwner
-        if ($own -and $p.From -and $p.From -ne $own -and $p.Kind -notin 'wake', 'cancel') { Send-BotMsg $own ('Syswell: пользователь ' + $p.From + ' выполнил команду «' + $script:BotKindRu[$p.Kind] + ' - ' + $p.Label + '».') }
+        if ($own -and $p.From -and $p.From -ne $own -and $p.Kind -notin 'wake', 'cancel') { Send-BotMsg $own ('Supernova: пользователь ' + $p.From + ' выполнил команду «' + $script:BotKindRu[$p.Kind] + ' - ' + $p.Label + '».') }
     } else { Send-BotMsg $chat 'Не удалось запустить команду на главном ПК.' }
 }
 function Invoke-BotUpdate($u) {
@@ -253,7 +253,7 @@ function Invoke-BotUpdate($u) {
     $m = $u.message
     if (-not $m -or -not $m.text) { return }
     $from = [string]$m.from.id; $chat = [string]$m.chat.id; $text = [string]$m.text
-    # Старые сообщения (накопились, пока Syswell был закрыт) не выполняем: иначе команда «перезагрузи все» сработала бы позже, в неожиданный момент.
+    # Старые сообщения (накопились, пока Supernova была закрыт) не выполняем: иначе команда «перезагрузи все» сработала бы позже, в неожиданный момент.
     $now = [int64](([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds)
     if ([int64]$m.date -lt $now - 120) { Write-BotAudit $from $text 'пропущено: старое сообщение'; return }
     if (-not (Test-BotAllowed $from)) {
@@ -261,7 +261,7 @@ function Invoke-BotUpdate($u) {
         if (-not $script:BotDenied.ContainsKey($from)) {
             $script:BotDenied[$from] = 1
             if ([string]$m.chat.type -eq 'private') { Send-BotMsg $chat ('Нет доступа. Ваш ID в Telegram: ' + $from + '.') }
-            [void](Send-TgMain ('Syswell: попытка управлять ботом без доступа. Пользователь ' + [string]$m.from.first_name + ' @' + [string]$m.from.username + ', ID ' + $from + '.'))
+            [void](Send-TgMain ('Supernova: попытка управлять ботом без доступа. Пользователь ' + [string]$m.from.first_name + ' @' + [string]$m.from.username + ', ID ' + $from + '.'))
         }
         return
     }
@@ -287,7 +287,7 @@ function Invoke-BotUpdate($u) {
                 if ($f -ge 3) {
                     $script:BotLockUntil[$from] = (Get-Date).AddMinutes(30); $script:BotFails[$from] = 0
                     Send-BotMsg $chat 'Неверный PIN-код 3 раза подряд. Опасные команды заблокированы на 30 минут.'
-                    [void](Send-TgMain ('Syswell: 3 неверных PIN-кода от пользователя ' + $from + '. Опасные команды для него заблокированы на 30 минут. Если это не вы, смените PIN и проверьте список доступа.'))
+                    [void](Send-TgMain ('Supernova: 3 неверных PIN-кода от пользователя ' + $from + '. Опасные команды для него заблокированы на 30 минут. Если это не вы, смените PIN и проверьте список доступа.'))
                 } else { Send-BotMsg $chat ('Неверный PIN-код. Команда отменена. Осталось попыток: ' + (3 - $f) + '.') }
             }
             return
@@ -309,10 +309,10 @@ $script:Window.Add_Closed({ $script:Bot.Run = $false; try { if ($script:PxeSrv) 
 if (-not $NetAuto -and -not $SelfTest) { try { Start-Bot } catch {} }
 
 # ------------------------------------------------------------------------------------
-#  Сетевая загрузка Syswell Recovery (PXE) и переустановка Windows на кабинет
+#  Сетевая загрузка Supernova Recovery (PXE) и переустановка Windows на кабинет
 # ------------------------------------------------------------------------------------
-$script:PxeRoot = Join-Path $env:ProgramData 'Syswell\pxe'
-$script:PxeDeploy = Join-Path $env:ProgramData 'Syswell\deploy'
+$script:PxeRoot = Join-Path $env:ProgramData 'Supernova\pxe'
+$script:PxeDeploy = Join-Path $env:ProgramData 'Supernova\deploy'
 $script:PxePort = 8767
 $script:PxeSrv = $null
 $script:PxeLog = New-Object System.Collections.ArrayList
@@ -320,9 +320,9 @@ $script:PxeLogTb = $null
 $script:PxeReady = @{}
 $script:PxeReadyAt = [datetime]::MinValue
 $script:PxeClient = @'
-# Syswell: сетевой режим WinPE. Спрашивает главный ПК, что делать: переустановить Windows или открыть Syswell Recovery.
+# Supernova: сетевой режим WinPE. Спрашивает главный ПК, что делать: переустановить Windows или открыть Supernova Recovery.
 $ErrorActionPreference = 'SilentlyContinue'
-$ini = @{}; foreach ($l in Get-Content 'X:\Syswell\pxe.ini') { if ($l -match '^(\w+)=(.*)$') { $ini[$Matches[1]] = $Matches[2].Trim() } }
+$ini = @{}; foreach ($l in Get-Content 'X:\Supernova\pxe.ini') { if ($l -match '^(\w+)=(.*)$') { $ini[$Matches[1]] = $Matches[2].Trim() } }
 $base = 'http://' + $ini['server'] + ':' + $ini['port'] + '/pxe/'
 $mac = ''
 for ($i = 0; $i -lt 30 -and -not $mac; $i++) {
@@ -344,20 +344,20 @@ $script:PxeDeployCmd = @'
 @echo off
 chcp 866 >nul
 setlocal EnableExtensions EnableDelayedExpansion
-title Syswell: переустановка Windows
+title Supernova: переустановка Windows
 color 1F
 set "B=http://__SRV__:__PORT__/pxe/"
 set "MAC=__MAC__"
 echo.
 echo   ==============================================================
-echo    SYSWELL: ПЕРЕУСТАНОВКА WINDOWS ПО СЕТИ (__NAME__)
+echo    SUPERNOVA: ПЕРЕУСТАНОВКА WINDOWS ПО СЕТИ (__NAME__)
 echo   ==============================================================
 echo    Все данные на диске этого компьютера будут удалены.
 echo    Чтобы отменить, выключите компьютер в течение 15 секунд.
 echo.
 ping -n 16 127.0.0.1 >nul
 call :st "Подключаю общую папку главного ПК"
-net use Z: \\__SRV__\SyswellDeploy$ /user:__SRVNAME__\__DUSER__ "__DPASS__" >nul 2>&1
+net use Z: \\__SRV__\SupernovaDeploy$ /user:__SRVNAME__\__DUSER__ "__DPASS__" >nul 2>&1
 if errorlevel 1 (call :st "ОШИБКА: нет доступа к общей папке главного ПК" & goto fail)
 set "FW=BIOS"
 for /f "tokens=3" %%A in ('reg query HKLM\System\CurrentControlSet\Control /v PEFirmwareType 2^>nul ^| find "PEFirmwareType"') do if "%%A"=="0x2" set "FW=UEFI"
@@ -400,10 +400,10 @@ powershell -NoProfile -Command "(New-Object Net.WebClient).DownloadFile('%B%file
 if not exist W:\Windows\Panther\unattend.xml (call :st "ОШИБКА: главный ПК не отдал файл ответов" & goto fail)
 md W:\Windows\Setup\Scripts 2>nul
 copy /y Z:\SetupComplete.cmd W:\Windows\Setup\Scripts\SetupComplete.cmd >nul
-md W:\ProgramData\Syswell 2>nul
-if exist Z:\Syswell.exe copy /y Z:\Syswell.exe W:\ProgramData\Syswell\Syswell.exe >nul
-copy /y Z:\ready.ps1 W:\ProgramData\Syswell\ready.ps1 >nul
->W:\ProgramData\Syswell\pxe_mac.txt echo %MAC%
+md W:\ProgramData\Supernova 2>nul
+if exist Z:\Supernova.exe copy /y Z:\Supernova.exe W:\ProgramData\Supernova\Supernova.exe >nul
+copy /y Z:\ready.ps1 W:\ProgramData\Supernova\ready.ps1 >nul
+>W:\ProgramData\Supernova\pxe_mac.txt echo %MAC%
 call :st "Windows записана, перезагружаю"
 powershell -NoProfile -Command "try { [void](New-Object Net.WebClient).DownloadString('%B%done?mac=%MAC%') } catch {}"
 net use Z: /delete /y >nul 2>&1
@@ -459,7 +459,7 @@ $script:PxeUnattend = @'
 '@
 $script:PxeSetupComplete = @'
 @echo off
-rem Syswell: first start after network reinstall. Prepares the PC for network maintenance and tells the main PC it is ready.
+rem Supernova: first start after network reinstall. Prepares the PC for network maintenance and tells the main PC it is ready.
 sc config LanmanServer start= auto >nul
 net start LanmanServer >nul 2>&1
 sc config Schedule start= auto >nul
@@ -467,16 +467,16 @@ reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System /v LocalA
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28502'; Enable-NetFirewallRule -Group '@FirewallAPI.dll,-33252'; Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' } | ForEach-Object { Set-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex -NetworkCategory Private }"
 del /f /q "%WINDIR%\Panther\unattend.xml" >nul 2>&1
 del /f /q "%WINDIR%\Panther\unattend\unattend.xml" >nul 2>&1
-schtasks /create /tn "Syswell ready" /ru SYSTEM /sc onstart /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\ProgramData\Syswell\ready.ps1" /f >nul
-schtasks /run /tn "Syswell ready" >nul
+schtasks /create /tn "Supernova ready" /ru SYSTEM /sc onstart /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\ProgramData\Supernova\ready.ps1" /f >nul
+schtasks /run /tn "Supernova ready" >nul
 '@
 $script:PxeReadyPs = @'
-# Syswell: сообщить главному ПК, что Windows переустановлена (повторяет до 15 минут, потом при следующем включении).
-$mac = ([string](Get-Content (Join-Path $env:ProgramData 'Syswell\pxe_mac.txt') | Select-Object -First 1)).Trim()
+# Supernova: сообщить главному ПК, что Windows переустановлена (повторяет до 15 минут, потом при следующем включении).
+$mac = ([string](Get-Content (Join-Path $env:ProgramData 'Supernova\pxe_mac.txt') | Select-Object -First 1)).Trim()
 for ($i = 0; $i -lt 90; $i++) {
     try {
         $ip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.IPAddress -notmatch '^(127|169\.254)\.' } | Select-Object -First 1).IPAddress
-        if ($ip) { [void](New-Object Net.WebClient).DownloadString('http://__SRV__:__PORT__/pxe/ready?mac=' + $mac + '&ip=' + $ip); & schtasks.exe /delete /tn 'Syswell ready' /f | Out-Null; break }
+        if ($ip) { [void](New-Object Net.WebClient).DownloadString('http://__SRV__:__PORT__/pxe/ready?mac=' + $mac + '&ip=' + $ip); & schtasks.exe /delete /tn 'Supernova ready' /f | Out-Null; break }
     } catch {}
     Start-Sleep -Seconds 10
 }
@@ -487,8 +487,8 @@ $o = (& bcdedit.exe /enum firmware) -join "`n"; $id = $null
 foreach ($b in ($o -split "`n\s*`n")) {
     if ($b -match '(?im)^(description|описание)\s+.*(ipv4|pxe|network|сеть|сетев|lan|ethernet|nic)' -and $b -notmatch '(?i)ipv6') { $m = [regex]::Match($b, '\{[0-9a-fA-F\-]{36}\}'); if ($m.Success) { $id = $m.Value; break } }
 }
-if ($id) { & bcdedit.exe /set '{fwbootmgr}' bootsequence $id; & shutdown.exe /r /t 30 /c 'Syswell: перезагрузка в сетевую загрузку через 30 секунд' }
-else { & msg.exe * 'Syswell: в UEFI не найден пункт сетевой загрузки (PXE). Включите Network Boot / PXE в настройках UEFI.' }
+if ($id) { & bcdedit.exe /set '{fwbootmgr}' bootsequence $id; & shutdown.exe /r /t 30 /c 'Supernova: перезагрузка в сетевую загрузку через 30 секунд' }
+else { & msg.exe * 'Supernova: в UEFI не найден пункт сетевой загрузки (PXE). Включите Network Boot / PXE в настройках UEFI.' }
 '@
 function Get-PxeServerIp {
     try {
@@ -510,10 +510,10 @@ function Start-PxeServer {
     if ($script:PxeSrv -and $script:PxeSrv.Running) { return '' }
     if (-not $script:IsAdmin) { return 'нужны права администратора' }
     if (-not (Test-PxeReady)) { return 'сначала нажмите «Подготовить»' }
-    if (-not ('SyswellPxeServer' -as [type])) { Add-Type -TypeDefinition $script:PxeCs -Language CSharp }
+    if (-not ('SupernovaPxeServer' -as [type])) { Add-Type -TypeDefinition $script:PxeCs -Language CSharp }
     $ip = Get-PxeServerIp
     if (-not $ip) { return 'нет подключения к сети' }
-    $script:PxeSrv = New-Object SyswellPxeServer($script:PxeRoot, $ip, $script:PxePort)
+    $script:PxeSrv = New-Object SupernovaPxeServer($script:PxeRoot, $ip, $script:PxePort)
     $e = $script:PxeSrv.Start()
     if ($e) { $script:PxeSrv = $null; return $e }
     return ''
@@ -580,14 +580,14 @@ $script:PxeTimer.Add_Tick({
             $k++; $p = $e.Split('|')
             switch ($p[0]) {
                 'INFO' { Add-PxeLog $p[1] }
-                'MODE' { if ($p[3] -eq 'reinstall') { Add-PxeLog ((Get-PxeMacName $p[1]) + ': начинаю переустановку Windows.') } else { Add-PxeLog ((Get-PxeMacName $p[1]) + ' (' + $p[2] + '): открыт Syswell Recovery.') } }
-                'LOG' { Add-PxeLog ((Get-PxeMacName $p[1]) + ': ' + $p[3]); if ($p[3] -like 'ОШИБКА*') { [void](Send-TgMain ('Syswell, переустановка ' + (Get-PxeMacName $p[1]) + ': ' + $p[3])) } }
+                'MODE' { if ($p[3] -eq 'reinstall') { Add-PxeLog ((Get-PxeMacName $p[1]) + ': начинаю переустановку Windows.') } else { Add-PxeLog ((Get-PxeMacName $p[1]) + ' (' + $p[2] + '): открыт Supernova Recovery.') } }
+                'LOG' { Add-PxeLog ((Get-PxeMacName $p[1]) + ': ' + $p[3]); if ($p[3] -like 'ОШИБКА*') { [void](Send-TgMain ('Supernova, переустановка ' + (Get-PxeMacName $p[1]) + ': ' + $p[3])) } }
                 'DONE' { Add-PxeLog ((Get-PxeMacName $p[1]) + ': Windows записана, идёт первая настройка.') }
                 'READY' {
                     $ipn = $p[2]; $script:MacCache[$ipn] = $p[1]; try { Save-MacCache } catch {}
                     $script:PxeReady[$ipn] = 1; $script:PxeReadyAt = Get-Date
                     Add-PxeLog ((Get-PxeMacName $p[1]) + ': Windows установлена и готова (' + $ipn + ').')
-                    [void](Send-TgMain ('Syswell: Windows переустановлена на ПК ' + $ipn + '.'))
+                    [void](Send-TgMain ('Supernova: Windows переустановлена на ПК ' + $ipn + '.'))
                 }
             }
         }
@@ -612,8 +612,8 @@ $script:PxeTimer.Add_Tick({
 $script:PxeTimer.Start()
 $script:PxeStatusTb = $null
 function Find-RecoveryIso {
-    $cand = @(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Syswell_Recovery.iso')
-    if ([string]$script:ExePath) { $d1 = Split-Path -Parent ([string]$script:ExePath); $cand += (Join-Path $d1 'Syswell_Recovery.iso'); $cand += (Join-Path (Split-Path -Parent $d1) 'Syswell_Recovery.iso') }
+    $cand = @(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Supernova_Recovery.iso')
+    if ([string]$script:ExePath) { $d1 = Split-Path -Parent ([string]$script:ExePath); $cand += (Join-Path $d1 'Supernova_Recovery.iso'); $cand += (Join-Path (Split-Path -Parent $d1) 'Supernova_Recovery.iso') }
     foreach ($p in $cand) {
         try { if ($p -and (Test-Path -LiteralPath $p)) { return $p } } catch {}
     }
@@ -624,10 +624,10 @@ function Show-PxeDialog {
     $win = New-DarkWindow 'сетевая загрузка и переустановка' 760 760
     $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'; $sv.Content = $sp
-    [void]$sp.Children.Add((New-Tb 'Сетевая загрузка Syswell Recovery' 18 '#3DDC84' $true))
-    $t = New-Tb 'Этот ПК раздаёт Syswell Recovery по локальной сети: компьютеры кабинета загружаются без флешек (F12 или «Network Boot»), а выбранные можно переустановить целиком. Роутер продолжает раздавать адреса, Syswell только подсказывает, откуда грузиться. Работает с Secure Boot (загрузчик Microsoft).' 13 '#8C9A93'
+    [void]$sp.Children.Add((New-Tb 'Сетевая загрузка Supernova Recovery' 18 '#3DDC84' $true))
+    $t = New-Tb 'Этот ПК раздаёт Supernova Recovery по локальной сети: компьютеры кабинета загружаются без флешек (F12 или «Network Boot»), а выбранные можно переустановить целиком. Роутер продолжает раздавать адреса, Supernova только подсказывает, откуда грузиться. Работает с Secure Boot (загрузчик Microsoft).' 13 '#8C9A93'
     $t.Margin = '0,8,0,12'; [void]$sp.Children.Add($t)
-    [void]$sp.Children.Add((New-Tb '1. Образ Syswell Recovery (ISO, собирается make_usb.cmd)' 13 '#E6EFEA' $true))
+    [void]$sp.Children.Add((New-Tb '1. Образ Supernova Recovery (ISO, собирается make_usb.cmd)' 13 '#E6EFEA' $true))
     $g1 = New-Object System.Windows.Controls.DockPanel; $g1.Margin = '0,4,0,10'
     $b1 = New-DlgButton 'Обзор...'; [System.Windows.Controls.DockPanel]::SetDock($b1, 'Right'); [void]$g1.Children.Add($b1)
     $tbRec = New-Object System.Windows.Controls.TextBox; $tbRec.Text = [string]$c['PxeRecIso']; if (-not $tbRec.Text) { $tbRec.Text = Find-RecoveryIso }; [void]$g1.Children.Add($tbRec)
@@ -649,12 +649,12 @@ function Show-PxeDialog {
     [void]$sp.Children.Add((New-Tb '3. Сервер сетевой загрузки' 13 '#E6EFEA' $true))
     $wp = New-Object System.Windows.Controls.WrapPanel; $wp.Margin = '0,4,0,4'
     $bSrv = New-DlgButton 'Включить сервер' 'BtnGreen'; $bSrv.Margin = '0,0,8,8'; if ($script:PxeSrv) { $bSrv.Content = 'Выключить сервер' }
-    $cbOn = New-Object System.Windows.Controls.CheckBox; $cbOn.Content = 'Включать вместе с Syswell'; $cbOn.IsChecked = [bool]$c['PxeOn']; $cbOn.Margin = '0,6,0,8'; $cbOn.VerticalAlignment = 'Center'
+    $cbOn = New-Object System.Windows.Controls.CheckBox; $cbOn.Content = 'Включать вместе с Supernova'; $cbOn.IsChecked = [bool]$c['PxeOn']; $cbOn.Margin = '0,6,0,8'; $cbOn.VerticalAlignment = 'Center'
     [void]$wp.Children.Add($bSrv); [void]$wp.Children.Add($cbOn); [void]$sp.Children.Add($wp)
     $script:PxeStatusTb = New-Tb '' 12 '#8C9A93'; $script:PxeStatusTb.Margin = '0,0,0,14'; [void]$sp.Children.Add($script:PxeStatusTb)
     [void]$sp.Children.Add((New-Tb '4. Компьютеры (выделенные на странице «Сеть» или текущая группа)' 13 '#E6EFEA' $true))
     $wp2 = New-Object System.Windows.Controls.WrapPanel; $wp2.Margin = '0,4,0,4'
-    $bRec = New-DlgButton 'Загрузить в Syswell Recovery по сети'; $bRec.Margin = '0,0,8,8'
+    $bRec = New-DlgButton 'Загрузить в Supernova Recovery по сети'; $bRec.Margin = '0,0,8,8'
     $bRe = New-DlgButton 'Переустановить Windows...'; $bRe.Margin = '0,0,8,8'
     $bCl = New-DlgButton 'Отменить переустановку'; $bCl.Margin = '0,0,8,8'
     foreach ($b in $bRec, $bRe, $bCl) { [void]$wp2.Children.Add($b) }
@@ -667,7 +667,7 @@ function Show-PxeDialog {
     [void]$sp.Children.Add($script:PxeLogTb.Host)
     $win.Content = $sv
     $pick = { param($tb, $flt) $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Filter = $flt; if ($d.ShowDialog()) { $tb.Text = $d.FileName } }
-    $b1.Add_Click({ & $pick $tbRec 'Syswell Recovery (*.iso)|*.iso' })
+    $b1.Add_Click({ & $pick $tbRec 'Supernova Recovery (*.iso)|*.iso' })
     $b2.Add_Click({ & $pick $tbWin 'ISO Windows (*.iso)|*.iso' })
     $cbOn.Add_Click({ Set-CfgValue 'PxeOn' ([bool]$cbOn.IsChecked) })
     $cbAuto.Add_Click({ Set-CfgValue 'PxeAuto' ([bool]$cbAuto.IsChecked) })
@@ -701,7 +701,7 @@ function Show-PxeDialog {
         if (-not $ips.Count) { Show-Msg 'Нет компьютеров: выделите ПК в таблице на странице «Сеть» или выберите группу (MAC-адреса должны быть известны).' '' 'Information'; return }
         if (-not $script:PxeSrv) { $e = Start-PxeServer; if ($e) { Add-PxeLog ('Сервер не запущен: ' + $e); return } }
         $win.Close()
-        [void](Send-PxeBoot $ips ('Загрузка ' + $ips.Count + ' ПК в Syswell Recovery по сети'))
+        [void](Send-PxeBoot $ips ('Загрузка ' + $ips.Count + ' ПК в Supernova Recovery по сети'))
     })
     $bRe.Add_Click({
         $ips = @(Get-PxeTargetIps)
@@ -723,7 +723,7 @@ function Show-PxeDialog {
         $n = Set-PxeArmed $ips
         if (-not $n) { return }
         Save-NetUi
-        [void](Send-TgMain ('Syswell: запущена переустановка Windows на ' + $n + ' ПК.'))
+        [void](Send-TgMain ('Supernova: запущена переустановка Windows на ' + $n + ' ПК.'))
         $win.Close()
         [void](Send-PxeBoot $ips ('Переустановка Windows: перезагрузка ' + $n + ' ПК в сетевую загрузку'))
     })

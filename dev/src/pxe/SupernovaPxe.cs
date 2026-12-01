@@ -1,4 +1,4 @@
-// Syswell: сервер сетевой загрузки (proxyDHCP + TFTP + HTTP) для Syswell Recovery.
+// Supernova: сервер сетевой загрузки (proxyDHCP + TFTP + HTTP) для Supernova Recovery.
 // Встраивается в WinHelper.ps1 и компилируется через Add-Type. Существующий DHCP-сервер (роутер)
 // продолжает раздавать адреса: этот сервер только подсказывает PXE-клиентам, откуда загрузиться.
 using System;
@@ -10,7 +10,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
-public class SyswellPxeServer
+public class SupernovaPxeServer
 {
     public string Root;
     public IPAddress Ip;
@@ -22,7 +22,7 @@ public class SyswellPxeServer
     UdpClient dhcp67, dhcp4011, tftp;
     HttpListener http;
 
-    public SyswellPxeServer(string root, string ip, int httpPort)
+    public SupernovaPxeServer(string root, string ip, int httpPort)
     {
         Root = Path.GetFullPath(root);
         Ip = IPAddress.Parse(ip);
@@ -322,7 +322,7 @@ public class SyswellPxeServer
                 if (acked >= total)
                 {
                     Interlocked.Increment(ref Transfers);
-                    if (size > 50L * 1024 * 1024) Ev("INFO|ПК " + client.Address + " получил образ Syswell Recovery (" + (size >> 20) + " МБ)");
+                    if (size > 50L * 1024 * 1024) Ev("INFO|ПК " + client.Address + " получил образ Supernova Recovery (" + (size >> 20) + " МБ)");
                 }
             }
             finally { Interlocked.Decrement(ref Active); }

@@ -1,12 +1,12 @@
-﻿// Проверка обновлений при запуске Syswell.exe (до запуска самой программы).
+﻿// Проверка обновлений при запуске Supernova.exe (до запуска самой программы).
 // 1. Читает version.json (адрес из UpdateKey.DefaultUrl или из settings.json -> UpdateUrl).
 //    Проверка ждёт ответа не дольше ~2.5 секунд: успела - новая версия ставится сразу; нет -
-//    найденная версия запоминается (update_found.json) и ставится при следующем запуске Syswell.exe.
+//    найденная версия запоминается (update_found.json) и ставится при следующем запуске Supernova.exe.
 // 2. Если версия новее, проверяет подпись version.json открытым ключом, зашитым в exe
 //    (подделать обновление без закрытого ключа нельзя, даже захватив сайт или репозиторий).
-// 3. Скачивает Syswell.exe с окном прогресса, сверяет размер и SHA-256, подменяет файл и запускает новую версию.
+// 3. Скачивает Supernova.exe с окном прогресса, сверяет размер и SHA-256, подменяет файл и запускает новую версию.
 // Любая ошибка = запуск текущей версии, программа никогда не ломается из-за обновления.
-// 4. Откат: прошлая версия остаётся рядом (Syswell.exe.old). Если новая версия не открыла окно за 90 с,
+// 4. Откат: прошлая версия остаётся рядом (Supernova.exe.old). Если новая версия не открыла окно за 90 с,
 //    запускатель возвращает прошлую и больше не предлагает эту версию (update_skip.txt).
 // Синтаксис C# 5: собирается и встроенным в Windows csc.exe.
 using System;
@@ -22,7 +22,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-static class SyswellUpdate
+static class SupernovaUpdate
 {
     public const int CheckTimeoutMs = 2500;
 
@@ -34,7 +34,7 @@ static class SyswellUpdate
 
     static string CfgPath()
     {
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syswell", "settings.json");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "settings.json");
     }
 
     // settings.json пишет PowerShell (ConvertTo-Json); полноценный разбор не нужен - достаём два поля.
@@ -126,7 +126,7 @@ static class SyswellUpdate
     {
         HttpWebRequest r = (HttpWebRequest)WebRequest.Create(url);
         r.Timeout = timeoutMs; r.ReadWriteTimeout = timeoutMs;
-        r.UserAgent = "Syswell-Updater";
+        r.UserAgent = "Supernova-Updater";
         r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         r.Headers[HttpRequestHeader.CacheControl] = "no-cache";
         using (HttpWebResponse resp = (HttpWebResponse)r.GetResponse())
@@ -147,7 +147,7 @@ static class SyswellUpdate
     {
         try
         {
-            string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syswell", "update.log");
+            string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "update.log");
             Directory.CreateDirectory(Path.GetDirectoryName(p));
             if (File.Exists(p) && new FileInfo(p).Length > 256 * 1024) File.Delete(p);
             File.AppendAllText(p, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + msg + "\r\n", Encoding.UTF8);
@@ -155,7 +155,7 @@ static class SyswellUpdate
         catch { }
     }
 
-    static string DataPath(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syswell", name); }
+    static string DataPath(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", name); }
     static string PendingPath() { return DataPath("update_pending.txt"); }
     static string OkPath() { return DataPath("started.ok"); }
     static string SkipPath() { return DataPath("update_skip.txt"); }
@@ -333,7 +333,7 @@ static class SyswellUpdate
         Process.Start(psi);
     }
 
-    // Режим «--apply-update <url>»: Syswell установлен в Program Files, обновление ставит копия с правами администратора.
+    // Режим «--apply-update <url>»: Supernova установлена в Program Files, обновление ставит копия с правами администратора.
     public static int ApplyElevated(string exe, string url, string currentVersion)
     {
         try
@@ -409,7 +409,7 @@ static class SyswellUpdate
     static void Say(string text, bool error)
     {
         if (Quiet) return;
-        try { MessageBox.Show(text, "Syswell", MessageBoxButtons.OK, error ? MessageBoxIcon.Warning : MessageBoxIcon.Information); } catch { }
+        try { MessageBox.Show(text, "Supernova", MessageBoxButtons.OK, error ? MessageBoxIcon.Warning : MessageBoxIcon.Information); } catch { }
     }
 
     static bool OkFor(string ver)
@@ -429,7 +429,7 @@ static class SyswellUpdate
         }
         catch { return false; }
         if (l.Length < 3 || l[2].Trim() != ver) { TryDelete(PendingPath()); return false; }
-        // Отметка от обновления другого файла Syswell.exe (например, в Program Files): этот запуск её не касается.
+        // Отметка от обновления другого файла Supernova.exe (например, в Program Files): этот запуск её не касается.
         if (l.Length >= 4 && l[3].Trim().Length > 0 && !string.Equals(Path.GetFullPath(l[3].Trim()), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase)) return false;
         string old = l[0].Trim(), prev = l[1].Trim();
         DateTime t0 = DateTime.Now;
@@ -467,8 +467,8 @@ static class SyswellUpdate
                     Log("окно не открылось за 2 минуты");
                     string e0; lock (err) { e0 = err.ToString().Trim(); }
                     if (e0.Length > 1500) e0 = "..." + e0.Substring(e0.Length - 1500);
-                    if (!Quiet) new Thread(() => MessageBoxW(IntPtr.Zero, "Syswell запущен, но окно не открылось за 2 минуты." + (e0.Length > 0 ? "\n\n" + e0 : "") +
-                        "\n\nСфотографируйте это окно и отправьте разработчику.", "Syswell", 0x30)) { IsBackground = true }.Start();
+                    if (!Quiet) new Thread(() => MessageBoxW(IntPtr.Zero, "Supernova запущена, но окно не открылось за 2 минуты." + (e0.Length > 0 ? "\n\n" + e0 : "") +
+                        "\n\nСфотографируйте это окно и отправьте разработчику.", "Supernova", 0x30)) { IsBackground = true }.Start();
                 }
                 Thread.Sleep(shown ? 1500 : 400);
             }
@@ -481,11 +481,11 @@ static class SyswellUpdate
         if (e.Length > 1500) e = "..." + e.Substring(e.Length - 1500);
         int code = 0; try { code = p.ExitCode; } catch { }
         string rep = DataPath("start_error.txt");
-        try { Directory.CreateDirectory(Path.GetDirectoryName(rep)); File.WriteAllText(rep, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " Syswell " + CurrentVer + ", код " + code + "\r\n" + err.ToString()); } catch { }
+        try { Directory.CreateDirectory(Path.GetDirectoryName(rep)); File.WriteAllText(rep, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " Supernova " + CurrentVer + ", код " + code + "\r\n" + err.ToString()); } catch { }
         Log("окно не открылось: PowerShell завершился с кодом " + code);
         if (!Quiet)
-            MessageBoxW(IntPtr.Zero, "Syswell не смог открыть окно (код " + code + ").\n\n" + (e.Length > 0 ? e : "PowerShell закрылся без сообщения об ошибке.") +
-                "\n\nПодробности сохранены в файле:\n" + rep + "\n\nСфотографируйте это окно и отправьте разработчику.", "Syswell", 0x10);
+            MessageBoxW(IntPtr.Zero, "Supernova не смогла открыть окно (код " + code + ").\n\n" + (e.Length > 0 ? e : "PowerShell закрылся без сообщения об ошибке.") +
+                "\n\nПодробности сохранены в файле:\n" + rep + "\n\nСфотографируйте это окно и отправьте разработчику.", "Supernova", 0x10);
     }
     public static string CurrentVer = "";
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -531,7 +531,7 @@ static class SyswellUpdate
         if (ok)
         {
             Log("откат выполнен: снова версия " + prev);
-            // Сообщение покажет сама возвращённая программа при запуске (окно Syswell, а не системное).
+            // Сообщение покажет сама возвращённая программа при запуске (окно Supernova, а не системное).
             try { File.WriteAllText(DataPath("update_rollback.txt"), ver + "\n" + prev); } catch { }
             try
             {
@@ -541,7 +541,7 @@ static class SyswellUpdate
             }
             catch { }
         }
-        else Say("Новая версия Syswell " + ver + " не запустилась, а вернуть прошлую не получилось.\r\n\r\nПереустановите Syswell через setup_syswell.exe.", true);
+        else Say("Новая версия Supernova " + ver + " не запустилась, а вернуть прошлую не получилось.\r\n\r\nПереустановите Supernova через setup_syswell.exe.", true);
     }
 
     // Режим «--rollback»: откат в Program Files, запускается с правами администратора.
@@ -581,14 +581,14 @@ sealed class UpdateForm : Form
 
     UpdateForm(string version, string notes)
     {
-        Text = "Syswell";
+        Text = "Supernova";
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(420, 150);
         BackColor = Color.FromArgb(18, 24, 21); ForeColor = Color.FromArgb(230, 239, 234);
         Font = new Font("Segoe UI", 10f);
         try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
         Label h = new Label();
-        h.Text = "Обновляю Syswell до версии " + version; h.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+        h.Text = "Обновляю Supernova до версии " + version; h.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
         h.ForeColor = Color.FromArgb(61, 220, 132); h.SetBounds(16, 12, 390, 26);
         lbl.Text = string.IsNullOrEmpty(notes) ? "Скачивание..." : notes; lbl.SetBounds(16, 42, 390, 40);
         lbl.ForeColor = Color.FromArgb(140, 154, 147);
@@ -620,7 +620,7 @@ sealed class UpdateForm : Form
     bool Fetch(string url, string path, long size)
     {
         HttpWebRequest r = (HttpWebRequest)WebRequest.Create(url);
-        r.Timeout = 15000; r.ReadWriteTimeout = 20000; r.UserAgent = "Syswell-Updater";
+        r.Timeout = 15000; r.ReadWriteTimeout = 20000; r.UserAgent = "Supernova-Updater";
         using (HttpWebResponse resp = (HttpWebResponse)r.GetResponse())
         using (Stream s = resp.GetResponseStream())
         using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))

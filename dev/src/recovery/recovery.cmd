@@ -1,17 +1,17 @@
 @echo off
-rem Syswell: восстановление Windows из среды восстановления (WinRE, WinPE, установочная флешка Windows).
+rem Supernova: восстановление Windows из среды восстановления (WinRE, WinPE, установочная флешка Windows).
 rem Работает без PowerShell и .NET: только стандартные команды Windows.
 rem Исходник в UTF-8; при сборке файл перекодируется в CP866 (кодировка русской консоли).
 chcp 866 >nul
 setlocal EnableExtensions EnableDelayedExpansion
-title Syswell: восстановление Windows
+title Supernova: восстановление Windows
 set "ME=%~dp0"
 set "STAMP=%date%_%time:~0,5%"
 set "STAMP=%STAMP:/=-%"
 set "STAMP=%STAMP:.=-%"
 set "STAMP=%STAMP: =%"
 set "STAMP=%STAMP::=-%"
-rem Запуск из окна Syswell Recovery: recovery.cmd /do ДЕЙСТВИЕ /win C: /out "D:\Syswell" [/full]
+rem Запуск из окна Supernova Recovery: recovery.cmd /do ДЕЙСТВИЕ /win C: /out "D:\Supernova" [/full]
 set "DO=" & set "ARGWIN=" & set "OUT=" & set "CHKFULL="
 :args
 if "%~1"=="" goto argsdone
@@ -27,11 +27,11 @@ if defined OUT (
   md "%OUT%" 2>nul
   if exist "%OUT%\" set "BASE=%OUT%\"
 )
-set "LOG=%BASE%Syswell_recovery_log.txt"
-(echo.)>>"%LOG%" 2>nul || set "LOG=%TEMP%\Syswell_recovery_log.txt"
+set "LOG=%BASE%Supernova_recovery_log.txt"
+(echo.)>>"%LOG%" 2>nul || set "LOG=%TEMP%\Supernova_recovery_log.txt"
 set "TMPD=%TEMP%"
 if not defined TMPD set "TMPD=X:\Windows\Temp"
-call :log "===== Syswell recovery: %date% %time% ====="
+call :log "===== Supernova recovery: %date% %time% ====="
 
 rem --- Тип загрузки: UEFI или BIOS ---
 set "FW=BIOS"
@@ -47,7 +47,7 @@ if defined DO goto doone
 cls
 echo.
 echo   ==================================================================
-echo    SYSWELL: ВОССТАНОВЛЕНИЕ WINDOWS
+echo    SUPERNOVA: ВОССТАНОВЛЕНИЕ WINDOWS
 echo   ==================================================================
 echo    Windows: %WIN%  %WINNAME%
 echo    Загрузка: %FW%     Журнал: %LOG%
@@ -100,18 +100,18 @@ if exist "%SystemRoot%\System32\wpeutil.exe" (wpeutil reboot) else (shutdown /r 
 exit /b 0
 
 rem ======================================================================
-rem  Одно действие по команде из окна Syswell Recovery
+rem  Одно действие по команде из окна Supernova Recovery
 :doone
 if /i "%DO%"=="name" goto doname
 set "OKDO="
 for %%A in (diag fixboot chk sfc dism pending safemode restore rescue fullrepair) do if /i "%DO%"=="%%A" set "OKDO=1"
 if not defined OKDO (echo Неизвестное действие: %DO% & endlocal & exit /b 2)
-call :log "Из окна Syswell: %DO%"
+call :log "Из окна Supernova: %DO%"
 call :%DO%
 set "RCDO=%errorlevel%"
 echo.
 echo   Готово. Журнал: %LOG%
-echo   Нажмите любую клавишу, чтобы вернуться в окно Syswell.
+echo   Нажмите любую клавишу, чтобы вернуться в окно Supernova.
 pause >nul
 endlocal & exit /b %RCDO%
 
@@ -223,7 +223,7 @@ rem ======================================================================
 call :log "--- Диагностика ---"
 set "R=%TMPD%\sw_diag.txt"
 (
-echo ДИАГНОСТИКА SYSWELL  %date% %time%
+echo ДИАГНОСТИКА SUPERNOVA  %date% %time%
 echo Windows: %WIN% !WINNAME!
 echo Тип загрузки: %FW%
 echo.
@@ -330,9 +330,9 @@ for %%D in (C D E F G H I J K L M N O P Q R S T U V W Y Z) do (
   if not defined SRC if exist "%%D:\sources\install.esd" set "SRC=/Source:ESD:%%D:\sources\install.esd:1 /LimitAccess"
 )
 if defined SRC (echo   Источник файлов: установочная флешка Windows.) else (echo   Установочная флешка Windows не найдена: DISM попробует обойтись без неё.)
-md "%WIN%\Windows\Temp\SyswellDism" 2>nul
+md "%WIN%\Windows\Temp\SupernovaDism" 2>nul
 echo   Восстанавливаю компоненты Windows. Это может занять 15-40 минут...
-dism /Image:%WIN%\ /Cleanup-Image /RestoreHealth %SRC% /ScratchDir:%WIN%\Windows\Temp\SyswellDism
+dism /Image:%WIN%\ /Cleanup-Image /RestoreHealth %SRC% /ScratchDir:%WIN%\Windows\Temp\SupernovaDism
 call :log "dism restorehealth код !errorlevel!"
 exit /b 0
 
@@ -342,8 +342,8 @@ call :log "--- Незавершённые обновления ---"
 if not exist "%WIN%\Windows\WinSxS\pending.xml" (
   echo   Незавершённых обновлений нет.
 )
-md "%WIN%\Windows\Temp\SyswellDism" 2>nul
-dism /Image:%WIN%\ /Cleanup-Image /RevertPendingActions /ScratchDir:%WIN%\Windows\Temp\SyswellDism
+md "%WIN%\Windows\Temp\SupernovaDism" 2>nul
+dism /Image:%WIN%\ /Cleanup-Image /RevertPendingActions /ScratchDir:%WIN%\Windows\Temp\SupernovaDism
 call :log "revertpendingactions код !errorlevel!"
 echo   После загрузки Windows может показать 'Отмена изменений' - это нормально, дождитесь окончания.
 exit /b 0

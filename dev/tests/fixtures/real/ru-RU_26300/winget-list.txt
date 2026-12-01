@@ -77,7 +77,7 @@ Rustup: the Rust toolchain installer                                            
 Solitaire & Casual Games                                                                      MSIX\Microsoft.MicrosoftSolitaireCollection_4.27.9180.0_x64__8wekyb3d8bbwe             4.27.9180.0
 Steam                                                                                         Valve.Steam                                                                            2.10.91.91                             winget
 Supermarket Simulator                                                                         ARP\Machine\X86\Supermarket Simulator_is1                                              Unknown
-Syswell                                                                                       ARP\Machine\X64\Syswell                                                                2.0 beta
+Supernova                                                                                       ARP\Machine\X64\Supernova                                                                2.0 beta
 uTorrentClients 2.8.8                                                                         ARP\Machine\X64\6557dbaa-0395-5d42-8742-d8b326a4a0e6                                   2.8.8
 Visual Studio Build Tools 2022                                                                Microsoft.VisualStudio.2022.BuildTools                                                 17.14.42           17.14.45            winget
 Visual Studio Code                                                                            MSIX\Microsoft.VisualStudioCode_1.0.142.0_neutral__8wekyb3d8bbwe                       1.0.142.0

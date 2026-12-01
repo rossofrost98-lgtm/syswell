@@ -549,7 +549,7 @@ function Invoke-WingetFix {
 }
 
 # =====================================================================================
-#  Syswell 2.0: очистка с подсчётом, безопасность, железо, отчёт мастеру, обновления
+#  Supernova 2.0: очистка с подсчётом, безопасность, железо, отчёт мастеру, обновления
 # =====================================================================================
 function Emit-Data([string]$s) { $Queue.Enqueue('@@DATA|' + $s) }
 function Format-Size([double]$b) {
@@ -680,7 +680,7 @@ function Get-RegExePath([string]$cmd) {
 function Invoke-RegistryClean {
     $global:Worst = 0
     Emit 'Чистый реестр: ищем записи, которые ссылаются на несуществующие файлы. Перед удалением делаем резервную копию веток.'
-    $bakDir = Join-Path $env:LOCALAPPDATA ('Syswell\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $bakDir = Join-Path $env:LOCALAPPDATA ('Supernova\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     try { New-Item -ItemType Directory -Path $bakDir -Force -ErrorAction Stop | Out-Null } catch { Verdict 'warn' ('Не удалось создать папку резервной копии: ' + $_.Exception.Message + '. Для безопасности очистка отменена.'); return }
     $exported = @{}
     $undo = New-Object System.Collections.Generic.List[string]
@@ -1015,8 +1015,8 @@ function Invoke-MasterReport([string]$version, [string]$outPath = '') {
     Emit 'Собираю отчёт для мастера...'
     $sb = New-Object System.Text.StringBuilder
     $css = 'body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:24px}.c{background:#111513;border:1px solid #1E2622;border-radius:12px;padding:18px 22px;max-width:960px;margin:0 auto 16px}h1{margin:0 0 4px;font-size:22px;color:#3DDC84}h2{font-size:16px;margin:0 0 10px}.s{color:#8C9A93;font-size:13px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{overflow-wrap:anywhere;word-break:break-word;padding:6px 8px;border-bottom:1px solid #1A211D;vertical-align:top;font-size:13px}td.k{color:#8C9A93;width:230px}.ok{color:#3DDC84}.warn{color:#F5A524}.bad{color:#F87171}.info{color:#8C9A93}.score{font-size:40px;font-weight:700}@media print{body{background:#fff;color:#000}.c{border-color:#ccc;background:#fff}td.k,.s{color:#555}}'
-    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт Syswell</title><style>' + $css + '</style></head><body>')
-    [void]$sb.Append('<div class="c"><h1>Отчёт Syswell ' + (ConvertTo-HtmlText $version) + '</h1><div class="s">Создан ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Этот файл можно отправить мастеру. Чтобы сохранить как PDF: Ctrl+P, принтер «Сохранить как PDF».</div></div>')
+    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт Supernova</title><style>' + $css + '</style></head><body>')
+    [void]$sb.Append('<div class="c"><h1>Отчёт Supernova ' + (ConvertTo-HtmlText $version) + '</h1><div class="s">Создан ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Этот файл можно отправить мастеру. Чтобы сохранить как PDF: Ctrl+P, принтер «Сохранить как PDF».</div></div>')
     # Оценка и результаты проверки (их собрал Invoke-QuickDiag в этом же запуске)
     $chk = @($global:ChkList)
     if ($chk.Count -gt 0) {
@@ -1070,7 +1070,7 @@ function Invoke-MasterReport([string]$version, [string]$outPath = '') {
     [void]$sb.Append('</body></html>')
     $desk = [Environment]::GetFolderPath('Desktop')
     if (-not $desk -or -not (Test-Path -LiteralPath $desk)) { $desk = $env:USERPROFILE }
-    $path = Join-Path $desk ('Syswell_report_' + (Get-Date -Format 'yyyyMMdd_HHmm') + '.html')
+    $path = Join-Path $desk ('Supernova_report_' + (Get-Date -Format 'yyyyMMdd_HHmm') + '.html')
     if ($outPath) { $path = $outPath }
     [System.IO.File]::WriteAllText($path, $sb.ToString(), (New-Object System.Text.UTF8Encoding $true))
     Emit-Data ('REPORT|' + $path)
@@ -1088,13 +1088,13 @@ function Invoke-UpdateCheck([string]$url, [string]$current) {
         $new = [version](($nv -replace '[^0-9.]', '').Trim('.') + '.0')
         if ($new -gt $cur -or ($new -eq $cur -and $current -match 'beta' -and $nv -notmatch 'beta')) {
             Emit-Data ('UPDATE|' + $nv + '|' + $dl + '|' + ($notes -replace '\|', '/'))
-            Verdict 'warn' ('Вышла новая версия Syswell ' + $nv + '.')
-        } else { Verdict 'ok' ('У вас последняя версия Syswell (' + $current + ').') }
+            Verdict 'warn' ('Вышла новая версия Supernova ' + $nv + '.')
+        } else { Verdict 'ok' ('У вас последняя версия Supernova (' + $current + ').') }
     } catch { Verdict 'warn' ('Не удалось проверить обновления: ' + $_.Exception.Message) }
 }
 
 # =====================================================================================
-#  Syswell: драйверы, печать и сетевой режим (главный ПК обслуживает другие по IP)
+#  Supernova: драйверы, печать и сетевой режим (главный ПК обслуживает другие по IP)
 # =====================================================================================
 function Invoke-DriverUpdate {
     $global:Worst = 0
@@ -1104,7 +1104,7 @@ function Invoke-DriverUpdate {
     Emit 'Поиск драйверов в Центре обновления Windows (из интернета)...'
     try {
         $ses = New-Object -ComObject Microsoft.Update.Session
-        $ses.ClientApplicationID = 'Syswell'
+        $ses.ClientApplicationID = 'Supernova'
         $res = $ses.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
     } catch { Mark 'warn' ('Центр обновления недоступен: ' + $_.Exception.Message); Finish-Diag '' 'Драйверы не проверены: Центр обновления недоступен.' ''; return }
     $n = $res.Updates.Count
@@ -1290,12 +1290,12 @@ $global:NetDeploySb = {
     $share = '\\' + $ip + '\C$'
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $dir = $share + '\ProgramData\Syswell'
+    $dir = $share + '\ProgramData\Supernova'
     try {
         [void](New-Item -ItemType Directory -Force -Path ($dir + '\reports') -ErrorAction Stop)
         Get-ChildItem -LiteralPath ($dir + '\reports') -Force -ErrorAction SilentlyContinue | Remove-Item -Force -Recurse -ErrorAction SilentlyContinue
         Copy-Item -LiteralPath $src -Destination ($dir + '\WinHelper.ps1') -Force -ErrorAction Stop
-        if ($exe -and (Test-Path -LiteralPath $exe)) { Copy-Item -LiteralPath $exe -Destination ($dir + '\Syswell.exe') -Force -ErrorAction SilentlyContinue }
+        if ($exe -and (Test-Path -LiteralPath $exe)) { Copy-Item -LiteralPath $exe -Destination ($dir + '\Supernova.exe') -Force -ErrorAction SilentlyContinue }
         [System.IO.File]::WriteAllText($dir + '\extra.json', [string]$extra, (New-Object System.Text.UTF8Encoding $false))
         $ap = ''; try { $ap = [string]($extra | ConvertFrom-Json).apps } catch {}
         [System.IO.File]::WriteAllText($dir + '\apps.txt', $ap)
@@ -1305,84 +1305,84 @@ $global:NetDeploySb = {
             # Куда кнопка «Сообщить о проблеме» на этом ПК отправляет сообщения: IP главного ПК из той же подсети.
             $rp = ([string]$rep).Split('|'); $mips = @($rp[2] -split ',' | Where-Object { $_ })
             $pre = ($ip -split '\.')[0..2] -join '.'; $mip = @($mips | Where-Object { $_.StartsWith($pre + '.') }) + $mips | Select-Object -First 1
-            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell')); [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
+            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova')); [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
         }
         if (Test-Path -LiteralPath ($dir + '\cache')) { Remove-Item -LiteralPath ($dir + '\cache') -Recurse -Force -ErrorAction SilentlyContinue }
         if ($cache -and (Test-Path -LiteralPath $cache)) {
             [void](New-Item -ItemType Directory -Force -Path ($dir + '\cache'))
             foreach ($cid in @($ap -split '[\s,;]+' | Where-Object { $_ -match '^[\w\.\-\+]+$' })) { $cs = Join-Path $cache $cid; if (Test-Path -LiteralPath $cs) { Copy-Item -LiteralPath $cs -Destination ($dir + '\cache') -Recurse -Force -ErrorAction SilentlyContinue } }
         }
-    } catch { return ('ERR|Не удалось скопировать Syswell: ' + $_.Exception.Message) }
-    $tr = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Syswell\WinHelper.ps1 -RemoteJob -Opts ' + $opts
+    } catch { return ('ERR|Не удалось скопировать Supernova: ' + $_.Exception.Message) }
+    $tr = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Supernova\WinHelper.ps1 -RemoteJob -Opts ' + $opts
     $ca = @('/create', '/s', $ip); if ($user) { $ca += @('/u', $user, '/p', $pass) }
-    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell remote', '/tr', $tr, '/rl', 'highest', '/f')
+    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova remote', '/tr', $tr, '/rl', 'highest', '/f')
     $o = & schtasks.exe @ca 2>&1
     if ($LASTEXITCODE -ne 0) { return ('ERR|Не удалось создать задание: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $ra = @('/run', '/s', $ip, '/tn', 'Syswell remote'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
+    $ra = @('/run', '/s', $ip, '/tn', 'Supernova remote'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
     $o = & schtasks.exe @ra 2>&1
     if ($LASTEXITCODE -ne 0) { return ('ERR|Не удалось запустить задание: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
     return 'OK'
 }
 $global:NetPollSb = {
     param($ip)
-    $p = '\\' + $ip + '\C$\ProgramData\Syswell\reports\status.json'
+    $p = '\\' + $ip + '\C$\ProgramData\Supernova\reports\status.json'
     try { if (Test-Path -LiteralPath $p) { return [System.IO.File]::ReadAllText($p) } } catch {}
     return ''
 }
 $global:NetFetchSb = {
     param($ip, $user, $pass, $dest)
-    $src = '\\' + $ip + '\C$\ProgramData\Syswell\reports'
+    $src = '\\' + $ip + '\C$\ProgramData\Supernova\reports'
     try { [void](New-Item -ItemType Directory -Force -Path $dest); Copy-Item -Path ($src + '\*') -Destination $dest -Force -Recurse -ErrorAction Stop } catch { return ('ERR|' + $_.Exception.Message) }
     # 2.2: ключи BitLocker остаются только на главном ПК.
     Remove-Item -LiteralPath ($src + '\bitlocker.json') -Force -ErrorAction SilentlyContinue
     # Сообщения о проблемах, которые не дошли до главного ПК сразу (он был выключен): забираем и удаляем на месте.
-    $ib = '\\' + $ip + '\C$\ProgramData\Syswell\inbox'
+    $ib = '\\' + $ip + '\C$\ProgramData\Supernova\inbox'
     try { if (Test-Path -LiteralPath $ib) { [void](New-Item -ItemType Directory -Force -Path ($dest + '\inbox')); Move-Item -Path ($ib + '\*.json') -Destination ($dest + '\inbox') -Force -ErrorAction SilentlyContinue } } catch {}
-    $da = @('/delete', '/s', $ip, '/tn', 'Syswell remote', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
+    $da = @('/delete', '/s', $ip, '/tn', 'Supernova remote', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
     [void](& schtasks.exe @da 2>&1)
-    $da[4] = 'Syswell view'; [void](& schtasks.exe @da 2>&1)
+    $da[4] = 'Supernova view'; [void](& schtasks.exe @da 2>&1)
     [void](& net.exe use ('\\' + $ip + '\C$') /delete /y 2>&1)
     return 'OK'
 }
-# Установка (обновление) самого Syswell на ПК: C:\Program Files\Syswell + ярлык в меню «Пуск» для всех пользователей.
+# Установка (обновление) самого Supernova на ПК: C:\Program Files\Supernova + ярлык в меню «Пуск» для всех пользователей.
 $global:NetInstallSb = {
     param($ip, $user, $pass, $src, $exe, $ver, $cer, $rep)
     $share = '\\' + $ip + '\C$'
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
     try {
-        $pf = $share + '\Program Files\Syswell'
+        $pf = $share + '\Program Files\Supernova'
         [void](New-Item -ItemType Directory -Force -Path $pf -ErrorAction Stop)
         $old = ''; if (Test-Path -LiteralPath ($pf + '\version.txt')) { $old = ([System.IO.File]::ReadAllText($pf + '\version.txt')).Trim() }
-        Copy-Item -LiteralPath $exe -Destination ($pf + '\Syswell.exe') -Force -ErrorAction Stop
+        Copy-Item -LiteralPath $exe -Destination ($pf + '\Supernova.exe') -Force -ErrorAction Stop
         Copy-Item -LiteralPath $src -Destination ($pf + '\WinHelper.ps1') -Force -ErrorAction SilentlyContinue
         [System.IO.File]::WriteAllText($pf + '\version.txt', $ver)
         $sm = $share + '\ProgramData\Microsoft\Windows\Start Menu\Programs'
         $sh = New-Object -ComObject WScript.Shell
-        $lnk = $sh.CreateShortcut($sm + '\Syswell.lnk')
-        $lnk.TargetPath = 'C:\Program Files\Syswell\Syswell.exe'; $lnk.WorkingDirectory = 'C:\Program Files\Syswell'; $lnk.IconLocation = 'C:\Program Files\Syswell\Syswell.exe,0'; $lnk.Description = 'Syswell'
+        $lnk = $sh.CreateShortcut($sm + '\Supernova.lnk')
+        $lnk.TargetPath = 'C:\Program Files\Supernova\Supernova.exe'; $lnk.WorkingDirectory = 'C:\Program Files\Supernova'; $lnk.IconLocation = 'C:\Program Files\Supernova\Supernova.exe,0'; $lnk.Description = 'Supernova'
         $lnk.Save()
         $pd = $share + '\Users\Public\Desktop'
-        if (Test-Path -LiteralPath ($pd + '\Syswell.lnk')) { Copy-Item -LiteralPath ($sm + '\Syswell.lnk') -Destination ($pd + '\Syswell.lnk') -Force -ErrorAction SilentlyContinue }
-        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell'))
+        if (Test-Path -LiteralPath ($pd + '\Supernova.lnk')) { Copy-Item -LiteralPath ($sm + '\Supernova.lnk') -Destination ($pd + '\Supernova.lnk') -Force -ErrorAction SilentlyContinue }
+        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova'))
         if ($rep) {
             # Куда кнопка «Сообщить о проблеме» на этом ПК отправляет сообщения: IP главного ПК из той же подсети.
             $rp = ([string]$rep).Split('|'); $mips = @($rp[2] -split ',' | Where-Object { $_ })
             $pre = ($ip -split '\.')[0..2] -join '.'; $mip = @($mips | Where-Object { $_.StartsWith($pre + '.') }) + $mips | Select-Object -First 1
-            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell')); [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
+            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova')); [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
         }
-        # Настройка от имени SYSTEM: значок Syswell у часов для всех пользователей (там кнопка «Сообщить о проблеме»)
+        # Настройка от имени SYSTEM: значок Supernova у часов для всех пользователей (там кнопка «Сообщить о проблеме»)
         # и сертификат подписи школы в «Доверенные корневые» и «Доверенные издатели».
-        $cmd = 'reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v "Syswell tray" /t REG_SZ /d "\"C:\Program Files\Syswell\Syswell.exe\" --tray" /f' + "`r`n"
+        $cmd = 'reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v "Supernova tray" /t REG_SZ /d "\"C:\Program Files\Supernova\Supernova.exe\" --tray" /f' + "`r`n"
         if ($cer -and (Test-Path -LiteralPath $cer)) {
-            Copy-Item -LiteralPath $cer -Destination ($share + '\ProgramData\Syswell\syswell.cer') -Force
-            $cmd += "certutil -addstore -f Root C:\ProgramData\Syswell\syswell.cer`r`ncertutil -addstore -f TrustedPublisher C:\ProgramData\Syswell\syswell.cer`r`n"
+            Copy-Item -LiteralPath $cer -Destination ($share + '\ProgramData\Supernova\syswell.cer') -Force
+            $cmd += "certutil -addstore -f Root C:\ProgramData\Supernova\syswell.cer`r`ncertutil -addstore -f TrustedPublisher C:\ProgramData\Supernova\syswell.cer`r`n"
         }
-        [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\setup.cmd', $cmd)
+        [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\setup.cmd', $cmd)
         $ca = @('/create', '/s', $ip); if ($user) { $ca += @('/u', $user, '/p', $pass) }
-        $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell setup', '/tr', 'C:\ProgramData\Syswell\setup.cmd', '/rl', 'highest', '/f')
+        $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova setup', '/tr', 'C:\ProgramData\Supernova\setup.cmd', '/rl', 'highest', '/f')
         [void](& schtasks.exe @ca 2>&1)
-        $ra = @('/run', '/s', $ip, '/tn', 'Syswell setup'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
+        $ra = @('/run', '/s', $ip, '/tn', 'Supernova setup'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
         [void](& schtasks.exe @ra 2>&1)
         Start-Sleep -Seconds 4
         $ra[0] = '/delete'; $ra += '/f'; [void](& schtasks.exe @ra 2>&1)
@@ -1457,9 +1457,9 @@ function Write-NetSummary($results, [string]$outDir, [string]$histPath = '') {
     # Сводка HTML: предупреждения о дисках сверху, дальше по группам, внутри группы худшие ПК первыми.
     $h = [System.Net.WebUtility]
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Syswell: сводка по сети</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:24px}table{border-collapse:collapse;width:100%;max-width:1200px;margin-bottom:22px}td,th{padding:7px 10px;border-bottom:1px solid #1E2622;text-align:left}th{color:#8C9A93}a{color:#3DDC84}.b{color:#F87171}.w{color:#F5A524}.g{color:#3DDC84}h2{margin-top:26px}.box{border:1px solid #F87171;border-radius:10px;padding:10px 16px;max-width:1170px}</style></head><body>')
+    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Supernova: сводка по сети</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:24px}table{border-collapse:collapse;width:100%;max-width:1200px;margin-bottom:22px}td,th{padding:7px 10px;border-bottom:1px solid #1E2622;text-align:left}th{color:#8C9A93}a{color:#3DDC84}.b{color:#F87171}.w{color:#F5A524}.g{color:#3DDC84}h2{margin-top:26px}.box{border:1px solid #F87171;border-radius:10px;padding:10px 16px;max-width:1170px}</style></head><body>')
     $ok = @($results | Where-Object { $_.State -eq 'готово' }).Count
-    [void]$sb.Append('<h1 style="color:#3DDC84">Syswell: сводка по сети</h1><p>' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Компьютеров: ' + $results.Count + ', обслужено: ' + $ok + '. Таблицы для Excel: <a href="Инвентаризация.csv">Инвентаризация.csv</a>, <a href="Программы на ПК.csv">Программы на ПК.csv</a>.</p>')
+    [void]$sb.Append('<h1 style="color:#3DDC84">Supernova: сводка по сети</h1><p>' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Компьютеров: ' + $results.Count + ', обслужено: ' + $ok + '. Таблицы для Excel: <a href="Инвентаризация.csv">Инвентаризация.csv</a>, <a href="Программы на ПК.csv">Программы на ПК.csv</a>.</p>')
     $disks = @($results | Where-Object { $_.Disk -and $_.Disk -notlike 'ok*' })
     if ($disks.Count -gt 0) {
         [void]$sb.Append('<div class="box"><h2 class="b" style="margin-top:6px">Диски, которые могут скоро выйти из строя (' + $disks.Count + ')</h2><p>Сохраните важные файлы с этих ПК и замените диск.</p><ul>')
@@ -1537,7 +1537,7 @@ function Write-DirectorReport($results, [string]$outDir, $prev) {
     $avgCls = 'g'; if ($avg -lt 85) { $avgCls = 'w' }; if ($avg -lt 60) { $avgCls = 'b' }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Состояние компьютеров</title><style>@page{size:A4;margin:14mm}body{font-family:Segoe UI,Arial,sans-serif;color:#13201A;margin:0;font-size:12.5px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:18px 0 6px;border-bottom:2px solid #138A4A;padding-bottom:3px}.s{color:#56655E}.row{display:flex;gap:10px;margin-top:12px}.k{flex:1;border:1px solid #D2DCD6;border-radius:8px;padding:8px 10px}.v{font-size:24px;font-weight:700}.t{color:#56655E;font-size:11.5px}.g{color:#138A4A}.w{color:#A86400}.b{color:#C62828}table{border-collapse:collapse;width:100%}td,th{padding:4px 6px;border-bottom:1px solid #E3EBE6;text-align:left}th{color:#56655E;font-weight:600}ul{margin:4px 0;padding-left:18px}li{margin:2px 0}</style></head><body>')
-    [void]$sb.Append('<h1>Состояние компьютеров</h1><div class="s">Отчёт Syswell от ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Проверено и обслужено автоматически.</div>')
+    [void]$sb.Append('<h1>Состояние компьютеров</h1><div class="s">Отчёт Supernova от ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Проверено и обслужено автоматически.</div>')
     [void]$sb.Append('<div class="row">' + (& $kpi $all.Count 'компьютеров в сети' '') + (& $kpi $done.Count 'обслужено сейчас' 'g') + (& $kpi $avg ('средняя оценка из 100<br>' + $trend) $avgCls) + (& $kpi $attn.Count 'требуют внимания (оценка ниже 60)' $(if ($attn.Count) { 'b' } else { 'g' })) + '</div>')
     [void]$sb.Append('<div class="row">' + (& $kpi $disks.Count 'дисков под угрозой поломки' $(if ($disks.Count) { 'b' } else { 'g' })) + (& $kpi $nolic.Count 'Windows без активации' $(if ($nolic.Count) { 'w' } else { 'g' })) + (& $kpi $bats.Count 'батарей ноутбуков под замену' $(if ($bats.Count) { 'w' } else { 'g' })) + (& $kpi $fail.Count 'не удалось обслужить' $(if ($fail.Count) { 'w' } else { 'g' })) + '</div>')
     # Что нужно сделать (решения для руководства)
@@ -1546,7 +1546,7 @@ function Write-DirectorReport($results, [string]$outDir, $prev) {
     if ($bats.Count) { $todo += ('Купить батареи для ' + $bats.Count + ' ноутбуков (держат меньше половины заряда).') }
     if ($nolic.Count) { $todo += ('Активировать Windows на ' + $nolic.Count + ' ПК.') }
     if ($attn.Count) { $todo += ('Осмотреть ' + $attn.Count + ' ПК с низкой оценкой: возможно, нужен ремонт или замена.') }
-    if ($fail.Count) { $todo += ('Проверить ' + $fail.Count + ' ПК, до которых Syswell не достучался (выключены или не подготовлены).') }
+    if ($fail.Count) { $todo += ('Проверить ' + $fail.Count + ' ПК, до которых Supernova не достучалась (выключены или не подготовлены).') }
     [void]$sb.Append('<h2>Что нужно сделать</h2>')
     if ($todo.Count) { [void]$sb.Append('<ul>' + (($todo | ForEach-Object { '<li>' + $_ + '</li>' }) -join '') + '</ul>') } else { [void]$sb.Append('<p class="g">Серьёзных проблем не найдено. Дополнительных расходов не требуется.</p>') }
     # По кабинетам
@@ -1607,14 +1607,14 @@ function Invoke-NetDeploy([string]$cfgJson) {
     $durs = New-Object System.Collections.Generic.List[double]
     $lastProg = [datetime]::MinValue
     while ($true) {
-        if ($Cancel.Stop) { Emit 'Остановлено. Уже запущенные ПК закончат обслуживание сами, отчёты останутся у них в C:\ProgramData\Syswell\reports.'; break }
+        if ($Cancel.Stop) { Emit 'Остановлено. Уже запущенные ПК закончат обслуживание сами, отчёты останутся у них в C:\ProgramData\Supernova\reports.'; break }
         $active = @($st.Values | Where-Object { $_.Phase -in 'deploy', 'run', 'fetch' }).Count
         while ($active -lt $maxPar -and $pending.Count -gt 0) {
             $ip = $pending.Dequeue(); $s = $st[$ip]
             $prn = ''; if ($prnMap.ContainsKey($s.Group)) { $prn = $prnMap[$s.Group] } elseif ($prnMap.ContainsKey('*')) { $prn = $prnMap['*'] }
             $extra = ([ordered]@{ apps = $apps; students = [string]$cfg.students; printer = $prn; group = $s.Group; rep = [string]$cfg.rep } | ConvertTo-Json -Compress)
             $s.Phase = 'deploy'; $s.Job = Start-PoolJob $pool $global:NetDeploySb @($ip, $user, $pass, $src, $exe, $opts, $extra, [string]$cfg.cer, $cacheDir)
-            Emit-Data ('NET|' + $ip + '|Подключение и установка Syswell||'); $active++
+            Emit-Data ('NET|' + $ip + '|Подключение и установка Supernova||'); $active++
         }
         foreach ($ip in @($st.Keys)) {
             $s = $st[$ip]
@@ -1682,7 +1682,7 @@ function Invoke-NetDeploy([string]$cfgJson) {
     $mins = [int]((Get-Date) - $global:NetStart).TotalMinutes
     $badDisks = @($results | Where-Object { $_.Disk -and $_.Disk -notlike 'ok*' }).Count
     $worst = @($results | Where-Object { $_.Score } | Sort-Object { [int]$_.Score } | Select-Object -First 5 | ForEach-Object { $_.Name + ' ' + $_.Score })
-    $tg = 'Syswell: обслуживание сети завершено.' + "`n" + 'Обслужено ' + $ok + ' из ' + $results.Count + ' ПК за ' + $mins + ' мин.'
+    $tg = 'Supernova: обслуживание сети завершено.' + "`n" + 'Обслужено ' + $ok + ' из ' + $results.Count + ' ПК за ' + $mins + ' мин.'
     if ($badDisks -gt 0) { $tg += "`n" + 'Внимание: диски скоро могут выйти из строя на ' + $badDisks + ' ПК.' }
     if ($worst.Count -gt 0) { $tg += "`n" + 'Худшие оценки: ' + ($worst -join ', ') }
     $fails = $results.Count - $ok; if ($fails -gt 0) { $tg += "`n" + 'Не удалось обслужить: ' + $fails + ' ПК.' }
@@ -1693,7 +1693,7 @@ function Invoke-NetDeploy([string]$cfgJson) {
 function Invoke-NetInstall([string]$cfgJson) {
     $cfg = $cfgJson | ConvertFrom-Json
     $exe = [string]$cfg.exe
-    if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { Verdict 'warn' 'Чтобы разнести Syswell по компьютерам, запустите программу через Syswell.exe (сейчас она запущена из файла .ps1).'; return }
+    if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { Verdict 'warn' 'Чтобы разнести Supernova по компьютерам, запустите программу через Supernova.exe (сейчас она запущена из файла .ps1).'; return }
     $global:SwVersion = [string]$cfg.ver
     $targets = @(Get-NetTargets $cfg)
     $me = @(Get-MyIps)
@@ -1701,22 +1701,22 @@ function Invoke-NetInstall([string]$cfgJson) {
     $jobs = @{}
     $okN = 0; $all = 0
     $queue = New-Object System.Collections.Queue
-    foreach ($t in $targets) { $ip = ($t -split '\|')[0]; if ($me -contains $ip) { continue }; $queue.Enqueue($ip); $all++; Emit-Data ('NET|' + $ip + '|В очереди на установку Syswell||') }
+    foreach ($t in $targets) { $ip = ($t -split '\|')[0]; if ($me -contains $ip) { continue }; $queue.Enqueue($ip); $all++; Emit-Data ('NET|' + $ip + '|В очереди на установку Supernova||') }
     while ($queue.Count -gt 0 -or $jobs.Count -gt 0) {
         if ($Cancel.Stop) { break }
-        while ($jobs.Count -lt 20 -and $queue.Count -gt 0) { $ip = $queue.Dequeue(); $jobs[$ip] = Start-PoolJob $pool $global:NetInstallSb @($ip, [string]$cfg.user, [string]$cfg.pass, [string]$cfg.src, $exe, $global:SwVersion, [string]$cfg.cer, [string]$cfg.rep); Emit-Data ('NET|' + $ip + '|Копирую Syswell||') }
+        while ($jobs.Count -lt 20 -and $queue.Count -gt 0) { $ip = $queue.Dequeue(); $jobs[$ip] = Start-PoolJob $pool $global:NetInstallSb @($ip, [string]$cfg.user, [string]$cfg.pass, [string]$cfg.src, $exe, $global:SwVersion, [string]$cfg.cer, [string]$cfg.rep); Emit-Data ('NET|' + $ip + '|Копирую Supernova||') }
         foreach ($ip in @($jobs.Keys)) {
             if ($jobs[$ip].H.IsCompleted) {
                 $r = Get-PoolResult $jobs[$ip]; $jobs.Remove($ip)
-                if ($r -like 'OK*') { $okN++; Emit-Data ('NET|' + $ip + '|Syswell ' + ($r -replace '^OK\|', '') + '||||100%|') } else { Emit-Data ('NET|' + $ip + '|' + ($r -replace '^ERR\|', 'Ошибка: ') + '||') }
+                if ($r -like 'OK*') { $okN++; Emit-Data ('NET|' + $ip + '|Supernova ' + ($r -replace '^OK\|', '') + '||||100%|') } else { Emit-Data ('NET|' + $ip + '|' + ($r -replace '^ERR\|', 'Ошибка: ') + '||') }
             }
         }
         Emit-Data ('PROG|' + ($all - $queue.Count - $jobs.Count) + '|' + $all + '|' + $jobs.Count + '|1|')
         Start-Sleep -Milliseconds 700
     }
     try { $pool.Close(); $pool.Dispose() } catch {}
-    if ($okN -eq $all -and $all -gt 0) { Verdict 'ok' ('Syswell ' + $global:SwVersion + ' установлен на ' + $okN + ' ПК: C:\Program Files\Syswell, ярлык в меню «Пуск».') }
-    else { Verdict 'warn' ('Syswell установлен на ' + $okN + ' из ' + $all + ' ПК. Причины ошибок видны в таблице.') }
+    if ($okN -eq $all -and $all -gt 0) { Verdict 'ok' ('Supernova ' + $global:SwVersion + ' установлен на ' + $okN + ' ПК: C:\Program Files\Supernova, ярлык в меню «Пуск».') }
+    else { Verdict 'warn' ('Supernova установлена на ' + $okN + ' из ' + $all + ' ПК. Причины ошибок видны в таблице.') }
 }
 
 # ===== Функции, которые выполняются на обслуживаемом ПК =====
@@ -1735,7 +1735,7 @@ function Update-AppCache([string]$apps) {
     if ($ids.Count -eq 0) { return '' }
     $wg = Get-WingetExe
     if (-not $wg) { Emit 'winget на главном ПК не найден: каждый ПК скачает программы сам.'; return '' }
-    $root = Join-Path $env:LOCALAPPDATA 'Syswell\cache'
+    $root = Join-Path $env:LOCALAPPDATA 'Supernova\cache'
     [void](New-Item -ItemType Directory -Force -Path $root)
     $n = 0
     foreach ($id in $ids) {
@@ -1753,9 +1753,9 @@ function Update-AppCache([string]$apps) {
     }
     return $root
 }
-# На обслуживаемом ПК: установка из кэша, который главный ПК положил в C:\ProgramData\Syswell\cache\<id>.
+# На обслуживаемом ПК: установка из кэша, который главный ПК положил в C:\ProgramData\Supernova\cache\<id>.
 function Install-FromCache([string]$id) {
-    $d = Join-Path $env:ProgramData ('Syswell\cache\' + $id)
+    $d = Join-Path $env:ProgramData ('Supernova\cache\' + $id)
     if (-not (Test-Path -LiteralPath $d)) { return $false }
     $inst = @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.exe', '.msi', '.msix', '.msixbundle', '.appx', '.appxbundle' } | Sort-Object Length -Descending)[0]
     if (-not $inst) { return $false }
@@ -1787,7 +1787,7 @@ function Invoke-RemoteApps([string]$opts) {
     $wg = Get-WingetExe
     if (-not $wg) { Mark 'warn' 'winget не найден на этом ПК (нужен «Установщик приложений» из Microsoft Store). Программы не установлены.'; Finish-Diag '' 'Программы не установлены: нет winget.' ''; return }
     $common = @('--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity', '--silent')
-    $f = Join-Path $env:ProgramData 'Syswell\apps.txt'
+    $f = Join-Path $env:ProgramData 'Supernova\apps.txt'
     $ids = @(); if (Test-Path -LiteralPath $f) { $ids = @(([System.IO.File]::ReadAllText($f)) -split '[\s,;]+' | Where-Object { $_ -match '^[\w\.\-\+]+$' }) }
     if ($opts -match 'w') {
         foreach ($id in $ids) {
@@ -1804,7 +1804,7 @@ function Invoke-RemoteApps([string]$opts) {
         Run-Exe $wg (@('upgrade', '--all', '--include-unknown') + $common) 'utf8'
         if ($LASTEXITCODE -eq 0) { Mark 'ok' 'Программы обновлены.' } else { Mark 'warn' ('Обновление программ завершилось с кодом ' + $LASTEXITCODE) }
     }
-    Remove-Item -LiteralPath (Join-Path $env:ProgramData 'Syswell\cache') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $env:ProgramData 'Supernova\cache') -Recurse -Force -ErrorAction SilentlyContinue
     Finish-Diag 'Программы установлены и обновлены.' 'Программы: есть замечания.' 'Программы: есть ошибки.'
 }
 function Invoke-DiskHealth {
@@ -1911,21 +1911,21 @@ function Invoke-Inventory([string]$path) {
     Emit ('Инвентаризация: программ ' + $apps.Count + '.')
 }
 
-# --- Отмена всех изменений Syswell за сегодня (откат к первой точке восстановления Syswell за день) ---
+# --- Отмена всех изменений Supernova за сегодня (откат к первой точке восстановления Supernova за день) ---
 function Invoke-UndoToday {
     # 2.2: сначала то, что точка восстановления не вернёт (профили браузеров, приложения Магазина).
     $nj = 0; try { $nj = @(Get-UndoJournal).Count } catch {}
-    if ($nj) { Emit ('Отменяю изменения Syswell за сегодня, которые не вернёт точка восстановления (' + $nj + ')...'); [void](Invoke-UndoJournal) }
+    if ($nj) { Emit ('Отменяю изменения Supernova за сегодня, которые не вернёт точка восстановления (' + $nj + ')...'); [void](Invoke-UndoJournal) }
     $pts = @()
-    try { $pts = @(Get-ComputerRestorePoint -ErrorAction Stop) } catch { if ($nj) { Verdict 'warn' ('Отменено изменений Syswell за сегодня: ' + $nj + '. Точки восстановления недоступны: ' + $_.Exception.Message); return }; Verdict 'bad' ('Точки восстановления недоступны: ' + $_.Exception.Message); return }
+    try { $pts = @(Get-ComputerRestorePoint -ErrorAction Stop) } catch { if ($nj) { Verdict 'warn' ('Отменено изменений Supernova за сегодня: ' + $nj + '. Точки восстановления недоступны: ' + $_.Exception.Message); return }; Verdict 'bad' ('Точки восстановления недоступны: ' + $_.Exception.Message); return }
     $today = (Get-Date).Date
     $mine = @()
     foreach ($p in $pts) {
         $t = $null; try { $t = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationTime) } catch {}
-        if ($t -and $t.Date -eq $today -and ([string]$p.Description -like 'Syswell*' -or [string]$p.Description -like 'WinHelper*')) { $mine += @{ P = $p; T = $t } }
+        if ($t -and $t.Date -eq $today -and ([string]$p.Description -like 'Supernova*' -or [string]$p.Description -like 'Syswell*' -or [string]$p.Description -like 'WinHelper*')) { $mine += @{ P = $p; T = $t } }
     }
-    if ($mine.Count -eq 0 -and $nj) { Verdict 'ok' ('Отменено изменений Syswell за сегодня: ' + $nj + '. Точки восстановления за сегодня нет, перезагрузка не нужна.'); return }
-    if ($mine.Count -eq 0) { Verdict 'info' 'Сегодня Syswell ничего не менял в системе (нет точки восстановления Syswell за сегодня). Отменять нечего.'; return }
+    if ($mine.Count -eq 0 -and $nj) { Verdict 'ok' ('Отменено изменений Supernova за сегодня: ' + $nj + '. Точки восстановления за сегодня нет, перезагрузка не нужна.'); return }
+    if ($mine.Count -eq 0) { Verdict 'info' 'Сегодня Supernova ничего не менял в системе (нет точки восстановления Supernova за сегодня). Отменять нечего.'; return }
     $first = @($mine | Sort-Object { $_.T })[0]
     Emit ('Возвращаю систему к состоянию на ' + $first.T.ToString('HH:mm') + ' (точка «' + $first.P.Description + '», № ' + $first.P.SequenceNumber + ').')
     Emit 'Компьютер сейчас перезагрузится и восстановит настройки. Ваши документы и фото не затрагиваются.'
@@ -1940,18 +1940,18 @@ $global:NetCmdSb = {
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
     try {
-        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell') -ErrorAction Stop)
-        [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\cmd.cmd', ('@chcp 65001 >nul' + "`r`n" + $cmdText + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
+        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova') -ErrorAction Stop)
+        [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\cmd.cmd', ('@chcp 65001 >nul' + "`r`n" + $cmdText + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
     } catch { return ('ERR|' + $_.Exception.Message) }
     $ca = @('/create', '/s', $ip); if ($user) { $ca += @('/u', $user, '/p', $pass) }
-    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell cmd', '/tr', 'C:\ProgramData\Syswell\cmd.cmd', '/rl', 'highest', '/f')
+    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova cmd', '/tr', 'C:\ProgramData\Supernova\cmd.cmd', '/rl', 'highest', '/f')
     $o = & schtasks.exe @ca 2>&1
     if ($LASTEXITCODE -ne 0) { return ('ERR|' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $ra = @('/run', '/s', $ip, '/tn', 'Syswell cmd'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
+    $ra = @('/run', '/s', $ip, '/tn', 'Supernova cmd'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
     $o = & schtasks.exe @ra 2>&1
     $rc = $LASTEXITCODE
     Start-Sleep -Seconds 3
-    $da = @('/delete', '/s', $ip, '/tn', 'Syswell cmd', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
+    $da = @('/delete', '/s', $ip, '/tn', 'Supernova cmd', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
     [void](& schtasks.exe @da 2>&1)
     [void](& net.exe use $share /delete /y 2>&1)
     if ($rc -ne 0) { return ('ERR|' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
@@ -1965,8 +1965,8 @@ function Invoke-NetCommand([string]$cfgJson, [string]$kind, [string]$text) {
     $ips = @($ips | Where-Object { $me -notcontains $_ })
     $clean = ($text -replace '[\r\n"&|<>^%]', ' ').Trim()
     switch ($kind) {
-        'reboot' { $cmd = 'shutdown /r /t 60 /c "Syswell: компьютер перезагрузится через 1 минуту. Сохраните работу."'; $what = 'Перезагрузка через 1 мин' }
-        'off'    { $cmd = 'shutdown /s /t 60 /c "Syswell: компьютер выключится через 1 минуту. Сохраните работу."'; $what = 'Выключение через 1 мин' }
+        'reboot' { $cmd = 'shutdown /r /t 60 /c "Supernova: компьютер перезагрузится через 1 минуту. Сохраните работу."'; $what = 'Перезагрузка через 1 мин' }
+        'off'    { $cmd = 'shutdown /s /t 60 /c "Supernova: компьютер выключится через 1 минуту. Сохраните работу."'; $what = 'Выключение через 1 мин' }
         'cancel' { $cmd = 'shutdown /a'; $what = 'Перезагрузка/выключение отменены' }
         'pxe'    { $cmd = $text; $what = 'Перезагрузка в сетевую загрузку' }
         default  { $cmd = 'msg * /time:600 "' + $clean + '"'; $what = 'Сообщение показано' }
@@ -2017,7 +2017,7 @@ function Update-NetHistory($results, [string]$path) {
 
 # --- На обслуживаемом ПК: ученический режим и принтер кабинета ---
 function Get-SwExtra {
-    try { $f = Join-Path $env:ProgramData 'Syswell\extra.json'; if (Test-Path -LiteralPath $f) { return ([System.IO.File]::ReadAllText($f) | ConvertFrom-Json) } } catch {}
+    try { $f = Join-Path $env:ProgramData 'Supernova\extra.json'; if (Test-Path -LiteralPath $f) { return ([System.IO.File]::ReadAllText($f) | ConvertFrom-Json) } } catch {}
     return $null
 }
 function Invoke-StudentClean {
@@ -2025,7 +2025,7 @@ function Invoke-StudentClean {
     $x = Get-SwExtra
     $pats = @(); if ($x -and $x.students) { $pats = @(([string]$x.students) -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
     if ($pats.Count -eq 0) { Mark 'info' 'Ученические учётные записи не указаны: очистка пропущена.'; Finish-Diag 'Очистка пропущена.' '' ''; return }
-    $arch = Join-Path $env:ProgramData ('Syswell\cleaned\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+    $arch = Join-Path $env:ProgramData ('Supernova\cleaned\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
     $n = 0
     foreach ($pr in @(Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { -not $_.Special -and $_.LocalPath -like '*\Users\*' })) {
         $u = Split-Path $pr.LocalPath -Leaf
@@ -2044,7 +2044,7 @@ function Invoke-StudentClean {
         Mark 'ok' ('Очищены рабочий стол и загрузки: ' + $u)
     }
     # Старые архивы (старше 14 дней) удаляются.
-    try { Get-ChildItem -LiteralPath (Join-Path $env:ProgramData 'Syswell\cleaned') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -lt (Get-Date).AddDays(-14) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+    try { Get-ChildItem -LiteralPath (Join-Path $env:ProgramData 'Supernova\cleaned') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -lt (Get-Date).AddDays(-14) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } catch {}
     if ($n -gt 0) { Mark 'ok' ('Убрано файлов и папок: ' + $n + '. Они сохранены на 14 дней в ' + $arch) }
     Finish-Diag 'Ученические ПК очищены.' 'Очистка: есть замечания.' 'Очистка: есть ошибки.'
 }
@@ -2113,7 +2113,7 @@ function Invoke-SpeedTest {
             $resp = $null; $st = $null
             try {
                 $req = [System.Net.HttpWebRequest]::Create($u); $req.Timeout = 15000; $req.ReadWriteTimeout = 15000
-                $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Syswell'
+                $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Supernova'
                 $resp = $req.GetResponse(); $st = $resp.GetResponseStream()
                 $buf = New-Object byte[] 65536; $tot = 0; $lastPct = -1; $sw = [System.Diagnostics.Stopwatch]::StartNew()
                 while ($sw.Elapsed.TotalSeconds -lt 10) {
@@ -2146,7 +2146,7 @@ function Invoke-SpeedTest {
 function Invoke-UserBackup([string]$dest) {
     $global:Worst = 0
     if (-not $dest -or -not (Test-Path -LiteralPath $dest)) { Verdict 'bad' 'Папка для копии не найдена. Вставьте флешку или выберите другую папку.'; return }
-    $root = Join-Path $dest ('Syswell_копия_' + $env:COMPUTERNAME + '_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+    $root = Join-Path $dest ('Supernova_копия_' + $env:COMPUTERNAME + '_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
     [void](New-Item -ItemType Directory -Force -Path $root)
     $sets = @(
         @('Рабочий стол', [Environment]::GetFolderPath('Desktop')), @('Документы', [Environment]::GetFolderPath('MyDocuments')),
@@ -2166,7 +2166,7 @@ function Invoke-UserBackup([string]$dest) {
     Finish-Diag ('Копия готова: ' + (Format-Size $tot) + ' в папке ' + $root) ('Копия сделана, но не все файлы скопированы. Папка: ' + $root) 'Копия не удалась.'
 }
 
-# --- Проверка новой версии по version.json (ставит её Syswell.exe при запуске, см. exe/SyswellUpdate.cs) ---
+# --- Проверка новой версии по version.json (ставит её Supernova.exe при запуске, см. exe/SupernovaUpdate.cs) ---
 function Invoke-SelfUpdate([string]$url, [string]$current, [string]$exePath) {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
@@ -2175,12 +2175,12 @@ function Invoke-SelfUpdate([string]$url, [string]$current, [string]$exePath) {
     } catch { Emit ('Проверка обновлений: ' + $_.Exception.Message); return }
     $nv = [string]$j.version
     $cmp = { param($v) $n = @(([string]$v -replace '[^\d\.]', '').Split('.') | Where-Object { $_ } | ForEach-Object { [int]$_ }); while ($n.Count -lt 4) { $n += 0 }; '{0:D5}{1:D5}{2:D5}{3:D5}' -f $n[0], $n[1], $n[2], $n[3] }
-    if (-not $nv -or (& $cmp $nv) -le (& $cmp $current)) { Emit ('Установлена последняя версия Syswell (' + $current + ').'); return }
-    Emit ('Доступна новая версия Syswell ' + $nv + '.')
-    # Скачивает и ставит обновление сам Syswell.exe при запуске, после проверки подписи version.json
-    # (exe/SyswellUpdate.cs). Здесь только сообщение, без скачивания неподписанного файла.
+    if (-not $nv -or (& $cmp $nv) -le (& $cmp $current)) { Emit ('Установлена последняя версия Supernova (' + $current + ').'); return }
+    Emit ('Доступна новая версия Supernova ' + $nv + '.')
+    # Скачивает и ставит обновление сам Supernova.exe при запуске, после проверки подписи version.json
+    # (exe/SupernovaUpdate.cs). Здесь только сообщение, без скачивания неподписанного файла.
     Emit-Data ('UPDATE|' + $nv + '|' + [string]$j.url + '|' + ([string]$j.notes -replace '\|', '/'))
-    Emit 'Новая версия установится сама при перезапуске Syswell.'
+    Emit 'Новая версия установится сама при перезапуске Supernova.'
 }
 
 # --- ЭЦП, NCALayer и eGov (Казахстан) ---
@@ -2270,12 +2270,12 @@ function Invoke-EdsCheck {
             elseif ($left -le 30) { Emit ('[!] ' + $nm + ': действует до ' + $e.Until.ToString('dd.MM.yyyy') + ', осталось ' + $left + ' дн. Перевыпустите заранее на pki.gov.kz.'); $bad++ }
             else { Emit ('[OK] ' + $nm + ': действует до ' + $e.Until.ToString('dd.MM.yyyy') + ' (' + $left + ' дн.).') }
         }
-    } else { Emit '[i] Срок ключа неизвестен: файл ключа без пароля не прочитать. Укажите дату «действует до» в окне «ЭЦП», и Syswell предупредит за 30 дней.' }
+    } else { Emit '[i] Срок ключа неизвестен: файл ключа без пароля не прочитать. Укажите дату «действует до» в окне «ЭЦП», и Supernova предупредит за 30 дней.' }
     if ($bad -gt 0) {
         Emit ''
         Emit 'Если подпись нужна срочно, а NCALayer не работает: на egov.kz и в кабинете налогоплательщика выберите вход или подпись через QR-код и отсканируйте его в приложении eGov Mobile.'
     }
-    if ($bad -eq 0) { Verdict 'ok' 'ЭЦП: всё в порядке. NCALayer работает, сертификаты НУЦ установлены, сайты открываются.' } else { Verdict 'warn' ('ЭЦП: найдено проблем: ' + $bad + '. Нажмите «Починить ЭЦП» - Syswell исправит всё, что можно исправить автоматически.') }
+    if ($bad -eq 0) { Verdict 'ok' 'ЭЦП: всё в порядке. NCALayer работает, сертификаты НУЦ установлены, сайты открываются.' } else { Verdict 'warn' ('ЭЦП: найдено проблем: ' + $bad + '. Нажмите «Починить ЭЦП» - Supernova исправит всё, что можно исправить автоматически.') }
 }
 function Invoke-EdsFix {
     Emit '1. Сверяю часы с интернетом...'
@@ -2290,7 +2290,7 @@ function Invoke-EdsFix {
     if ($tzs.Kz -and -not $tzs.Ok) { Emit '   Часовой пояс не UTC+5, исправляю...'; [void](Set-KzTimeZone); [void](& w32tm.exe /resync /force 2>&1) }
     Emit '2. Устанавливаю сертификаты НУЦ РК (с pki.gov.kz)...'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
-    $tmp = Join-Path $env:TEMP 'SyswellNca'; [void](New-Item -ItemType Directory -Force -Path $tmp)
+    $tmp = Join-Path $env:TEMP 'SupernovaNca'; [void](New-Item -ItemType Directory -Force -Path $tmp)
     $okc = 0
     foreach ($c in $global:NcaCerts) {
         $f = Join-Path $tmp ([IO.Path]::GetFileName($c.Url))
@@ -2326,7 +2326,7 @@ function Invoke-EdsFix {
 }
 # --- Срок ЭЦП, часовой пояс Казахстана (UTC+5), казахские буквы ---
 # Сертификаты НУЦ в хранилище Windows (ключи на токенах) и дата, которую человек указал сам в окне «ЭЦП».
-# Файл ключа .p12 без пароля не прочитать, поэтому для него Syswell один раз спрашивает дату.
+# Файл ключа .p12 без пароля не прочитать, поэтому для него Supernova один раз спрашивает дату.
 function Get-WEdsList {
     $r = New-Object System.Collections.ArrayList
     foreach ($st in 'Cert:\CurrentUser\My', 'Cert:\LocalMachine\My') {
@@ -2336,7 +2336,7 @@ function Get-WEdsList {
         }
     }
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Syswell\settings.json'
+        $f = Join-Path $env:LOCALAPPDATA 'Supernova\settings.json'
         if (Test-Path -LiteralPath $f) {
             $o = [IO.File]::ReadAllText($f) | ConvertFrom-Json
             if ([string]$o.EdsUntil) { [void]$r.Add(@{ Name = [string]$o.EdsName; Until = [datetime]::ParseExact([string]$o.EdsUntil, 'yyyy-MM-dd', $null) }) }
@@ -2468,25 +2468,25 @@ function Invoke-SchoolKit([string]$apps) {
     if ($fail.Count) { Verdict 'warn' ('Набор для школы установлен, кроме: ' + ($fail -join ', ') + '.') } else { Verdict 'ok' ('Набор для школы готов: ' + $ids.Count + ' программ и ярлыки Kundelik, eGov, Bilimland, OnlineMektep на рабочем столе.') }
 }
 
-# --- Сетевая загрузка Syswell Recovery (PXE): подготовка файлов на главном ПК ---
+# --- Сетевая загрузка Supernova Recovery (PXE): подготовка файлов на главном ПК ---
 function New-PxeBcd([string]$store, [string]$loader) {
     if (Test-Path -LiteralPath $store) { Remove-Item -LiteralPath $store -Force }
     $b = 'bcdedit.exe'
     $run = { param($a) $o = & $b @a 2>&1; if ($LASTEXITCODE -ne 0) { throw ('bcdedit ' + ($a -join ' ') + ': ' + (($o | Out-String).Trim())) }; return ($o | Out-String) }
     [void](& $run @('/createstore', $store))
-    [void](& $run @('/store', $store, '/create', '{ramdiskoptions}', '/d', 'Syswell Recovery'))
+    [void](& $run @('/store', $store, '/create', '{ramdiskoptions}', '/d', 'Supernova Recovery'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisksdidevice', 'boot'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisksdipath', '\Boot\boot.sdi'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisktftpblocksize', '1456'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisktftpwindowsize', '16'))
-    $o = & $run @('/store', $store, '/create', '/d', 'Syswell Recovery', '/application', 'osloader')
+    $o = & $run @('/store', $store, '/create', '/d', 'Supernova Recovery', '/application', 'osloader')
     $g = [regex]::Match($o, '\{[0-9a-fA-F\-]{36}\}').Value
     if (-not $g) { throw ('bcdedit не вернул идентификатор: ' + $o) }
     foreach ($kv in @(@('device', 'ramdisk=[boot]\sources\boot.wim,{ramdiskoptions}'), @('osdevice', 'ramdisk=[boot]\sources\boot.wim,{ramdiskoptions}'),
             @('path', ('\windows\system32\boot\' + $loader)), @('systemroot', '\windows'), @('detecthal', 'yes'), @('winpe', 'yes'))) {
         [void](& $run @('/store', $store, '/set', $g, $kv[0], $kv[1]))
     }
-    [void](& $run @('/store', $store, '/create', '{bootmgr}', '/d', 'Syswell'))
+    [void](& $run @('/store', $store, '/create', '{bootmgr}', '/d', 'Supernova'))
     [void](& $run @('/store', $store, '/set', '{bootmgr}', 'timeout', '1'))
     [void](& $run @('/store', $store, '/displayorder', $g))
     [void](& $run @('/store', $store, '/default', $g))
@@ -2494,13 +2494,13 @@ function New-PxeBcd([string]$store, [string]$loader) {
 function Invoke-PxePrepare([string]$cfgJson) {
     $c = $cfgJson | ConvertFrom-Json
     $root = [string]$c.root; $dep = [string]$c.deploy
-    if (-not (Test-Path -LiteralPath ([string]$c.recIso))) { Verdict 'bad' 'Не найден файл Syswell_Recovery.iso. Сначала соберите его: «Восстановление при загрузке» - «Создать Syswell Recovery».'; return }
-    Emit '1/6 Открываю образ Syswell Recovery...'
+    if (-not (Test-Path -LiteralPath ([string]$c.recIso))) { Verdict 'bad' 'Не найден файл Supernova_Recovery.iso. Сначала соберите его: «Восстановление при загрузке» - «Создать Supernova Recovery».'; return }
+    Emit '1/6 Открываю образ Supernova Recovery...'
     $img = Mount-DiskImage -ImagePath ([string]$c.recIso) -PassThru -ErrorAction Stop
     try {
         Start-Sleep -Seconds 2
         $m = ([string](($img | Get-Volume).DriveLetter)) + ':'
-        if (-not (Test-Path -LiteralPath ($m + '\sources\boot.wim'))) { throw 'в образе нет sources\boot.wim: это не ISO Syswell Recovery' }
+        if (-not (Test-Path -LiteralPath ($m + '\sources\boot.wim'))) { throw 'в образе нет sources\boot.wim: это не ISO Supernova Recovery' }
         if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop }
         foreach ($d in 'Boot\Fonts', 'sources', 'http') { [void](New-Item -ItemType Directory -Force -Path (Join-Path $root $d)) }
         Copy-Item -LiteralPath ($m + '\sources\boot.wim') -Destination (Join-Path $root 'sources\boot.wim') -Force
@@ -2508,8 +2508,8 @@ function Invoke-PxePrepare([string]$cfgJson) {
         foreach ($fd in ($m + '\boot\fonts'), ($m + '\efi\microsoft\boot\fonts')) { if (Test-Path -LiteralPath $fd) { Copy-Item -Path ($fd + '\*') -Destination (Join-Path $root 'Boot\Fonts') -Force } }
         Set-ItemProperty -LiteralPath (Join-Path $root 'sources\boot.wim') -Name IsReadOnly -Value $false
     } finally { [void](Dismount-DiskImage -ImagePath ([string]$c.recIso) -ErrorAction SilentlyContinue) }
-    Emit '2/6 Добавляю в образ сетевой режим Syswell (2-5 минут)...'
-    $mnt = Join-Path $env:TEMP 'SyswellPxeMount'
+    Emit '2/6 Добавляю в образ сетевой режим Supernova (2-5 минут)...'
+    $mnt = Join-Path $env:TEMP 'SupernovaPxeMount'
     [void](& dism.exe /Unmount-Image ('/MountDir:' + $mnt) /Discard 2>&1)
     if (Test-Path -LiteralPath $mnt) { Remove-Item -LiteralPath $mnt -Recurse -Force -ErrorAction SilentlyContinue }
     [void](New-Item -ItemType Directory -Force -Path $mnt)
@@ -2521,17 +2521,17 @@ function Invoke-PxePrepare([string]$cfgJson) {
             $s = Join-Path $mnt $f[0]
             if (Test-Path -LiteralPath $s) { Copy-Item -LiteralPath $s -Destination (Join-Path $root $f[1]) -Force } else { Emit ('   в образе нет ' + $f[0]) }
         }
-        [void](New-Item -ItemType Directory -Force -Path (Join-Path $mnt 'Syswell'))
+        [void](New-Item -ItemType Directory -Force -Path (Join-Path $mnt 'Supernova'))
         $ascii = New-Object System.Text.ASCIIEncoding
-        [IO.File]::WriteAllText((Join-Path $mnt 'Syswell\pxe.ini'), ('server=' + $c.ip + "`r`nport=" + $c.port + "`r`n"), $ascii)
-        [IO.File]::WriteAllText((Join-Path $mnt 'Syswell\pxe.ps1'), [string]$c.client, (New-Object System.Text.UTF8Encoding $true))
-        [IO.File]::WriteAllText((Join-Path $mnt 'Windows\System32\startnet.cmd'), ("wpeinit`r`nwpeutil UpdateBootInfo`r`npowershell -NoProfile -ExecutionPolicy Bypass -File X:\Syswell\pxe.ps1`r`n"), $ascii)
-        if (-not (Test-Path -LiteralPath (Join-Path $mnt 'Windows\System32\WindowsPowerShell\v1.0\powershell.exe'))) { Emit '   ВНИМАНИЕ: в образе нет PowerShell. Пересоберите Syswell_Recovery.iso свежей версией make_usb.cmd.'; $ok = $false }
+        [IO.File]::WriteAllText((Join-Path $mnt 'Supernova\pxe.ini'), ('server=' + $c.ip + "`r`nport=" + $c.port + "`r`n"), $ascii)
+        [IO.File]::WriteAllText((Join-Path $mnt 'Supernova\pxe.ps1'), [string]$c.client, (New-Object System.Text.UTF8Encoding $true))
+        [IO.File]::WriteAllText((Join-Path $mnt 'Windows\System32\startnet.cmd'), ("wpeinit`r`nwpeutil UpdateBootInfo`r`npowershell -NoProfile -ExecutionPolicy Bypass -File X:\Supernova\pxe.ps1`r`n"), $ascii)
+        if (-not (Test-Path -LiteralPath (Join-Path $mnt 'Windows\System32\WindowsPowerShell\v1.0\powershell.exe'))) { Emit '   ВНИМАНИЕ: в образе нет PowerShell. Пересоберите Supernova_Recovery.iso свежей версией make_usb.cmd.'; $ok = $false }
     } catch { Emit ('   ошибка: ' + $_.Exception.Message); $ok = $false }
     $how = '/Commit'; if (-not $ok) { $how = '/Discard' }
     $o = & dism.exe /Unmount-Image ('/MountDir:' + $mnt) $how 2>&1
     if ($LASTEXITCODE -ne 0) { Verdict 'bad' ('Не удалось сохранить boot.wim: ' + (($o | Out-String) -replace '\s+', ' ').Trim()); return }
-    if (-not $ok) { Verdict 'bad' 'Образ Syswell Recovery не подходит для сетевой загрузки (подробности в журнале).'; return }
+    if (-not $ok) { Verdict 'bad' 'Образ Supernova Recovery не подходит для сетевой загрузки (подробности в журнале).'; return }
     if (-not (Test-Path -LiteralPath (Join-Path $root 'bootmgfw.efi'))) { Verdict 'bad' 'В образе нет загрузчика bootmgfw.efi для сетевой загрузки.'; return }
     Emit '3/6 Создаю меню загрузки (BCD) для UEFI и BIOS...'
     try { New-PxeBcd (Join-Path $root 'Boot\BCD') 'winload.efi'; New-PxeBcd (Join-Path $root 'Boot\BCDbios') 'winload.exe' } catch { Verdict 'bad' ('BCD: ' + $_.Exception.Message); return }
@@ -2567,27 +2567,27 @@ function Invoke-PxePrepare([string]$cfgJson) {
     try {
         $sec = ConvertTo-SecureString ([string]$c.depPass) -AsPlainText -Force
         $u = Get-LocalUser -Name ([string]$c.depUser) -ErrorAction SilentlyContinue
-        if ($u) { Set-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires $true } else { [void](New-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires -UserMayNotChangePassword -Description 'Syswell: чтение файлов переустановки по сети') }
+        if ($u) { Set-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires $true } else { [void](New-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires -UserMayNotChangePassword -Description 'Supernova: чтение файлов переустановки по сети') }
         $ul = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
         [void](New-Item -Path $ul -Force); [void](New-ItemProperty -Path $ul -Name ([string]$c.depUser) -Value 0 -PropertyType DWord -Force)
         [void](& icacls.exe $dep /grant ($c.depUser + ':(OI)(CI)RX') 2>&1)
-        if (Get-SmbShare -Name 'SyswellDeploy$' -ErrorAction SilentlyContinue) { Remove-SmbShare -Name 'SyswellDeploy$' -Force }
-        [void](New-SmbShare -Name 'SyswellDeploy$' -Path $dep -ReadAccess ($env:COMPUTERNAME + '\' + $c.depUser) -ErrorAction Stop)
-        if ([string]$c.exe -and (Test-Path -LiteralPath ([string]$c.exe))) { Copy-Item -LiteralPath ([string]$c.exe) -Destination (Join-Path $dep 'Syswell.exe') -Force }
+        if (Get-SmbShare -Name 'SupernovaDeploy$' -ErrorAction SilentlyContinue) { Remove-SmbShare -Name 'SupernovaDeploy$' -Force }
+        [void](New-SmbShare -Name 'SupernovaDeploy$' -Path $dep -ReadAccess ($env:COMPUTERNAME + '\' + $c.depUser) -ErrorAction Stop)
+        if ([string]$c.exe -and (Test-Path -LiteralPath ([string]$c.exe))) { Copy-Item -LiteralPath ([string]$c.exe) -Destination (Join-Path $dep 'Supernova.exe') -Force }
         [IO.File]::WriteAllText((Join-Path $dep 'SetupComplete.cmd'), [string]$c.setupComplete, (New-Object System.Text.ASCIIEncoding))
         [IO.File]::WriteAllText((Join-Path $dep 'ready.ps1'), [string]$c.readyPs, (New-Object System.Text.UTF8Encoding $true))
         [void](New-Item -ItemType Directory -Force -Path (Join-Path $dep 'drivers'))
-        Emit ('   \\' + $env:COMPUTERNAME + '\SyswellDeploy$ (только чтение). Драйверы для новых ПК можно положить в ' + (Join-Path $dep 'drivers'))
+        Emit ('   \\' + $env:COMPUTERNAME + '\SupernovaDeploy$ (только чтение). Драйверы для новых ПК можно положить в ' + (Join-Path $dep 'drivers'))
     } catch { Verdict 'bad' ('Общая папка: ' + $_.Exception.Message); return }
     Emit '6/6 Брандмауэр...'
     try {
-        Get-NetFirewallRule -DisplayName 'Syswell PXE*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-        [void](New-NetFirewallRule -DisplayName 'Syswell PXE (DHCP, TFTP)' -Direction Inbound -Protocol UDP -LocalPort 67, 69, 4011 -Action Allow -Profile Domain, Private)
-        [void](New-NetFirewallRule -DisplayName 'Syswell PXE (передача)' -Direction Inbound -Protocol UDP -Program ((Get-Process -Id $PID).Path) -Action Allow -Profile Domain, Private)
-        [void](New-NetFirewallRule -DisplayName 'Syswell PXE (HTTP)' -Direction Inbound -Protocol TCP -LocalPort ([int]$c.port) -Action Allow -Profile Domain, Private)
+        Get-NetFirewallRule -DisplayName 'Supernova PXE*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+        [void](New-NetFirewallRule -DisplayName 'Supernova PXE (DHCP, TFTP)' -Direction Inbound -Protocol UDP -LocalPort 67, 69, 4011 -Action Allow -Profile Domain, Private)
+        [void](New-NetFirewallRule -DisplayName 'Supernova PXE (передача)' -Direction Inbound -Protocol UDP -Program ((Get-Process -Id $PID).Path) -Action Allow -Profile Domain, Private)
+        [void](New-NetFirewallRule -DisplayName 'Supernova PXE (HTTP)' -Direction Inbound -Protocol TCP -LocalPort ([int]$c.port) -Action Allow -Profile Domain, Private)
         Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28502' -ErrorAction SilentlyContinue
     } catch { Emit ('   ' + $_.Exception.Message) }
-    $msg = 'Сетевая загрузка готова. Включите сервер, и ПК в этой сети смогут загружаться в Syswell Recovery по сети (F12 или «Network Boot»).'
+    $msg = 'Сетевая загрузка готова. Включите сервер, и ПК в этой сети смогут загружаться в Supernova Recovery по сети (F12 или «Network Boot»).'
     if (-not $inst.Count) { $msg += ' Для переустановки Windows укажите ISO Windows и нажмите «Подготовить» ещё раз.' }
     Verdict 'ok' $msg
 }
@@ -2718,7 +2718,7 @@ function Get-InstalledPrograms {
 }
 function Invoke-MoveSave([string]$dest, [string]$what) {
     $opt = @{}; foreach ($w in ($what -split ',')) { if ($w) { $opt[$w.Trim()] = $true } }
-    $dir = Join-Path $dest ('Syswell-Переезд-' + $env:COMPUTERNAME + '-' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+    $dir = Join-Path $dest ('Supernova-Переезд-' + $env:COMPUTERNAME + '-' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
     try { [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop) } catch { Verdict 'bad' ('Не удалось создать папку ' + $dir + ': ' + $_.Exception.Message); return }
     Emit ('Сохраняю в ' + $dir)
     $done = New-Object System.Collections.ArrayList; $fail = New-Object System.Collections.ArrayList
@@ -2734,7 +2734,7 @@ function Invoke-MoveSave([string]$dest, [string]$what) {
 
     if ($opt['key']) {
         Invoke-Stage 'Ключ Windows' 5
-        $keys = Get-WindowsKeys; $lines = @('Syswell: сведения о лицензии Windows (' + $env:COMPUTERNAME + ', ' + (Get-Date -Format 'dd.MM.yyyy') + ')', '')
+        $keys = Get-WindowsKeys; $lines = @('Supernova: сведения о лицензии Windows (' + $env:COMPUTERNAME + ', ' + (Get-Date -Format 'dd.MM.yyyy') + ')', '')
         foreach ($k in $keys.Keys) { $lines += ($k + ': ' + $keys[$k]); Emit ('  ' + $k + ': ' + $keys[$k]) }
         $lines += ''; $lines += 'Если Windows была активирована цифровой лицензией, после переустановки того же выпуска она активируется сама при подключении к интернету.'
         [IO.File]::WriteAllLines((Join-Path $dir 'Ключ Windows.txt'), $lines, (New-Object System.Text.UTF8Encoding $true))
@@ -2808,9 +2808,9 @@ function Invoke-MoveSave([string]$dest, [string]$what) {
     $man.saved = @($done)
     [IO.File]::WriteAllText((Join-Path $dir 'syswell-move.json'), ($man | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding $false))
     [IO.File]::WriteAllLines((Join-Path $dir 'Прочитай меня.txt'), @(
-        'Это копия, сделанная Syswell перед переустановкой Windows.',
-        'После переустановки запустите Syswell, режим Pro, плитка «Переезд», кнопка «Вернуть всё».',
-        'Syswell сам найдёт эту папку и вернёт драйверы, Wi-Fi, файлы, закладки и программы.',
+        'Это копия, сделанная Supernova перед переустановкой Windows.',
+        'После переустановки запустите Supernova, режим Pro, плитка «Переезд», кнопка «Вернуть всё».',
+        'Supernova сама найдёт эту папку и вернёт драйверы, Wi-Fi, файлы, закладки и программы.',
         '', 'Закладки можно вернуть и вручную: в браузере «Импорт закладок» из файла HTML в папке browsers.'), (New-Object System.Text.UTF8Encoding $true))
     Emit-Data ('MOVEDIR|' + $dir)
     if ($fail.Count -eq 0) { Verdict 'ok' ('Всё сохранено: ' + ($done -join ', ') + '. Папка: ' + $dir + '. Теперь можно переустанавливать Windows. Не сохраняйте эту папку на диск C:, его очистят.') }
@@ -2818,7 +2818,7 @@ function Invoke-MoveSave([string]$dest, [string]$what) {
 }
 function Invoke-MoveRestore([string]$dir, [string]$what) {
     $opt = @{}; foreach ($w in ($what -split ',')) { if ($w) { $opt[$w.Trim()] = $true } }
-    if (-not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Verdict 'bad' ('В папке ' + $dir + ' нет копии Syswell.'); return }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Verdict 'bad' ('В папке ' + $dir + ' нет копии Supernova.'); return }
     $done = New-Object System.Collections.ArrayList; $fail = New-Object System.Collections.ArrayList
     $wd = Join-Path $dir 'wifi'
     if ($opt['wifi'] -and (Test-Path -LiteralPath $wd)) {
@@ -2936,7 +2936,7 @@ function Get-PassportData {
         foreach ($v in $bl) {
             Add-Row $g ('Диск ' + $v.Drive) $v.Text $v.Lvl
             foreach ($k in @($v.Keys)) { if ($global:PassportBlKeys) { Add-Row $g ('Ключ восстановления ' + $v.Drive) ($k.Key + '   (ID ключа ' + $k.Id + ')') 'warn' } else { Add-Row $g ('ID ключа ' + $v.Drive) $k.Id } }
-            if (-not $v.KeysRead -and $v.State -in 'on', 'paused', 'encrypting', 'waiting') { Add-Row $g ('Ключ восстановления ' + $v.Drive) 'виден только при запуске Syswell от имени администратора' 'warn' }
+            if (-not $v.KeysRead -and $v.State -in 'on', 'paused', 'encrypting', 'waiting') { Add-Row $g ('Ключ восстановления ' + $v.Drive) 'виден только при запуске Supernova от имени администратора' 'warn' }
         }
         if (@($bl | Where-Object { @($_.Keys).Count }).Count -and $global:PassportBlKeys) { Add-Row $g 'Важно' 'Это ключ от данных компьютера: храните распечатку или файл отдельно от ПК, не пересылайте в мессенджерах.' 'warn' }
     } catch {}
@@ -3004,7 +3004,7 @@ function Invoke-PcPassport([string]$version, [string]$csvPath, [bool]$blKeys = $
     $css = 'body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:24px}.c{background:#111513;border:1px solid #1E2622;border-radius:12px;padding:16px 22px;max-width:980px;margin:0 auto 14px}h1{color:#3DDC84;font-size:24px;margin:0 0 4px}h2{font-size:16px;color:#3DDC84;margin:0 0 10px}.s{color:#7F9A8B;font-size:13px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{overflow-wrap:anywhere;word-break:break-word;padding:5px 8px;border-top:1px solid #1E2622;vertical-align:top;font-size:14px}td.k{color:#9FB5A8;width:230px}.ok{color:#3DDC84}.warn{color:#F5A524}.bad{color:#E5484D}@media print{body{background:#fff;color:#000}.c{background:#fff;border-color:#ccc}td.k{color:#444}h1,h2{color:#000}}'
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Паспорт ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</title><style>' + $css + '</style></head><body>')
-    [void]$sb.Append('<div class="c"><h1>Паспорт компьютера ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</h1><div class="s">Составлен ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Syswell ' + [System.Net.WebUtility]::HtmlEncode($version) + '. Можно распечатать (Ctrl+P).</div></div>')
+    [void]$sb.Append('<div class="c"><h1>Паспорт компьютера ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</h1><div class="s">Составлен ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Supernova ' + [System.Net.WebUtility]::HtmlEncode($version) + '. Можно распечатать (Ctrl+P).</div></div>')
     foreach ($sec in $p.Sections) {
         if ($sec.Rows.Count -eq 0) { continue }
         [void]$sb.Append('<div class="c"><h2>' + [System.Net.WebUtility]::HtmlEncode($sec.Name) + '</h2><table>')
@@ -3067,7 +3067,7 @@ function Test-NewFeatures {
     try { $f = Get-MoveFolders; foreach ($k in 'desktop', 'documents') { if (-not (Test-Path -LiteralPath $f[$k][1])) { Emit ('STBAD|переезд: нет папки ' + $f[$k][1]) } } } catch { Emit ('STBAD|папки: ' + $_.Exception.Message) }
     Test-Features22
     # Не в %TEMP%: очистка временных файлов (своя или чужая), запущенная в это же время, удалила бы папку теста.
-    $tmp = Join-Path $env:LOCALAPPDATA ('Syswell\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:LOCALAPPDATA ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         # Копирование папок: robocopy в пределах TEMP.
         $a = Join-Path $tmp 'src\sub'; [void](New-Item -ItemType Directory -Force -Path $a)
@@ -3077,7 +3077,7 @@ function Test-NewFeatures {
         # Сохранение для переезда (ключ, закладки, список программ) во временную папку.
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         Invoke-MoveSave $tmp 'key,browsers,apps'
-        $d = @(Get-ChildItem -LiteralPath $tmp -Directory -Filter 'Syswell-*')[0]
+        $d = @(Get-ChildItem -LiteralPath $tmp -Directory -Filter 'Supernova-*')[0]
         if (-not $d) { Emit 'STBAD|переезд: папка копии не создана' }
         else {
             foreach ($f in 'syswell-move.json', 'Ключ Windows.txt', 'Программы.txt', 'Прочитай меня.txt') { if (-not (Test-Path -LiteralPath (Join-Path $d.FullName $f))) { Emit ('STBAD|переезд: нет файла ' + $f) } }
@@ -3092,7 +3092,7 @@ function Test-NewFeatures {
 
 # --- Журнал «Отменить за сегодня»: изменения, которые не откатывает точка восстановления
 #     (профили браузеров, приложения Магазина), и все изменения, если точку создать не удалось. ---
-function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:LOCALAPPDATA ('Syswell\undo\' + $day.ToString('yyyy-MM-dd'))) }
+function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:LOCALAPPDATA ('Supernova\undo\' + $day.ToString('yyyy-MM-dd'))) }
 function Add-UndoJournal([string]$title, [string]$code) {
     if (-not $code -or -not $code.Trim()) { return }
     try {
@@ -3216,7 +3216,7 @@ function Format-BitLockerShort($bl) {
     return ($parts -join '; ')
 }
 # Хранилище ключей на этом ПК (на главном ПК сюда попадают ключи со всех обслуженных ПК).
-function Get-BitLockerStorePath { return (Join-Path $env:LOCALAPPDATA 'Syswell\Ключи BitLocker\Ключи BitLocker.csv') }
+function Get-BitLockerStorePath { return (Join-Path $env:LOCALAPPDATA 'Supernova\Ключи BitLocker\Ключи BitLocker.csv') }
 function Save-BitLockerKeys([string]$pc, $bl, [string]$serial = '', [string]$path = '') {
     if (-not $path) { $path = Get-BitLockerStorePath }
     $rows = @(); foreach ($v in @($bl)) { foreach ($k in @($v.Keys)) { $rows += , @($pc, $v.Drive, $k.Id, $k.Key, $serial) } }
@@ -3246,12 +3246,12 @@ function Invoke-BitLockerCheck([string]$saveDir = '') {
     if (-not $n) { Verdict 'bad' 'Диск зашифрован, но ключа восстановления нет. Если Windows однажды попросит ключ (после обновления BIOS или замены деталей), данные будут потеряны. Добавьте ключ: Параметры - Конфиденциальность и защита - Шифрование устройства, или manage-bde -protectors -add C: -RecoveryPassword.'; return }
     $serial = ''; try { $serial = ([string](Get-CimInstance Win32_BIOS).SerialNumber).Trim() } catch {}
     $saved = Save-BitLockerKeys $env:COMPUTERNAME $bl $serial
-    Emit ('Ключи сохранены в хранилище Syswell на этом ПК: ' + (Get-BitLockerStorePath))
+    Emit ('Ключи сохранены в хранилище Supernova на этом ПК: ' + (Get-BitLockerStorePath))
     if (-not $saveDir) { $saveDir = [Environment]::GetFolderPath('Desktop') }
     $f = Join-Path $saveDir ('Ключ BitLocker ' + $env:COMPUTERNAME + '.txt')
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('Ключи восстановления BitLocker компьютера ' + $env:COMPUTERNAME + $(if ($serial) { ' (S/N ' + $serial + ')' } else { '' }))
-    [void]$sb.AppendLine('Сохранены ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Syswell.')
+    [void]$sb.AppendLine('Сохранены ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Supernova.')
     [void]$sb.AppendLine('')
     foreach ($v in $bl) { foreach ($k in @($v.Keys)) { [void]$sb.AppendLine('Диск ' + $v.Drive + '   ID ключа: ' + $k.Id); [void]$sb.AppendLine('Ключ восстановления: ' + $k.Key); [void]$sb.AppendLine('') } }
     [void]$sb.AppendLine('Если при включении ПК синий экран просит ключ BitLocker, найдите строку с таким же ID ключа (первые 8 знаков показаны на экране) и введите 48 цифр.')
@@ -3409,7 +3409,7 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
     if (-not $present.Count) { Verdict 'info' 'Chrome, Edge и Яндекс Браузер на этом ПК не найдены (для текущего пользователя).'; return }
     Emit ('Браузеры: ' + (($present | ForEach-Object { $_.Name }) -join ', ') + $(if ($dry) { '. Пробный прогон: ничего не меняется.' } else { '' }))
     $inDomain = $false; try { $inDomain = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
-    $bk = Join-Path $env:LOCALAPPDATA ('Syswell\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
+    $bk = Join-Path $env:LOCALAPPDATA ('Supernova\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
     if (-not $dry) { [void](New-Item -ItemType Directory -Force -Path $bk) }
     $undo = New-Object System.Collections.Generic.List[string]
     $total = 0
@@ -3427,8 +3427,8 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
             foreach ($sk in $global:BrPolicyKeys) { if (Test-Path -LiteralPath ($pk + '\' + $sk)) { $vals = @((Get-Item -LiteralPath ($pk + '\' + $sk)).GetValueNames() | ForEach-Object { [string](Get-Item -LiteralPath ($pk + '\' + $sk)).GetValue($_) }); if ($vals.Count) { $found += ($sk + ': ' + (($vals | Select-Object -First 3) -join ', ')) } } }
             if (-not $found.Count) { continue }
             foreach ($x in $found) { Emit ('  Закреплено настройкой (' + $root.TrimEnd(':\') + '): ' + $x) }
-            if ($inDomain) { Mark 'warn' 'Компьютер в домене: эти настройки могла задать организация, Syswell их не трогает. Обратитесь к администратору сети.'; continue }
-            if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать эти настройки, запустите Syswell от имени администратора.'; continue }
+            if ($inDomain) { Mark 'warn' 'Компьютер в домене: эти настройки могла задать организация, Supernova их не трогает. Обратитесь к администратору сети.'; continue }
+            if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать эти настройки, запустите Supernova от имени администратора.'; continue }
             if ($dry) { $n += $found.Count; continue }
             $reg = Join-Path $bk ($b.Id + '_policy_' + $root.Substring(0, 4) + '.reg')
             [void](& reg.exe export ($root.Substring(0, 4) + '\' + $b.Pol) $reg /y 2>&1)
@@ -3450,7 +3450,7 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
                 $subs = @(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue)
                 if (-not $subs.Count) { continue }
                 Emit ('  Расширения, прописанные программами (' + $root.TrimEnd(':\') + '): ' + (($subs | ForEach-Object { $_.PSChildName }) -join ', '))
-                if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать их, запустите Syswell от имени администратора.'; continue }
+                if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать их, запустите Supernova от имени администратора.'; continue }
                 if ($dry) { $n += $subs.Count; continue }
                 $reg = Join-Path $bk ($b.Id + '_ext_' + $root.Substring(0, 4) + '_' + $ei + '.reg')
                 [void](& reg.exe export ($root.Substring(0, 4) + '\' + $ek) $reg /y 2>&1)
@@ -3615,7 +3615,7 @@ function Invoke-Debloat([string]$opts = 'at', [bool]$dry = $false) {
 # Самопроверка 2.2: ничего не меняет в системе (браузер и реестр проверяются на временных копиях).
 function Test-Features22 {
     try { $bl = @(Get-BitLockerInfo); Emit ('ST|BitLocker: ' + (Format-BitLockerShort $bl) + $(if (@($bl | Where-Object { $_.KeysRead }).Count) { ' (ключи читаются)' } else { ' (без ключей: нужны права администратора)' })) } catch { Emit ('STBAD|BitLocker: ' + $_.Exception.Message) }
-    $tmp = Join-Path $env:LOCALAPPDATA ('Syswell\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:LOCALAPPDATA ('Supernova\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         $st = Join-Path $tmp 'store.csv'
         $fake = @(@{ Drive = 'C:'; State = 'on'; Keys = @(@{ Id = 'AAAA-1111'; Key = '111111-222222-333333-444444-555555-666666-777777-888888' }) })
@@ -3643,7 +3643,7 @@ function Test-Features22 {
         if ((Get-CleanBrowserArgs '--profile-directory="Profile 1" http://ads.example.com --load-extension=C:\x') -ne '--profile-directory="Profile 1"') { $bad += 'ярлык: адрес не убран' }
         if ($bad.Count) { Emit ('STBAD|сброс браузера: ' + ($bad -join '; ')) } else { Emit ('ST|сброс браузера на тестовом профиле: ok (' + $ch.Count + ' исправлений)') }
         # Отмена значений реестра: на тестовом разделе HKCU.
-        $rk = 'HKCU:\Software\Syswell\selftest22'
+        $rk = 'HKCU:\Software\Supernova\selftest22'
         [void](New-Item -Path $rk -Force); New-ItemProperty -LiteralPath $rk -Name 'Was' -Value 5 -PropertyType DWord -Force | Out-Null
         $u1 = Set-RegWithUndo $rk 'Was' 0; $u2 = Set-RegWithUndo $rk 'New' 1
         & ([scriptblock]::Create($u1 + "`n" + $u2))

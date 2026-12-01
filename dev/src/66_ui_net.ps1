@@ -4,7 +4,7 @@
 $script:dtNet = New-DT -Names @('Group', 'Ip', 'Name', 'State', 'Pct', 'Fin', 'Score', 'Rep')
 $script:UI.GridNet.ItemsSource = $script:dtNet.DefaultView
 $script:NetOut = ''; $script:NetIdx = ''; $script:NetAutoRun = $false
-$script:NetTask = 'Syswell network'
+$script:NetTask = 'Supernova network'
 $script:MacCache = @{}
 try { $mc = (Get-Cfg)['Macs']; if ($mc) { foreach ($p in $mc.PSObject.Properties) { $script:MacCache[$p.Name] = [string]$p.Value } } } catch {}
 function Save-MacCache { $o = [ordered]@{}; foreach ($k in $script:MacCache.Keys) { $o[$k] = $script:MacCache[$k] }; Set-CfgValue 'Macs' $o }
@@ -21,7 +21,7 @@ function Update-NetStat {
     $all = $script:dtNet.Rows.Count; $done = 0; $err = 0; $run = 0
     foreach ($r in $script:dtNet.Rows) {
         $s = [string]$r['State']
-        if ($s -like 'Готово*' -or $s -like 'Syswell *') { $done++ } elseif ($s -like 'Ошибка*' -or $s -like 'Нет ответа*') { $err++ } elseif ($s -and $s -ne 'В очереди' -and $s -notlike 'Это главный*' -and $s -ne 'Найден') { $run++ }
+        if ($s -like 'Готово*' -or $s -like 'Supernova *' -or $s -like 'Syswell *') { $done++ } elseif ($s -like 'Ошибка*' -or $s -like 'Нет ответа*') { $err++ } elseif ($s -and $s -ne 'В очереди' -and $s -notlike 'Это главный*' -and $s -ne 'Найден') { $run++ }
     }
     $script:UI.TbNetStat.Text = 'Всего: ' + $all + '. Готово: ' + $done + '. В работе: ' + $run + '. С ошибкой: ' + $err + '.'
 }
@@ -89,7 +89,7 @@ function Get-NetCfgJson {
     if ($ui.ChkNetStudent.IsChecked -and $ui.TbNetStudents.Text.Trim()) { $opts += 's' }
     $src = $script:SelfPath; $exe = $script:ExePath; $cer = ''
     $sd = [string]$c['SignedDir']
-    if ($sd -and (Test-Path -LiteralPath (Join-Path $sd 'Syswell.exe')) -and (Test-Path -LiteralPath (Join-Path $sd 'WinHelper.ps1'))) { $exe = Join-Path $sd 'Syswell.exe'; $src = Join-Path $sd 'WinHelper.ps1' }
+    if ($sd -and (Test-Path -LiteralPath (Join-Path $sd 'Supernova.exe')) -and (Test-Path -LiteralPath (Join-Path $sd 'WinHelper.ps1'))) { $exe = Join-Path $sd 'Supernova.exe'; $src = Join-Path $sd 'WinHelper.ps1' }
     if ($c['SignCer'] -and (Test-Path -LiteralPath ([string]$c['SignCer']))) { $cer = [string]$c['SignCer'] }
     if (-not $opts) { $opts = 'x' }
     $par = 25; [void][int]::TryParse($ui.TbNetPar.Text, [ref]$par); if ($par -lt 1) { $par = 1 }; if ($par -gt 60) { $par = 60 }
@@ -98,7 +98,7 @@ function Get-NetCfgJson {
         ips = (Get-NetIpText); user = $ui.TbNetUser.Text.Trim(); pass = $ui.PbNetPass.Password; opts = $opts
         src = $src; exe = $exe; cer = $cer; par = $par; apps = $ui.TbNetApps.Text
         printers = $ui.TbNetPrinters.Text; students = $ui.TbNetStudents.Text; hist = $script:HistPath
-        out = (Join-Path ([Environment]::GetFolderPath('Desktop')) ('Syswell_сеть_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm')))
+        out = (Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_сеть_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm')))
         wol = [bool]$ui.ChkNetWol.IsChecked; macs = $macs; ver = $script:AppVersion
         tgToken = (Unprotect-Secret ([string]$c['TgToken'])); tgChat = [string]$c['TgChat']; rep = (Get-RepTarget)
     }
@@ -179,10 +179,10 @@ $script:UI.BtnNetScan.Add_Click({ Start-NetAutoScan })
 $script:UI.BtnNetStart.Add_Click({ Start-NetRun })
 $script:UI.BtnNetInstall.Add_Click({
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
-    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Чтобы разнести Syswell по компьютерам, запустите программу через Syswell.exe.' '' 'Information'; return }
+    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Чтобы разнести Supernova по компьютерам, запустите программу через Supernova.exe.' '' 'Information'; return }
     Save-NetUi
-    Reset-NetProgress 'Установка Syswell на компьютеры...'
-    [void](Start-WorkJob -Title 'Установка Syswell по сети' -Steps @( (S-Fn 'Invoke-NetInstall' @((Get-NetCfgJson))) ) -ActionId 'net-install' -NoRestore $true -OnDone { param($t, $x) Save-MacCache })
+    Reset-NetProgress 'Установка Supernova на компьютеры...'
+    [void](Start-WorkJob -Title 'Установка Supernova по сети' -Steps @( (S-Fn 'Invoke-NetInstall' @((Get-NetCfgJson))) ) -ActionId 'net-install' -NoRestore $true -OnDone { param($t, $x) Save-MacCache })
 })
 $script:UI.TbNetIps.Add_LostFocus({ Update-NetGroups })
 $script:UI.BtnNetOpen.Add_Click({ if ($script:NetOut -and (Test-Path -LiteralPath $script:NetOut)) { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $script:NetOut + '"') } })
@@ -204,7 +204,7 @@ function Update-NetSchedText {
     if ($t) {
         $script:UI.BtnNetSchedule.Content = 'Выключить расписание'
         $d = ''; try { $d = [string]$t.Description } catch {}
-        $script:UI.TbNetSched.Text = 'Расписание включено: ' + ($d -replace '^Syswell: ', '') + '.'
+        $script:UI.TbNetSched.Text = 'Расписание включено: ' + ($d -replace '^Supernova: ', '') + '.'
     } else { $script:UI.BtnNetSchedule.Content = 'Включить расписание'; $script:UI.TbNetSched.Text = 'Расписание выключено.' }
 }
 $script:UI.BtnNetSchedule.Add_Click({
@@ -224,19 +224,19 @@ $script:UI.BtnNetSchedule.Add_Click({
         if ($day -eq 'Daily') { $trg = New-ScheduledTaskTrigger -Daily -At $tm } else { $trg = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $day -At $tm }
         $pr = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest
         $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 12)
-        $desc = 'Syswell: ' + $dayTxt.ToLower() + ' в ' + $tm + ', группа «' + [string]$ui.CbNetGroup.SelectedItem + '»'
+        $desc = 'Supernova: ' + $dayTxt.ToLower() + ' в ' + $tm + ', группа «' + [string]$ui.CbNetGroup.SelectedItem + '»'
         [void](Register-ScheduledTask -TaskName $script:NetTask -Action $act -Trigger $trg -Principal $pr -Settings $set -Description $desc -Force -ErrorAction Stop)
     } catch { Show-Msg ('Не удалось включить расписание: ' + $_.Exception.Message) '' 'Warning' }
     Update-NetSchedText
 })
 $script:UI.BtnNetHelp.Add_Click({
     $t = 'Что нужно один раз сделать на каждом обслуживаемом ПК:' + "`r`n`r`n" +
-        '1. Скопируйте Syswell на флешку, запустите на ПК, перейдите в режим Pro и выполните в разделе «Исправление Windows» действие «Подготовить этот ПК к обслуживанию по сети». Оно включит общий доступ к файлам, разрешит удалённые задания и вход администратора по сети.' + "`r`n" +
+        '1. Скопируйте Supernova на флешку, запустите на ПК, перейдите в режим Pro и выполните в разделе «Исправление Windows» действие «Подготовить этот ПК к обслуживанию по сети». Оно включит общий доступ к файлам, разрешит удалённые задания и вход администратора по сети.' + "`r`n" +
         '   В домене (Active Directory) то же самое удобнее включить групповой политикой: правило брандмауэра «Общий доступ к файлам и принтерам» и «Удалённое управление назначенными задачами».' + "`r`n`r`n" +
         '2. На всех ПК должна быть одна учётная запись администратора с одинаковым паролем (или доменный администратор). Её логин и пароль вводятся в этом окне.' + "`r`n`r`n" +
         '3. ПК должны быть в одной сети с главным компьютером, порт 445 (SMB) не должен блокироваться.' + "`r`n`r`n" +
-        '4. Для включения по сети (Wake-on-LAN) в BIOS/UEFI ПК должна быть включена функция Wake on LAN. Syswell запоминает MAC-адреса ПК, когда они хотя бы раз были найдены включёнными.' + "`r`n`r`n" +
-        'Что происходит при запуске: главный ПК копирует Syswell в C:\ProgramData\Syswell на каждом компьютере и запускает его от имени системы. Тот проверяет и чинит Windows, ставит драйверы и программы, чинит печать, проверяет диски и пишет отчёт. Главный ПК забирает отчёты в папку Syswell_сеть_<дата> на рабочем столе: сводка, отчёт каждого ПК и таблицы инвентаризации для Excel.'
+        '4. Для включения по сети (Wake-on-LAN) в BIOS/UEFI ПК должна быть включена функция Wake on LAN. Supernova запоминает MAC-адреса ПК, когда они хотя бы раз были найдены включёнными.' + "`r`n`r`n" +
+        'Что происходит при запуске: главный ПК копирует Supernova в C:\ProgramData\Supernova на каждом компьютере и запускает его от имени системы. Тот проверяет и чинит Windows, ставит драйверы и программы, чинит печать, проверяет диски и пишет отчёт. Главный ПК забирает отчёты в папку Supernova_сеть_<дата> на рабочем столе: сводка, отчёт каждого ПК и таблицы инвентаризации для Excel.'
     Show-Msg $t 'Как подготовить ПК' 'Information'
 })
 try { Restore-NetUi } catch {}
@@ -244,7 +244,7 @@ try { Restore-NetUi } catch {}
 # ------------------------------------------------------------------------------------
 #  Сеть: удалённые команды, история, веб-панель
 # ------------------------------------------------------------------------------------
-$script:HistPath = Join-Path $env:LOCALAPPDATA 'Syswell\history.json'
+$script:HistPath = Join-Path $env:LOCALAPPDATA 'Supernova\history.json'
 function Get-NetSelectedIps { return @($script:UI.GridNet.SelectedItems | ForEach-Object { [string]$_['Ip'] } | Where-Object { $_ }) }
 function Start-NetCmd([string]$kind) {
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
@@ -316,13 +316,13 @@ function Update-WebState {
 $script:WebCode = {
     param($W, $port)
     $page = @'
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Syswell</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Supernova</title>
 <style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:14px}h1{color:#3DDC84;font-size:20px;margin:0 0 6px}.s{color:#8C9A93;font-size:13px}.bar{height:10px;background:#1E2622;border-radius:6px;margin:10px 0}.bar i{display:block;height:10px;background:#3DDC84;border-radius:6px}table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}td,th{padding:6px;border-bottom:1px solid #1E2622;text-align:left}th{color:#8C9A93}a{color:#3DDC84}</style></head>
-<body><h1 id="big">Syswell</h1><div class="bar"><i id="bar" style="width:0"></i></div><div id="now" class="s"></div><div id="eta"></div><div id="stat" class="s"></div><div id="sum"></div>
+<body><h1 id="big">Supernova</h1><div class="bar"><i id="bar" style="width:0"></i></div><div id="now" class="s"></div><div id="eta"></div><div id="stat" class="s"></div><div id="sum"></div>
 <table><thead><tr><th>Группа</th><th>Компьютер</th><th>Состояние</th><th>Ход</th><th>Закончит</th><th>Оценка</th><th>Экран</th></tr></thead><tbody id="t"></tbody></table><p class="s" id="tm"></p>
 <p class="s">Снимок экрана ПК по IP: <input id="sip" placeholder="192.168.1.25" style="width:130px"> <button onclick="sh(sip.value,sip.value)">Снять</button></p><div id="shw" class="s"></div><img id="shi" style="max-width:100%;display:none;border:1px solid #1E2622;border-radius:8px;margin-top:8px">
 <script>const k=new URLSearchParams(location.search).get('k');function e(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-async function u(){try{const d=await (await fetch('data?k='+k)).json();big.textContent=d.big||'Syswell: ждёт запуска';bar.style.width=(d.pct||0)+'%';now.textContent=d.now||'';eta.textContent=d.eta||'';stat.textContent=d.stat||'';
+async function u(){try{const d=await (await fetch('data?k='+k)).json();big.textContent=d.big||'Supernova: ждёт запуска';bar.style.width=(d.pct||0)+'%';now.textContent=d.now||'';eta.textContent=d.eta||'';stat.textContent=d.stat||'';
 sum.innerHTML=d.sum?'<p><a href="r/Сводка.html?k='+k+'">Открыть сводку</a> · <a href="r/Отчёт для руководства.pdf?k='+k+'">Отчёт для руководства (PDF)</a></p>':'';
 t.innerHTML=(d.rows||[]).map(r=>'<tr><td>'+e(r.g)+'</td><td>'+e(r.n||r.ip)+'</td><td>'+e(r.s)+'</td><td>'+e(r.p)+'</td><td>'+e(r.f)+'</td><td>'+e(r.sc)+'</td></tr>').join('');tm.textContent='Обновлено '+d.time}catch(x){tm.textContent='Нет связи с главным ПК'}}
 async function sh(ip,n){if(!ip)return;shw.textContent='Снимаю экран '+n+', это займёт до минуты...';try{const r=await fetch('shot?k='+k+'&ip='+encodeURIComponent(ip));if(r.ok){const b=await r.blob();shi.src=URL.createObjectURL(b);shi.style.display='block';shw.textContent='Экран '+n+', '+new Date().toLocaleTimeString()}else{shw.textContent=await r.text()}}catch(x){shw.textContent='Нет связи с главным ПК'}}
@@ -338,7 +338,7 @@ u();setInterval(u,5000)</script></body></html>
         $c = $t.Result; $rq = $c.Request; $rs = $c.Response
         try {
             $path = [Uri]::UnescapeDataString($rq.Url.AbsolutePath.TrimStart('/'))
-            if ($rq.QueryString['k'] -ne $W.Key) { $rs.StatusCode = 403; $b = [Text.Encoding]::UTF8.GetBytes('Нет доступа: откройте ссылку из Syswell целиком.'); $rs.ContentType = 'text/plain; charset=utf-8' }
+            if ($rq.QueryString['k'] -ne $W.Key) { $rs.StatusCode = 403; $b = [Text.Encoding]::UTF8.GetBytes('Нет доступа: откройте ссылку из Supernova целиком.'); $rs.ContentType = 'text/plain; charset=utf-8' }
             elseif ($path -eq '') { $b = [Text.Encoding]::UTF8.GetBytes($page); $rs.ContentType = 'text/html; charset=utf-8' }
             elseif ($path -eq 'data') { $b = [Text.Encoding]::UTF8.GetBytes([string]$W.Json); $rs.ContentType = 'application/json; charset=utf-8' }
             elseif ($path.StartsWith('r/') -and $W.Out) {
@@ -373,7 +373,7 @@ function Switch-WebPanel {
         return
     }
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
-    try { if (-not (Get-NetFirewallRule -DisplayName 'Syswell web' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Syswell web' -Direction Inbound -Protocol TCP -LocalPort $script:WebPort -Action Allow -Profile Domain, Private) } } catch {}
+    try { if (-not (Get-NetFirewallRule -DisplayName 'Supernova web' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Supernova web' -Direction Inbound -Protocol TCP -LocalPort $script:WebPort -Action Allow -Profile Domain, Private) } } catch {}
     $script:Web.Key = -join ((1..10) | ForEach-Object { 'abcdefghjkmnpqrstuvwxyz23456789'[(Get-Random -Maximum 31)] })
     $script:Web.Run = $true; $script:Web.Err = ''
     if ($script:ShotSb) { $script:Web.ShotSb = $script:ShotSb.ToString(); $script:Web.ShotUserPs = $script:ShotUserPs; $script:Web.ShotDir = $script:ShotDir; $script:Web.MyIps = @(Get-MyIpsUi) }
@@ -397,7 +397,7 @@ $script:Window.Add_Closed({ $script:Web.Run = $false })
 #  Сообщения о проблемах от ПК (кнопка «Сообщить о проблеме» в значке у часов на каждом ПК)
 # ------------------------------------------------------------------------------------
 $script:RepPort = 8766
-$script:InboxDir = Join-Path $env:LOCALAPPDATA 'Syswell\inbox'
+$script:InboxDir = Join-Path $env:LOCALAPPDATA 'Supernova\inbox'
 $script:Rep = [hashtable]::Synchronized(@{ Run = $false; Key = ''; Err = ''; Dir = $script:InboxDir; New = (New-Object System.Collections.ArrayList) })
 $script:RepCode = {
     param($W, $port)
@@ -438,7 +438,7 @@ function Start-RepReceiver {
     if ($script:Rep.Run) { return $true }
     if (-not $script:IsAdmin) { return $false }
     $c = Get-RepCfg
-    try { if (-not (Get-NetFirewallRule -DisplayName 'Syswell reports' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Syswell reports' -Direction Inbound -Protocol TCP -LocalPort $script:RepPort -Action Allow -Profile Domain, Private) } } catch {}
+    try { if (-not (Get-NetFirewallRule -DisplayName 'Supernova reports' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Supernova reports' -Direction Inbound -Protocol TCP -LocalPort $script:RepPort -Action Allow -Profile Domain, Private) } } catch {}
     $script:Rep.Key = [string]$c['RepKey']; $script:Rep.Run = $true; $script:Rep.Err = ''
     $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
     $script:RepPs = [powershell]::Create(); $script:RepPs.Runspace = $rs
@@ -485,9 +485,9 @@ function Show-Inbox {
     $h = [System.Net.WebUtility]
     $sb = New-Object System.Text.StringBuilder
     $seen = [string](Get-Cfg)['RepSeen']
-    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Syswell: сообщения о проблемах</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:20px;max-width:1000px;margin:auto}h1{color:#3DDC84}.m{border:1px solid #1E2622;border-radius:10px;padding:12px 16px;margin:12px 0;background:#111513}.n{border-color:#F5A524}.s{color:#8C9A93;font-size:13px}.t{font-size:16px;margin:8px 0;white-space:pre-wrap}img{max-width:100%;border-radius:6px;margin-top:8px}td{padding:2px 12px 2px 0;font-size:13px}</style></head><body><h1>Сообщения о проблемах</h1><p class="s">Новые выделены рамкой. Файлы лежат в ' + $h::HtmlEncode($script:InboxDir) + '</p>')
+    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Supernova: сообщения о проблемах</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:20px;max-width:1000px;margin:auto}h1{color:#3DDC84}.m{border:1px solid #1E2622;border-radius:10px;padding:12px 16px;margin:12px 0;background:#111513}.n{border-color:#F5A524}.s{color:#8C9A93;font-size:13px}.t{font-size:16px;margin:8px 0;white-space:pre-wrap}img{max-width:100%;border-radius:6px;margin-top:8px}td{padding:2px 12px 2px 0;font-size:13px}</style></head><body><h1>Сообщения о проблемах</h1><p class="s">Новые выделены рамкой. Файлы лежат в ' + $h::HtmlEncode($script:InboxDir) + '</p>')
     $all = @(Get-InboxItems)
-    if (-not $all.Count) { [void]$sb.Append('<p>Сообщений пока нет. На ПК ученика или учителя: значок Syswell у часов → «Сообщить о проблеме».</p>') }
+    if (-not $all.Count) { [void]$sb.Append('<p>Сообщений пока нет. На ПК ученика или учителя: значок Supernova у часов → «Сообщить о проблеме».</p>') }
     foreach ($e in $all) {
         $f = $e[0]; $o = $e[1]
         $cls = 'm'; if ($f.BaseName -gt $seen) { $cls = 'm n' }
@@ -511,7 +511,7 @@ $script:UI.ChkNetReports.Add_Click({
         if (-not $script:IsAdmin) { $script:UI.ChkNetReports.IsChecked = $false; Restart-AsAdmin $true; return }
         Set-CfgValue 'RepOn' $true
         if (-not (Start-RepReceiver)) { $script:UI.ChkNetReports.IsChecked = $false; return }
-        $script:UI.TbNetInbox.Text = 'Включено. Нажмите «Установить / обновить Syswell на всех ПК», чтобы на них появилась кнопка в значке у часов.'
+        $script:UI.TbNetInbox.Text = 'Включено. Нажмите «Установить / обновить Supernova на всех ПК», чтобы на них появилась кнопка в значке у часов.'
         $script:UI.TbNetInbox.Foreground = Br '#3DDC84'
     } else { Set-CfgValue 'RepOn' $false; $script:Rep.Run = $false; $script:UI.TbNetInbox.Text = '' }
 })
@@ -526,7 +526,7 @@ $script:RepTimer.Add_Tick({
     foreach ($n in $names) {
         try {
             $o = [IO.File]::ReadAllText((Join-Path $script:InboxDir ($n + '.json'))) | ConvertFrom-Json
-            [void](Send-TgMain ('Syswell: проблема на ПК ' + $o.pc + ' (' + $o.user + ', ' + $o.ip + ')' + "`n" + $o.text))
+            [void](Send-TgMain ('Supernova: проблема на ПК ' + $o.pc + ' (' + $o.user + ', ' + $o.ip + ')' + "`n" + $o.text))
         } catch {}
     }
     Update-InboxText

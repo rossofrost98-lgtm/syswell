@@ -1,5 +1,5 @@
-﻿// Syswell.exe - запускатель: внутри лежит готовый Syswell (WinHelper.ps1).
-// При запуске копирует его в %LOCALAPPDATA%\Syswell\app и запускает Windows PowerShell без окна консоли.
+﻿// Supernova.exe - запускатель: внутри лежит готовый Supernova (WinHelper.ps1).
+// При запуске копирует его в %LOCALAPPDATA%\Supernova\app и запускает Windows PowerShell без окна консоли.
 // Сборка: см. build_exe.sh (Linux, mono mcs) или build_exe.bat (Windows, встроенный csc.exe).
 using System;
 using System.Diagnostics;
@@ -8,35 +8,43 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("Syswell")]
-[assembly: AssemblyProduct("Syswell")]
-[assembly: AssemblyDescription("Syswell - помощник для исправления ошибок Windows 10/11")]
+[assembly: AssemblyTitle("Supernova")]
+[assembly: AssemblyProduct("Supernova")]
+[assembly: AssemblyDescription("Supernova Engine - Advanced System Optimization & Repair")]
 [assembly: AssemblyVersion("2.3.0.0")]
 [assembly: AssemblyFileVersion("2.3.0.0")]
 [assembly: AssemblyInformationalVersion("2.3.0")]
 
-static class SyswellLauncher
+static class SupernovaLauncher
 {
     // Версия для автообновления. Меняет инструмент выпуска (tools/make_release.py).
     public const string AppVer = "2.3.0";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
-    static void ShowError(string text) { MessageBoxW(IntPtr.Zero, text, "Syswell", 0x10); }
+    static void ShowError(string text) { MessageBoxW(IntPtr.Zero, text, "Supernova", 0x10); }
 
     [STAThread]
     static int Main(string[] args)
     {
         // Замер скорости: время запуска exe; окно программы пишет в speed.txt, сколько прошло до его появления.
-        try { Environment.SetEnvironmentVariable("SYSWELL_T0", DateTime.UtcNow.Ticks.ToString()); } catch { }
+        try { Environment.SetEnvironmentVariable("SUPERNOVA_T0", DateTime.UtcNow.Ticks.ToString()); } catch { }
+        // Программа раньше называлась Syswell: папка настроек переезжает в %LOCALAPPDATA%\Supernova (один раз).
+        try
+        {
+            string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string oldD = Path.Combine(la, "Syswell"), newD = Path.Combine(la, "Supernova");
+            if (Directory.Exists(oldD) && !Directory.Exists(newD)) Directory.Move(oldD, newD);
+        }
+        catch { }
         try
         {
             if (args.Length >= 1 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))
-                return SyswellUpdate.ApplyElevated(Assembly.GetExecutingAssembly().Location, args.Length > 1 ? args[1] : null, AppVer);
+                return SupernovaUpdate.ApplyElevated(Assembly.GetExecutingAssembly().Location, args.Length > 1 ? args[1] : null, AppVer);
             if (args.Length >= 1 && string.Equals(args[0], "--rollback", StringComparison.OrdinalIgnoreCase))
-                return SyswellUpdate.RollbackElevated(Assembly.GetExecutingAssembly().Location);
+                return SupernovaUpdate.RollbackElevated(Assembly.GetExecutingAssembly().Location);
             byte[] script;
-            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Syswell.ps1"))
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Supernova.ps1"))
             using (MemoryStream ms = new MemoryStream())
             {
                 s.CopyTo(ms);
@@ -46,9 +54,9 @@ static class SyswellLauncher
             using (SHA256 sha = SHA256.Create())
                 hash = BitConverter.ToString(sha.ComputeHash(script)).Replace("-", "").Substring(0, 12);
 
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syswell", "app");
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "app");
             Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, "Syswell-" + hash + ".ps1");
+            string path = Path.Combine(dir, "Supernova-" + hash + ".ps1");
             if (!File.Exists(path) || new FileInfo(path).Length != script.Length)
             {
                 // Скрытый файл нельзя перезаписать, поэтому сначала снимаем атрибуты.
@@ -57,11 +65,11 @@ static class SyswellLauncher
                 try { File.SetAttributes(path, FileAttributes.Hidden); } catch { }
             }
             // Старые версии скрипта удаляем, чтобы не копились.
-            foreach (string old in Directory.GetFiles(dir, "Syswell-*.ps1"))
+            foreach (string old in Directory.GetFiles(dir, "Supernova-*.ps1"))
                 if (!string.Equals(old, path, StringComparison.OrdinalIgnoreCase)) { try { File.SetAttributes(old, FileAttributes.Normal); File.Delete(old); } catch { } }
-            // Крупные данные (иконка, базы, recovery) лежат рядом в Syswell.dat — скрипт читает их как данные.
+            // Крупные данные (иконка, базы, recovery) лежат рядом в Supernova.dat — скрипт читает их как данные.
             try {
-                using (Stream ds = Assembly.GetExecutingAssembly().GetManifestResourceStream("Syswell.dat"))
+                using (Stream ds = Assembly.GetExecutingAssembly().GetManifestResourceStream("Supernova.dat"))
                 {
                     if (ds != null)
                     {
@@ -69,7 +77,7 @@ static class SyswellLauncher
                         {
                             ds.CopyTo(dms);
                             byte[] dat = dms.ToArray();
-                            string datPath = Path.Combine(dir, "Syswell.dat");
+                            string datPath = Path.Combine(dir, "Supernova.dat");
                             if (!File.Exists(datPath) || new FileInfo(datPath).Length != dat.Length)
                             {
                                 if (File.Exists(datPath)) File.SetAttributes(datPath, FileAttributes.Normal);
@@ -83,12 +91,12 @@ static class SyswellLauncher
             string exe = Assembly.GetExecutingAssembly().Location;
             bool selftest = Array.Exists(args, a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
             // Обновление, найденное прошлым запуском, ставится сразу; иначе проверка уходит в фон и запуск не ждёт сеть.
-            if (!selftest && SyswellUpdate.Run(exe, args, AppVer)) return 0;
+            if (!selftest && SupernovaUpdate.Run(exe, args, AppVer)) return 0;
 
             string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
             bool admin = Array.Exists(args, a => string.Equals(a, "--admin", StringComparison.OrdinalIgnoreCase));
             bool check = Array.Exists(args, a => string.Equals(a, "--check", StringComparison.OrdinalIgnoreCase));
-            // -ExePath: скрипт знает, где лежит Syswell.exe (для еженедельной проверки и перезапуска).
+            // -ExePath: скрипт знает, где лежит Supernova.exe (для еженедельной проверки и перезапуска).
             // --check: тихая проверка по расписанию, без окна программы, только уведомление.
             string psArgs = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File \"" + path + "\" -ExePath \"" + exe + "\"";
             if (check) psArgs += " -ScheduledCheck";
@@ -119,7 +127,7 @@ static class SyswellLauncher
             if (readErr)
             {
                 psi.RedirectStandardError = true;
-                try { psi.StandardErrorEncoding = System.Text.Encoding.GetEncoding(SyswellUpdate.GetOEMCP()); } catch { }
+                try { psi.StandardErrorEncoding = System.Text.Encoding.GetEncoding(SupernovaUpdate.GetOEMCP()); } catch { }
             }
             DateTime t0 = DateTime.Now;
             Process p = Process.Start(psi);
@@ -130,31 +138,31 @@ static class SyswellLauncher
             }
             if (selftest)
             {
-                // --selftest: проверка перед выпуском. Итог пишется в %LOCALAPPDATA%\Syswell\selftest.txt.
+                // --selftest: проверка перед выпуском. Итог пишется в %LOCALAPPDATA%\Supernova\selftest.txt.
                 p.WaitForExit();
-                string rep = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syswell", "selftest.txt");
-                try { File.AppendAllText(rep, "запускатель " + AppVer + ": " + SyswellUpdate.SelfCheck(AppVer) + "\r\nкод выхода интерфейса: " + p.ExitCode + "\r\n"); } catch { }
+                string rep = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "selftest.txt");
+                try { File.AppendAllText(rep, "запускатель " + AppVer + ": " + SupernovaUpdate.SelfCheck(AppVer) + "\r\nкод выхода интерфейса: " + p.ExitCode + "\r\n"); } catch { }
                 return p.ExitCode;
             }
             // Окно программы после обновления: если оно не откроется, вернётся прошлая версия.
             if (ui)
             {
-                bool rolledBack = SyswellUpdate.Watch(p, exe, AppVer, 90);
-                if (!rolledBack && readErr) { SyswellUpdate.CurrentVer = AppVer; SyswellUpdate.WatchStart(p, t0, err); }
+                bool rolledBack = SupernovaUpdate.Watch(p, exe, AppVer, 90);
+                if (!rolledBack && readErr) { SupernovaUpdate.CurrentVer = AppVer; SupernovaUpdate.WatchStart(p, t0, err); }
             }
             // Запускатель закрывается раньше окна (запуск от администратора): даём фоновой проверке обновлений закончить.
-            SyswellUpdate.WaitBackground(15000);
+            SupernovaUpdate.WaitBackground(15000);
             return 0;
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
             if (ex.NativeErrorCode == 1223) return 1; // пользователь нажал «Нет» в окне UAC
-            ShowError("Syswell не удалось запустить: " + ex.Message);
+            ShowError("Supernova не удалось запустить: " + ex.Message);
             return 1;
         }
         catch (Exception ex)
         {
-            ShowError("Syswell не удалось запустить: " + ex.Message);
+            ShowError("Supernova не удалось запустить: " + ex.Message);
             return 1;
         }
     }

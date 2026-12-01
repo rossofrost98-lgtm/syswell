@@ -1,6 +1,6 @@
 {
   "version": "2.0.1",
-  "exe": "https://github.com/<имя>/syswell/releases/download/v2.0.1/Syswell.exe",
+  "exe": "https://github.com/<имя>/syswell/releases/download/v2.0.1/Supernova.exe",
   "sha256": "<заполняет tools/make_release.py>",
   "size": 0,
   "url": "https://github.com/<имя>/syswell/releases",

@@ -1,13 +1,13 @@
 <p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
 
-<p align="center"><img src="docs/en/01_cover.png" alt="Syswell" width="100%"></p>
+<p align="center"><img src="docs/en/01_cover.png" alt="Supernova" width="100%"></p>
 
-<h1 align="center">Syswell</h1>
+<h1 align="center">Supernova</h1>
 <p align="center">An assistant that finds and fixes Windows 10 / 11 problems by itself.<br>Plain language, no command line.</p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe"><img src="https://img.shields.io/badge/Download-setup__syswell.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Download installer"></a>
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe"><img src="https://img.shields.io/badge/Portable-Syswell.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Download Syswell.exe"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Portable-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Download Supernova.exe"></a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/version-2.2.2-3DDC84" alt="version 2.2.2">
@@ -20,7 +20,7 @@
 | File | What it is |
 |---|---|
 | [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
-| [**Syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe) | Runs without installing, for example from a USB stick. |
+| [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
@@ -43,14 +43,14 @@
 ![Pro sections](docs/en/13_sections.png)
 ![Handy tools](docs/en/14_extra.png)
 ![Settings](docs/en/15_settings.png)
-![Syswell Recovery](docs/en/16_recovery.png)
+![Supernova Recovery](docs/en/16_recovery.png)
 ![Get started](docs/en/17_install.png)
 
 The screenshots show the Russian interface; switch to English with the EN button at the bottom of the menu.
 
 ## Updates
 
-Syswell checks for updates at start (the `release/` folder) and installs only versions signed with the developer's key. After an update, “What's new” lists every change since your previous version.
+Supernova checks for updates at start (the `release/` folder) and installs only versions signed with the developer's key. After an update, “What's new” lists every change since your previous version.
 
 ## Author
 

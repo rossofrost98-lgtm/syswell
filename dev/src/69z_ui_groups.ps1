@@ -54,7 +54,7 @@ $script:UI.BtnGrpSettings.Add_Click({
     Show-TileMenu 'Настройки' @(
         @{ Label = 'Настройки'; Sub = 'тема оформления и прочее'; Act = { Invoke-TileClick $script:UI.BtnTheme } }
         @{ Label = 'Проверка раз в неделю'; Sub = 'автопроверка по расписанию'; Act = { Invoke-TileClick $script:UI.BtnSimpleAutoCheck } }
-        @{ Label = 'Обновление Syswell'; Sub = 'проверить новую версию'; Act = { Invoke-TileClick $script:UI.BtnSimpleUpdate } }
+        @{ Label = 'Обновление Supernova'; Sub = 'проверить новую версию'; Act = { Invoke-TileClick $script:UI.BtnSimpleUpdate } }
         @{ Label = 'Значок у часов'; Sub = 'сворачивать в область уведомлений'; Act = { Invoke-TileClick $script:UI.BtnTray } }
         @{ Label = 'Установить на этот ПК'; Sub = 'добавить в меню «Пуск»'; Act = { Invoke-TileClick $script:UI.BtnInstallSelf } }
     )

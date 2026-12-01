@@ -1,4 +1,4 @@
-# Снимки окна Syswell на настоящей Windows для сверки дизайна с шаблоном.
+# Снимки окна Supernova на настоящей Windows для сверки дизайна с шаблоном.
 # Запускается только в рабочих ветках claude/*, на main и релизы не влияет.
 name: Design shots
 on:
@@ -19,21 +19,21 @@ jobs:
         run: |
           python build/build.py
           if (-not (Test-Path dist\WinHelper.ps1)) { throw 'build failed' }
-      - name: Build Syswell.exe (test, unsigned) and dump to log
+      - name: Build Supernova.exe (test, unsigned) and dump to log
         run: |
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           Push-Location exe
-          & $csc /nologo /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:Syswell.ico /resource:..\dist\Syswell.min.ps1,Syswell.ps1 /resource:..\dist\Syswell.dat,Syswell.dat /out:..\dist\Syswell.exe SyswellLauncher.cs SyswellUpdate.cs UpdateKey.cs
+          & $csc /nologo /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /win32icon:Supernova.ico /resource:..\dist\Supernova.min.ps1,Supernova.ps1 /resource:..\dist\Supernova.dat,Supernova.dat /out:..\dist\Supernova.exe SupernovaLauncher.cs SupernovaUpdate.cs UpdateKey.cs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
-          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\Syswell.exe)))
-          Write-Host ('EXESHA ' + (Get-FileHash dist\Syswell.exe -Algorithm SHA256).Hash)
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\Supernova.exe)))
+          Write-Host ('EXESHA ' + (Get-FileHash dist\Supernova.exe -Algorithm SHA256).Hash)
           for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('EXE ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
       - name: Compile C# (sphere, web)
         run: |
           Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase, System.Xaml
-          Add-Type -TypeDefinition ([IO.File]::ReadAllText((Resolve-Path src\web\SyswellWeb.cs))) -ReferencedAssemblies PresentationCore, PresentationFramework, WindowsBase, System.Xaml
-          Write-Host ('types ok: ' + [bool]('SyswellUi.Nebula' -as [type]))
+          Add-Type -TypeDefinition ([IO.File]::ReadAllText((Resolve-Path src\web\SupernovaWeb.cs))) -ReferencedAssemblies PresentationCore, PresentationFramework, WindowsBase, System.Xaml
+          Write-Host ('types ok: ' + [bool]('SupernovaUi.Nebula' -as [type]))
       - name: Screen 1920x1080
         continue-on-error: true
         run: |
@@ -54,7 +54,7 @@ jobs:
         run: |
           $out = Join-Path $PWD 'shots'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
+          $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
           $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,ui+Overview,ui+Tools'
           foreach ($combo in @('dark|ru', 'light|ru')) {
@@ -80,7 +80,7 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
+          $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
           [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), '{"Theme":"dark","Lang":"ru","TourDone2":true}')
           $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File dist\WinHelper.ps1 -SelfTest 2>&1 | Out-String)
           Write-Host $out

@@ -1,5 +1,5 @@
-// setup_syswell.exe - установщик Syswell для всех пользователей компьютера.
-// Внутри лежит готовый Syswell.exe (ресурс "Syswell.exe"). Ставит его в C:\Program Files\Syswell,
+// setup_syswell.exe - установщик Supernova для всех пользователей компьютера.
+// Внутри лежит готовый Supernova.exe (ресурс "Supernova.exe"). Ставит его в C:\Program Files\Supernova,
 // добавляет ярлыки, запись в «Параметры > Приложения» и (по желанию) значок у часов для всех пользователей.
 // Ключи: /S - тихая установка с настройками по умолчанию (для массовой раздачи);
 //        /uninstall - удаление (с /S - без вопросов).
@@ -12,17 +12,17 @@ using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Установка Syswell")]
-[assembly: AssemblyProduct("Syswell")]
-[assembly: AssemblyDescription("Установщик Syswell - помощника для исправления ошибок Windows 10/11")]
+[assembly: AssemblyTitle("Установка Supernova")]
+[assembly: AssemblyProduct("Supernova")]
+[assembly: AssemblyDescription("Установщик Supernova Engine - Advanced System Optimization & Repair")]
 [assembly: AssemblyVersion("2.0.0.0")]
 [assembly: AssemblyFileVersion("2.0.0.0")]
 [assembly: AssemblyInformationalVersion("2.0 beta")]
 
-static class SyswellSetup
+static class SupernovaSetup
 {
     const string Version = "2.0 beta";
-    const string UninstKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Syswell";
+    const string UninstKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Supernova";
     const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     static readonly Color Bg = Color.FromArgb(0x0B, 0x0E, 0x0D);
     static readonly Color Card = Color.FromArgb(0x11, 0x15, 0x13);
@@ -30,10 +30,10 @@ static class SyswellSetup
     static readonly Color Muted = Color.FromArgb(0x8C, 0x9A, 0x93);
     static readonly Color Green = Color.FromArgb(0x3D, 0xDC, 0x84);
 
-    static string InstDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Syswell"); } }
-    static string ExeDst { get { return Path.Combine(InstDir, "Syswell.exe"); } }
-    static string StartLnk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Syswell.lnk"); } }
-    static string DeskLnk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "Syswell.lnk"); } }
+    static string InstDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Supernova"); } }
+    static string ExeDst { get { return Path.Combine(InstDir, "Supernova.exe"); } }
+    static string StartLnk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Supernova.lnk"); } }
+    static string DeskLnk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "Supernova.lnk"); } }
 
     static bool Has(string[] args, params string[] keys)
     {
@@ -57,7 +57,7 @@ static class SyswellSetup
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                if (!silent) MessageBox.Show("Для установки нужны права администратора. Запустите установщик ещё раз и нажмите «Да».", "Syswell", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (!silent) MessageBox.Show("Для установки нужны права администратора. Запустите установщик ещё раз и нажмите «Да».", "Supernova", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return 1;
             }
         }
@@ -71,7 +71,7 @@ static class SyswellSetup
         }
         catch (Exception ex)
         {
-            if (!silent) MessageBox.Show("Не удалось выполнить установку: " + ex.Message, "Syswell", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!silent) MessageBox.Show("Не удалось выполнить установку: " + ex.Message, "Supernova", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }
@@ -81,22 +81,22 @@ static class SyswellSetup
     {
         bool installed = File.Exists(ExeDst);
         Form f = new Form();
-        f.Text = "Установка Syswell " + Version;
+        f.Text = "Установка Supernova " + Version;
         f.ClientSize = new Size(560, 400);
         f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false;
         f.StartPosition = FormStartPosition.CenterScreen;
         f.BackColor = Bg; f.ForeColor = Fg; f.Font = new Font("Segoe UI", 10f);
         try { f.Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
 
-        Label title = new Label(); title.Text = "Syswell"; title.Font = new Font("Segoe UI", 24f, FontStyle.Bold); title.ForeColor = Green; title.AutoSize = true; title.Location = new Point(28, 22);
-        Label sub = new Label(); sub.Text = installed ? "Syswell уже установлен. Установка обновит его до версии " + Version + "." : "Помощник для обслуживания и исправления Windows. Версия " + Version + ".";
+        Label title = new Label(); title.Text = "Supernova"; title.Font = new Font("Segoe UI", 24f, FontStyle.Bold); title.ForeColor = Green; title.AutoSize = true; title.Location = new Point(28, 22);
+        Label sub = new Label(); sub.Text = installed ? "Supernova уже установлен. Установка обновит его до версии " + Version + "." : "Помощник для обслуживания и исправления Windows. Версия " + Version + ".";
         sub.ForeColor = Muted; sub.Location = new Point(30, 76); sub.Size = new Size(500, 44);
 
         Panel box = new Panel(); box.BackColor = Card; box.Location = new Point(28, 128); box.Size = new Size(504, 176);
         Label where = new Label(); where.Text = "Папка: " + InstDir + " (для всех пользователей)"; where.ForeColor = Muted; where.Location = new Point(16, 12); where.Size = new Size(476, 22);
         CheckBox cDesk = MakeCheck("Ярлык на рабочем столе", 44, true);
         CheckBox cTray = MakeCheck("Значок у часов: следит за ПК и даёт кнопку «Сообщить о проблеме»", 76, true);
-        CheckBox cRun = MakeCheck("Запустить Syswell после установки", 120, true);
+        CheckBox cRun = MakeCheck("Запустить Supernova после установки", 120, true);
         cTray.Size = new Size(476, 40);
         box.Controls.AddRange(new Control[] { where, cDesk, cTray, cRun });
 
@@ -113,7 +113,7 @@ static class SyswellSetup
             try
             {
                 Install(cDesk.Checked, cTray.Checked, cRun.Checked);
-                status.ForeColor = Green; status.Text = "Готово. Syswell есть в меню «Пуск»" + (cDesk.Checked ? " и на рабочем столе." : ".");
+                status.ForeColor = Green; status.Text = "Готово. Supernova есть в меню «Пуск»" + (cDesk.Checked ? " и на рабочем столе." : ".");
                 ok.Text = "Закрыть"; ok.Enabled = true;
                 ok.Click += delegate { f.Close(); };
             }
@@ -140,7 +140,7 @@ static class SyswellSetup
         StopRunning();
         Directory.CreateDirectory(InstDir);
         byte[] exe;
-        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Syswell.exe"))
+        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Supernova.exe"))
         using (MemoryStream ms = new MemoryStream()) { s.CopyTo(ms); exe = ms.ToArray(); }
         WriteWithRetry(ExeDst, exe);
         File.WriteAllText(Path.Combine(InstDir, "version.txt"), Version);
@@ -149,19 +149,19 @@ static class SyswellSetup
         string unin = Path.Combine(InstDir, "uninstall.exe");
         if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(unin), StringComparison.OrdinalIgnoreCase)) File.Copy(self, unin, true);
 
-        MakeShortcut(StartLnk, ExeDst, "Syswell: проверка и исправление Windows");
-        if (desktop) MakeShortcut(DeskLnk, ExeDst, "Syswell"); else TryDelete(DeskLnk);
+        MakeShortcut(StartLnk, ExeDst, "Supernova: проверка и исправление Windows");
+        if (desktop) MakeShortcut(DeskLnk, ExeDst, "Supernova"); else TryDelete(DeskLnk);
 
         using (RegistryKey run = Registry.LocalMachine.CreateSubKey(RunKey))
         {
-            if (tray) run.SetValue("Syswell tray", "\"" + ExeDst + "\" --tray");
-            else if (run.GetValue("Syswell tray") != null) run.DeleteValue("Syswell tray", false);
+            if (tray) run.SetValue("Supernova tray", "\"" + ExeDst + "\" --tray");
+            else if (run.GetValue("Supernova tray") != null) run.DeleteValue("Supernova tray", false);
         }
         using (RegistryKey k = Registry.LocalMachine.CreateSubKey(UninstKey))
         {
-            k.SetValue("DisplayName", "Syswell");
+            k.SetValue("DisplayName", "Supernova");
             k.SetValue("DisplayVersion", Version);
-            k.SetValue("Publisher", "Syswell");
+            k.SetValue("Publisher", "Supernova");
             k.SetValue("DisplayIcon", ExeDst);
             k.SetValue("InstallLocation", InstDir);
             k.SetValue("UninstallString", "\"" + unin + "\" /uninstall");
@@ -178,22 +178,22 @@ static class SyswellSetup
     // ---------------- Удаление ----------------
     static int Uninstall(bool silent)
     {
-        if (!silent && MessageBox.Show("Удалить Syswell с этого компьютера? Ярлыки и значок у часов тоже будут удалены. Настройки пользователей останутся.", "Syswell", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 0;
+        if (!silent && MessageBox.Show("Удалить Supernova с этого компьютера? Ярлыки и значок у часов тоже будут удалены. Настройки пользователей останутся.", "Supernova", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 0;
         StopRunning();
         TryDelete(StartLnk); TryDelete(DeskLnk);
-        using (RegistryKey run = Registry.LocalMachine.OpenSubKey(RunKey, true)) { if (run != null && run.GetValue("Syswell tray") != null) run.DeleteValue("Syswell tray", false); }
+        using (RegistryKey run = Registry.LocalMachine.OpenSubKey(RunKey, true)) { if (run != null && run.GetValue("Supernova tray") != null) run.DeleteValue("Supernova tray", false); }
         try { Registry.LocalMachine.DeleteSubKeyTree(UninstKey, false); } catch { }
-        foreach (string tn in new string[] { "Syswell weekly check", "Syswell network" }) RunHidden("schtasks.exe", "/delete /tn \"" + tn + "\" /f", 15000);
+        foreach (string tn in new string[] { "Supernova weekly check", "Supernova network" }) RunHidden("schtasks.exe", "/delete /tn \"" + tn + "\" /f", 15000);
         // Папку удаляем после выхода: uninstall.exe лежит в ней же.
         RunHidden("cmd.exe", "/c timeout /t 3 /nobreak >nul & rd /s /q \"" + InstDir + "\"", 0);
-        if (!silent) MessageBox.Show("Syswell удалён.", "Syswell", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (!silent) MessageBox.Show("Supernova удалена.", "Supernova", MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 0;
     }
 
     // ---------------- Помощники ----------------
     static void StopRunning()
     {
-        foreach (Process p in Process.GetProcessesByName("Syswell"))
+        foreach (Process p in Process.GetProcessesByName("Supernova"))
         {
             try { if (string.Equals(Path.GetFullPath(p.MainModule.FileName), Path.GetFullPath(ExeDst), StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(5000); } } catch { }
         }
@@ -222,7 +222,7 @@ static class SyswellSetup
         catch { }
     }
 
-    // Установщик работает с правами администратора. Чтобы Syswell открылся с обычными правами
+    // Установщик работает с правами администратора. Чтобы Supernova открылась с обычными правами
     // (как при запуске из меню «Пуск»), запускаем его через Проводник.
     static void StartAsUser(string exe, string arguments)
     {

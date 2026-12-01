@@ -23,25 +23,25 @@ function Set-SwSignature([string]$file, $cert) {
     if ($null -eq $r -or $r.Status -eq 'UnknownError') { $r = Set-AuthenticodeSignature -FilePath $file -Certificate $cert -HashAlgorithm SHA256 -ErrorAction Stop }
     return [string]$r.Status
 }
-function Invoke-SignSyswell($cert, [bool]$selfSigned) {
-    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Подписывать можно, только когда Syswell запущен через Syswell.exe.' '' 'Information'; return }
-    $out = Join-Path (Split-Path $script:ExePath) 'Подписанный Syswell'
+function Invoke-SignSupernova($cert, [bool]$selfSigned) {
+    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Подписывать можно, только когда Supernova запущена через Supernova.exe.' '' 'Information'; return }
+    $out = Join-Path (Split-Path $script:ExePath) 'Подписанный Supernova'
     [void](New-Item -ItemType Directory -Force -Path $out)
-    Copy-Item -LiteralPath $script:ExePath -Destination (Join-Path $out 'Syswell.exe') -Force
+    Copy-Item -LiteralPath $script:ExePath -Destination (Join-Path $out 'Supernova.exe') -Force
     Copy-Item -LiteralPath $script:SelfPath -Destination (Join-Path $out 'WinHelper.ps1') -Force
     $cerPath = ''
     if ($selfSigned) {
-        $cerPath = Join-Path $out 'Syswell-сертификат.cer'
+        $cerPath = Join-Path $out 'Supernova-сертификат.cer'
         [void](Export-Certificate -Cert $cert -FilePath $cerPath -Force)
         # Этот ПК начинает доверять сертификату (без вопросов Windows, так как программа запущена от администратора).
         [void](& certutil.exe -addstore -f Root $cerPath 2>&1); [void](& certutil.exe -addstore -f TrustedPublisher $cerPath 2>&1)
     }
-    $s1 = Set-SwSignature (Join-Path $out 'Syswell.exe') $cert
+    $s1 = Set-SwSignature (Join-Path $out 'Supernova.exe') $cert
     $s2 = Set-SwSignature (Join-Path $out 'WinHelper.ps1') $cert
     $c = Get-Cfg; $c['SignThumb'] = $cert.Thumbprint; $c['SignedDir'] = $out; $c['SignCer'] = $cerPath; Save-Cfg $c
     Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $out + '"')
-    $txt = 'Готово. Подписанные файлы: ' + $out + "`r`n`r`nSyswell.exe: " + $s1 + ', WinHelper.ps1: ' + $s2 + '.'
-    if ($selfSigned) { $txt += "`r`n`r`nЭто сертификат вашей школы. Ему доверяют только ПК, где он установлен: при сетевом обслуживании и кнопке «Установить / обновить Syswell на всех ПК» он ставится на каждый компьютер автоматически. В домене его можно также раздать групповой политикой (файл Syswell-сертификат.cer)." }
+    $txt = 'Готово. Подписанные файлы: ' + $out + "`r`n`r`nSupernova.exe: " + $s1 + ', WinHelper.ps1: ' + $s2 + '.'
+    if ($selfSigned) { $txt += "`r`n`r`nЭто сертификат вашей школы. Ему доверяют только ПК, где он установлен: при сетевом обслуживании и кнопке «Установить / обновить Supernova на всех ПК» он ставится на каждый компьютер автоматически. В домене его можно также раздать групповой политикой (файл Supernova-сертификат.cer)." }
     $txt += "`r`n`r`nТеперь по сети будут разноситься подписанные файлы."
     Show-Msg $txt 'Подпись программы'
 }
@@ -49,9 +49,9 @@ function Show-SignDialog {
     $c = Get-Cfg
     $win = New-DarkWindow 'подпись программы' 600 470
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
-    [void]$sp.Children.Add((New-Tb 'Подпись Syswell.exe' 18 '#3DDC84' $true))
+    [void]$sp.Children.Add((New-Tb 'Подпись Supernova.exe' 18 '#3DDC84' $true))
     $t = New-Tb ('Подпись показывает Windows и антивирусу, кто выпустил программу и что файл не изменён.' + "`n`n" +
-        'Сертификат школы (бесплатно): Syswell создаёт свой сертификат и ставит его на все ПК при сетевом обслуживании. Внутри школы программе будут доверять, но на чужих ПК подпись будет «неизвестной».' + "`n`n" +
+        'Сертификат школы (бесплатно): Supernova создаёт свой сертификат и ставит его на все ПК при сетевом обслуживании. Внутри школы программе будут доверять, но на чужих ПК подпись будет «неизвестной».' + "`n`n" +
         'Купленный сертификат (.pfx): от центра сертификации (Sectigo, DigiCert, Certum и др.). Ему доверяют все компьютеры, а SmartScreen перестаёт предупреждать после набора репутации.') 13 '#8C9A93'
     $t.Margin = '0,8,0,14'; [void]$sp.Children.Add($t)
     $cur = 'Сертификат ещё не выбран.'
@@ -67,9 +67,9 @@ function Show-SignDialog {
             $cert = $null; $cc = Get-Cfg
             if ($cc['SignThumb']) { $cert = Get-Item -LiteralPath ('Cert:\CurrentUser\My\' + [string]$cc['SignThumb']) -ErrorAction SilentlyContinue }
             if (-not $cert -or -not $cert.HasPrivateKey -or $cert.Issuer -ne $cert.Subject) {
-                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject ('CN=Syswell (' + $env:USERDOMAIN + ')') -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(10) -HashAlgorithm SHA256
+                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject ('CN=Supernova (' + $env:USERDOMAIN + ')') -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(10) -HashAlgorithm SHA256
             }
-            $win.Close(); Invoke-SignSyswell $cert $true
+            $win.Close(); Invoke-SignSupernova $cert $true
         } catch { Show-Msg ('Не удалось подписать: ' + $_.Exception.Message) '' 'Warning' }
     })
     $b2.Add_Click({
@@ -88,7 +88,7 @@ function Show-SignDialog {
             $ss = ConvertTo-SecureString ([string]$pw.Tag) -AsPlainText -Force
             $cert = @(Import-PfxCertificate -FilePath $od.FileName -CertStoreLocation 'Cert:\CurrentUser\My' -Password $ss -ErrorAction Stop)[0]
             if (-not $cert.HasPrivateKey) { throw 'в файле нет закрытого ключа' }
-            $win.Close(); Invoke-SignSyswell $cert $false
+            $win.Close(); Invoke-SignSupernova $cert $false
         } catch { Show-Msg ('Не удалось использовать сертификат: ' + $_.Exception.Message) '' 'Warning' }
     })
     [void]$win.ShowDialog()
@@ -104,40 +104,120 @@ function Get-TrayCmd {
     return ('conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '" -Tray')
 }
 function Switch-Tray {
-    $on = $null; try { $on = (Get-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch {}
+    $on = $null; try { $on = (Get-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch {}
     if ($on) {
-        Remove-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction SilentlyContinue
+        Remove-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction SilentlyContinue
         Show-Verdict 'info' 'Слежение в фоне выключено. Значок у часов исчезнет после перезагрузки (или закройте его через правый клик: «Выход»).' ''
         return
     }
-    Set-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -Value (Get-TrayCmd)
+    Set-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -Value (Get-TrayCmd)
     if ($script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) { Start-Process -FilePath $script:ExePath -ArgumentList '--tray' }
     else { Start-Process -FilePath 'conhost.exe' -ArgumentList ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '" -Tray') }
-    Show-Verdict 'ok' 'Значок Syswell у часов включён и будет запускаться вместе с Windows. Он тихо следит за местом на диске, состоянием дисков, памятью и перегревом и предупредит, если что-то не так.' ''
+    Show-Verdict 'ok' 'Значок Supernova у часов включён и будет запускаться вместе с Windows. Он тихо следит за местом на диске, состоянием дисков, памятью и перегревом и предупредит, если что-то не так.' ''
 }
 $script:UI.BtnTray.Add_Click({ Switch-Tray })
 
 # ------------------------------------------------------------------------------------
 #  Установка на этот ПК и автообновление
 # ------------------------------------------------------------------------------------
-$script:InstDir = Join-Path $env:LOCALAPPDATA 'Programs\Syswell'
-$script:UninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Syswell'
+$script:InstDir = Join-Path $env:LOCALAPPDATA 'Programs\Supernova'
+$script:UninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Supernova'
 function New-Shortcut([string]$lnk, [string]$target, [string]$arguments = '') {
     $sh = New-Object -ComObject WScript.Shell
-    $l = $sh.CreateShortcut($lnk); $l.TargetPath = $target; $l.Arguments = $arguments; $l.WorkingDirectory = (Split-Path $target); $l.IconLocation = $target + ',0'; $l.Description = 'Syswell'; $l.Save()
+    $l = $sh.CreateShortcut($lnk); $l.TargetPath = $target; $l.Arguments = $arguments; $l.WorkingDirectory = (Split-Path $target); $l.IconLocation = $target + ',0'; $l.Description = 'Supernova'; $l.Save()
+}
+# ------------------------------------------------------------------------------------
+#  Переезд со старого имени Syswell на Supernova (один раз, через несколько секунд после запуска):
+#  ярлыки, значок у часов, задания планировщика и запись «Удаление программ» получают новое имя.
+#  Если программа была установлена в ...\Programs\Syswell, её копия ставится в ...\Programs\Supernova,
+#  а старая папка удаляется при следующем запуске уже новой копии.
+# ------------------------------------------------------------------------------------
+function Invoke-RenameMigration {
+    $mark = Join-Path $env:LOCALAPPDATA 'Supernova\renamed.txt'
+    $oldInst = Join-Path $env:LOCALAPPDATA 'Programs\Syswell'
+    # Старая папка установки: удаляем, когда запущена уже не она.
+    if ((Test-Path -LiteralPath $oldInst) -and -not ($script:ExePath -and $script:ExePath.StartsWith($oldInst, [StringComparison]::OrdinalIgnoreCase))) {
+        if (Test-Path -LiteralPath (Join-Path $script:InstDir 'Supernova.exe')) { Remove-Item -LiteralPath $oldInst -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    if (Test-Path -LiteralPath $mark) { return }
+    $log = New-Object System.Collections.ArrayList
+    $exe = $script:ExePath
+    try {
+        # 1. Установленная копия в старой папке -> новая папка.
+        if ($exe -and $exe.StartsWith($oldInst, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $exe)) {
+            [void](New-Item -ItemType Directory -Force -Path $script:InstDir)
+            $dst = Join-Path $script:InstDir 'Supernova.exe'
+            Copy-Item -LiteralPath $exe -Destination $dst -Force
+            $exe = $dst; [void]$log.Add('программа: ' + $dst)
+            if (Test-Path -LiteralPath $script:UninstKey) { } else {
+                [void](New-Item -Path $script:UninstKey -Force)
+                foreach ($kv in @(@('DisplayName', 'Supernova'), @('DisplayVersion', $script:AppVersion), @('Publisher', 'Supernova'), @('DisplayIcon', $dst), @('InstallLocation', $script:InstDir), @('UninstallString', ('"' + $dst + '" --uninstall')))) { Set-ItemProperty -Path $script:UninstKey -Name $kv[0] -Value $kv[1] }
+                Set-ItemProperty -Path $script:UninstKey -Name 'NoModify' -Value 1 -Type DWord; Set-ItemProperty -Path $script:UninstKey -Name 'NoRepair' -Value 1 -Type DWord
+            }
+        }
+        # 2. Запись «Удаление программ» со старым именем.
+        $oldUn = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Syswell'
+        if (Test-Path -LiteralPath $oldUn) {
+            if (-not (Test-Path -LiteralPath $script:UninstKey)) {
+                [void](New-Item -Path $script:UninstKey -Force)
+                $o = Get-ItemProperty -LiteralPath $oldUn
+                foreach ($pn in 'DisplayVersion', 'DisplayIcon', 'InstallLocation', 'UninstallString', 'NoModify', 'NoRepair') { if ($null -ne $o.$pn) { Set-ItemProperty -Path $script:UninstKey -Name $pn -Value $o.$pn } }
+                Set-ItemProperty -Path $script:UninstKey -Name 'DisplayName' -Value 'Supernova'; Set-ItemProperty -Path $script:UninstKey -Name 'Publisher' -Value 'Supernova'
+                if ($exe) { Set-ItemProperty -Path $script:UninstKey -Name 'DisplayIcon' -Value $exe; Set-ItemProperty -Path $script:UninstKey -Name 'UninstallString' -Value ('"' + $exe + '" --uninstall') }
+            }
+            Remove-Item -LiteralPath $oldUn -Recurse -Force -ErrorAction SilentlyContinue; [void]$log.Add('удаление программ')
+        }
+        # 3. Ярлыки.
+        foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) {
+            if (-not $dir) { continue }
+            $ol = Join-Path $dir 'Syswell.lnk'
+            if (-not (Test-Path -LiteralPath $ol)) { continue }
+            try {
+                $sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($ol)
+                $tgt = [string]$l.TargetPath
+                if ($exe -and ($tgt -eq $script:ExePath -or $tgt -like '*\Syswell\Syswell.exe')) { $tgt = $exe }
+                New-Shortcut (Join-Path $dir 'Supernova.lnk') $tgt ([string]$l.Arguments)
+                Remove-Item -LiteralPath $ol -Force -ErrorAction Stop; [void]$log.Add('ярлык ' + $dir)
+            } catch {}
+        }
+        # 4. Значок у часов.
+        $tr = $null; try { $tr = (Get-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch {}
+        if ($tr) {
+            if ($exe) { $tr = '"' + $exe + '" --tray' }
+            Set-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -Value $tr
+            Remove-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction SilentlyContinue; [void]$log.Add('значок у часов')
+        }
+        # 5. Задания планировщика (еженедельная проверка, сеть).
+        foreach ($pair in @(@('Syswell weekly check', 'Supernova weekly check'), @('Syswell network', 'Supernova network'))) {
+            try {
+                $xml = Export-ScheduledTask -TaskName $pair[0] -ErrorAction Stop
+                if ($exe -and $script:ExePath) { $xml = $xml.Replace($script:ExePath, $exe) }
+                [void](Register-ScheduledTask -TaskName $pair[1] -Xml $xml -Force -ErrorAction Stop)
+                Unregister-ScheduledTask -TaskName $pair[0] -Confirm:$false -ErrorAction SilentlyContinue; [void]$log.Add('задание ' + $pair[1])
+            } catch {}
+        }
+    } catch { [void]$log.Add('ошибка: ' + $_.Exception.Message) }
+    try { [System.IO.File]::WriteAllText($mark, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + ($log -join '; ')) } catch {}
+    if ($log.Count) { try { Append-Log ('Переход на новое имя Supernova: ' + ($log -join ', ') + '.') } catch {} }
+}
+if (-not $Shot -and -not $SelfTest) {
+    $script:RenameTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:RenameTimer.Interval = [TimeSpan]::FromSeconds(6)
+    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); try { Invoke-RenameMigration } catch {} })
+    $script:RenameTimer.Start()
 }
 function Install-Self {
-    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Установка возможна, только когда Syswell запущен через Syswell.exe.' '' 'Information'; return }
+    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Установка возможна, только когда Supernova запущена через Supernova.exe.' '' 'Information'; return }
     [void](New-Item -ItemType Directory -Force -Path $script:InstDir)
-    $dst = Join-Path $script:InstDir 'Syswell.exe'
+    $dst = Join-Path $script:InstDir 'Supernova.exe'
     if ($script:ExePath -ne $dst) { Copy-Item -LiteralPath $script:ExePath -Destination $dst -Force }
-    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Syswell.lnk') $dst
-    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Syswell.lnk') $dst
+    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Supernova.lnk') $dst
+    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Supernova.lnk') $dst
     [void](New-Item -Path $script:UninstKey -Force)
-    foreach ($kv in @(@('DisplayName', 'Syswell'), @('DisplayVersion', $script:AppVersion), @('Publisher', 'Syswell'), @('DisplayIcon', $dst), @('InstallLocation', $script:InstDir), @('UninstallString', ('"' + $dst + '" --uninstall')))) { Set-ItemProperty -Path $script:UninstKey -Name $kv[0] -Value $kv[1] }
+    foreach ($kv in @(@('DisplayName', 'Supernova'), @('DisplayVersion', $script:AppVersion), @('Publisher', 'Supernova'), @('DisplayIcon', $dst), @('InstallLocation', $script:InstDir), @('UninstallString', ('"' + $dst + '" --uninstall')))) { Set-ItemProperty -Path $script:UninstKey -Name $kv[0] -Value $kv[1] }
     Set-ItemProperty -Path $script:UninstKey -Name 'NoModify' -Value 1 -Type DWord; Set-ItemProperty -Path $script:UninstKey -Name 'NoRepair' -Value 1 -Type DWord
     $c = Get-Cfg; $c['AutoUpdate'] = $true; Save-Cfg $c
-    Show-Msg ('Syswell установлен: ' + $script:InstDir + "`r`n`r`nЯрлыки добавлены на рабочий стол и в меню «Пуск». Удалить программу можно в «Параметры > Приложения» как обычную программу.`r`n`r`nАвтообновление включено: при запуске Syswell проверит новую версию и обновится сам (когда у программы есть страница обновлений).") 'Установка'
+    Show-Msg ('Supernova установлена: ' + $script:InstDir + "`r`n`r`nЯрлыки добавлены на рабочий стол и в меню «Пуск». Удалить программу можно в «Параметры > Приложения» как обычную программу.`r`n`r`nАвтообновление включено: при запуске Supernova проверит новую версию и обновится сам (когда у программы есть страница обновлений).") 'Установка'
     if ($script:ExePath -ne $dst) { Start-Process -FilePath $dst; $script:Window.Close() }
 }
 function Get-UpdateUrl { $u = [string](Get-Cfg)['UpdateUrl']; if ($u) { return $u }; return $script:UpdateUrl }
@@ -145,9 +225,9 @@ function Show-InstallDialog {
     $c = Get-Cfg
     $win = New-DarkWindow 'установка и обновления' 600 400
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
-    [void]$sp.Children.Add((New-Tb 'Установка Syswell на этот ПК' 18 '#3DDC84' $true))
-    $inst = Test-Path -LiteralPath (Join-Path $script:InstDir 'Syswell.exe')
-    $t = New-Tb ($(if ($inst) { 'Syswell уже установлен в ' + $script:InstDir + '. Повторная установка обновит его до этой версии.' } else { 'Программа будет скопирована в ' + $script:InstDir + ', появятся ярлыки на рабочем столе и в меню «Пуск», а удалить её можно будет как обычную программу. Права администратора не нужны.' })) 13 '#8C9A93'
+    [void]$sp.Children.Add((New-Tb 'Установка Supernova на этот ПК' 18 '#3DDC84' $true))
+    $inst = Test-Path -LiteralPath (Join-Path $script:InstDir 'Supernova.exe')
+    $t = New-Tb ($(if ($inst) { 'Supernova уже установлен в ' + $script:InstDir + '. Повторная установка обновит его до этой версии.' } else { 'Программа будет скопирована в ' + $script:InstDir + ', появятся ярлыки на рабочем столе и в меню «Пуск», а удалить её можно будет как обычную программу. Права администратора не нужны.' })) 13 '#8C9A93'
     $t.Margin = '0,8,0,12'; [void]$sp.Children.Add($t)
     $bI = New-DlgButton 'Установить' 'BtnGreen'; $bI.Margin = '0,0,0,16'; $bI.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($bI)
     [void]$sp.Children.Add((New-Tb 'Адрес файла с описанием новой версии (version.json на GitHub или любом сайте):' 13))
@@ -165,31 +245,31 @@ $script:UI.BtnInstallSelf.Add_Click({ try { Show-InstallDialog } catch { Show-Ms
 #  Восстановление при загрузке: меню для WinRE / WinPE (когда Windows не запускается)
 # ------------------------------------------------------------------------------------
 $script:RecoveryHowTo = @'
-SYSWELL: ВОССТАНОВЛЕНИЕ, КОГДА WINDOWS НЕ ЗАПУСКАЕТСЯ
+SUPERNOVA: ВОССТАНОВЛЕНИЕ, КОГДА WINDOWS НЕ ЗАПУСКАЕТСЯ
 
 Меню recovery.cmd работает без Windows: в среде восстановления Windows (WinRE),
-с установочной флешки Windows и с загрузочной флешки Syswell (WinPE).
+с установочной флешки Windows и с загрузочной флешки Supernova (WinPE).
 
 ВАРИАНТ 1. Установочная флешка Windows (самый простой)
   1. Загрузите сломанный ПК с установочной флешки Windows 10/11
      (при включении F12, F11, F8 или Esc - выбрать флешку).
   2. На первом экране нажмите Shift+F10 - откроется командная строка.
-  3. Найдите флешку и запустите меню, например:  D:\Syswell\recovery.cmd
+  3. Найдите флешку и запустите меню, например:  D:\Supernova\recovery.cmd
      (если не D:, попробуйте E:, F: ... или введите: wmic logicaldisk get name,volumename).
 
 ВАРИАНТ 2. Среда восстановления самой Windows
   1. Три раза подряд прервите загрузку Windows кнопкой питания, или в Windows:
-     Syswell Pro - «Восстановление при загрузке» - «Перезагрузить в среду восстановления».
+     Supernova Pro - «Восстановление при загрузке» - «Перезагрузить в среду восстановления».
   2. «Поиск и устранение неисправностей» - «Дополнительные параметры» - «Командная строка».
-  3. Запустите: C:\Syswell\recovery.cmd  (в этой среде диск Windows часто называется D:,
-     тогда D:\Syswell\recovery.cmd) или с флешки, как в варианте 1.
+  3. Запустите: C:\Supernova\recovery.cmd  (в этой среде диск Windows часто называется D:,
+     тогда D:\Supernova\recovery.cmd) или с флешки, как в варианте 1.
 
-ВАРИАНТ 3. Загрузочный Syswell Recovery (ISO для Ventoy или флешка) - рекомендуется
+ВАРИАНТ 3. Загрузочный Supernova Recovery (ISO для Ventoy или флешка) - рекомендуется
   1. На исправном ПК запустите make_usb.cmd от имени администратора и выберите 1 (ISO).
      Если Windows ADK нет, он установится сам (нужен интернет, около 4 ГБ).
-  2. Через 10-20 минут на рабочем столе появится Syswell_Recovery.iso.
+  2. Через 10-20 минут на рабочем столе появится Supernova_Recovery.iso.
      Скопируйте его на флешку Ventoy (или запишите через Rufus).
-  3. Загрузите сломанный ПК с флешки: сразу откроется окно Syswell Recovery
+  3. Загрузите сломанный ПК с флешки: сразу откроется окно Supernova Recovery
      с кнопкой «Починить автоматически». Внизу окна выберите, куда сохранять журнал
      и спасённые файлы (по умолчанию на флешку).
 
@@ -200,7 +280,7 @@ SYSWELL: ВОССТАНОВЛЕНИЕ, КОГДА WINDOWS НЕ ЗАПУСКАЕ�
   4 Системные файлы (sfc offline)       9 Спасти личные файлы на флешку
   5 Компоненты Windows (dism offline)   R Полный ремонт: 2, 3, 4, 5
 
-Журнал сохраняется рядом с recovery.cmd: Syswell_recovery_log.txt.
+Журнал сохраняется рядом с recovery.cmd: Supernova_recovery_log.txt.
 '@
 function Write-RecoveryFiles([string]$dir, [bool]$withMaker) {
     [void](New-Item -ItemType Directory -Force -Path $dir)
@@ -215,23 +295,23 @@ function Show-RecoveryDialog {
     $win = New-DarkWindow 'восстановление при загрузке' 640 520
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb 'Когда Windows не запускается' 18 '#3DDC84' $true))
-    $t = New-Tb 'Меню восстановления Syswell работает без Windows: чинит загрузчик, проверяет диск и системные файлы (SFC и DISM без запуска Windows), отменяет зависшие обновления, включает безопасный режим и спасает файлы на флешку. Подготовьте его заранее, пока ПК исправен.' 13 '#8C9A93'
+    $t = New-Tb 'Меню восстановления Supernova работает без Windows: чинит загрузчик, проверяет диск и системные файлы (SFC и DISM без запуска Windows), отменяет зависшие обновления, включает безопасный режим и спасает файлы на флешку. Подготовьте его заранее, пока ПК исправен.' 13 '#8C9A93'
     $t.Margin = '0,8,0,14'; [void]$sp.Children.Add($t)
     $b1 = New-DlgButton 'Записать меню на флешку' 'BtnGreen'; $b1.Margin = '0,0,0,4'; $b1.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b1)
-    $t1 = New-Tb 'Подойдёт любая флешка, лучше установочная флешка Windows 10/11: загрузитесь с неё, нажмите Shift+F10 и запустите Syswell\recovery.cmd.' 12 '#8C9A93'; $t1.Margin = '0,0,0,14'; [void]$sp.Children.Add($t1)
-    $b2 = New-DlgButton 'Создать Syswell Recovery (ISO или флешка)'; $b2.Margin = '0,0,0,4'; $b2.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b2)
-    $t2 = New-Tb 'Свой загрузочный Syswell: окно восстановления открывается само. Файл Syswell_Recovery.iso для Ventoy или запись на флешку. Нужный Windows ADK от Microsoft ставится сам, сборка 10-20 минут.' 12 '#8C9A93'; $t2.Margin = '0,0,0,14'; [void]$sp.Children.Add($t2)
+    $t1 = New-Tb 'Подойдёт любая флешка, лучше установочная флешка Windows 10/11: загрузитесь с неё, нажмите Shift+F10 и запустите Supernova\recovery.cmd.' 12 '#8C9A93'; $t1.Margin = '0,0,0,14'; [void]$sp.Children.Add($t1)
+    $b2 = New-DlgButton 'Создать Supernova Recovery (ISO или флешка)'; $b2.Margin = '0,0,0,4'; $b2.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b2)
+    $t2 = New-Tb 'Свой загрузочный Supernova: окно восстановления открывается само. Файл Supernova_Recovery.iso для Ventoy или запись на флешку. Нужный Windows ADK от Microsoft ставится сам, сборка 10-20 минут.' 12 '#8C9A93'; $t2.Margin = '0,0,0,14'; [void]$sp.Children.Add($t2)
     $b3 = New-DlgButton 'Перезагрузить в среду восстановления'; $b3.Margin = '0,0,0,4'; $b3.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b3)
-    $t3 = New-Tb 'Меню будет скопировано в C:\Syswell. После перезагрузки: «Поиск и устранение неисправностей» - «Дополнительные параметры» - «Командная строка», затем C:\Syswell\recovery.cmd (или D:\Syswell\recovery.cmd).' 12 '#8C9A93'; $t3.Margin = '0,0,0,8'; [void]$sp.Children.Add($t3)
+    $t3 = New-Tb 'Меню будет скопировано в C:\Supernova. После перезагрузки: «Поиск и устранение неисправностей» - «Дополнительные параметры» - «Командная строка», затем C:\Supernova\recovery.cmd (или D:\Supernova\recovery.cmd).' 12 '#8C9A93'; $t3.Margin = '0,0,0,8'; [void]$sp.Children.Add($t3)
     $win.Content = $sp
     $b1.Add_Click({
         $fb = New-Object System.Windows.Forms.FolderBrowserDialog
-        $fb.Description = 'Выберите флешку. Меню будет записано в папку Syswell на ней, остальные файлы не затрагиваются.'
+        $fb.Description = 'Выберите флешку. Меню будет записано в папку Supernova на ней, остальные файлы не затрагиваются.'
         try { $rem = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2' -ErrorAction Stop); if ($rem.Count -gt 0) { $fb.SelectedPath = $rem[0].DeviceID + '\' } } catch {}
         if ($fb.ShowDialog() -ne 'OK') { return }
         $root = [System.IO.Path]::GetPathRoot($fb.SelectedPath)
         try {
-            $d = Join-Path $root 'Syswell'
+            $d = Join-Path $root 'Supernova'
             Write-RecoveryFiles $d $true
             $win.Close()
             Show-Verdict 'ok' ('Меню восстановления записано: ' + $d) 'Как пользоваться - в файле «КАК ПОЛЬЗОВАТЬСЯ.txt» рядом.'
@@ -240,7 +320,7 @@ function Show-RecoveryDialog {
     })
     $b2.Add_Click({
         try {
-            $d = Join-Path $env:LOCALAPPDATA 'Syswell\recovery'
+            $d = Join-Path $env:LOCALAPPDATA 'Supernova\recovery'
             Write-RecoveryFiles $d $true
             Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c "' + (Join-Path $d 'make_usb.cmd') + '"') -Verb RunAs
             $win.Close()
@@ -250,10 +330,10 @@ function Show-RecoveryDialog {
         if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
         if (-not (Confirm-Msg 'Перезагрузить компьютер в среду восстановления Windows? Сохраните открытые документы.')) { return }
         try {
-            Write-RecoveryFiles (Join-Path $env:SystemDrive 'Syswell') $false
+            Write-RecoveryFiles (Join-Path $env:SystemDrive 'Supernova') $false
             $o = & reagentc.exe /boottore 2>&1
             if ($LASTEXITCODE -ne 0) { Show-Msg ('Среда восстановления Windows выключена или повреждена (reagentc: ' + (($o | Out-String).Trim()) + '). Используйте флешку.') '' 'Warning'; return }
-            & shutdown.exe /r /t 5 /c 'Syswell: перезагрузка в среду восстановления'
+            & shutdown.exe /r /t 5 /c 'Supernova: перезагрузка в среду восстановления'
             $win.Close()
         } catch { Show-Msg ('Ошибка: ' + $_.Exception.Message) '' 'Warning' }
     })
@@ -266,12 +346,12 @@ function Start-AutoUpdate {
     if (-not $u -or $c['AutoUpdate'] -eq $false -or -not $script:ExePath) { return }
     $last = [string]$c['LastUpdateCheck']; if ($last -eq (Get-Date).ToString('yyyy-MM-dd')) { return }
     Set-CfgValue 'LastUpdateCheck' (Get-Date).ToString('yyyy-MM-dd')
-    [void](Start-WorkJob -Title 'Проверка обновлений Syswell' -Steps @( (S-Fn 'Invoke-SelfUpdate' @($u, $script:AppVersion, $script:ExePath)) ) -ActionId 'self-update' -NoRestore $true -SkipVerdict $true -OnDone {
+    [void](Start-WorkJob -Title 'Проверка обновлений Supernova' -Steps @( (S-Fn 'Invoke-SelfUpdate' @($u, $script:AppVersion, $script:ExePath)) ) -ActionId 'self-update' -NoRestore $true -SkipVerdict $true -OnDone {
         param($t, $x)
         $d = @(Get-JobData 'UPDATED')
         if ($d.Count -gt 0) {
             $p = $d[0].Split('|')
-            $r = (Show-SwDialog $script:Window (('Syswell обновлён до версии ' + $p[1] + '. Перезапустить программу сейчас?')) $script:AppTitle 'YesNo' 'Question')
+            $r = (Show-SwDialog $script:Window (('Supernova обновлена до версии ' + $p[1] + '. Перезапустить программу сейчас?')) $script:AppTitle 'YesNo' 'Question')
             if ($r -eq 'Yes') { Start-Process -FilePath $script:ExePath; $script:Window.Close() }
         }
     })
@@ -306,7 +386,7 @@ function Show-TelegramDialog {
     $win = New-DarkWindow 'отчёты в Telegram' 600 830
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb 'Отчёты в Telegram' 18 '#3DDC84' $true))
-    $help = New-Tb ('Syswell будет присылать вам в Telegram оценку компьютера после еженедельной проверки и итоги обслуживания сети.' + "`n`n" +
+    $help = New-Tb ('Supernova будет присылать вам в Telegram оценку компьютера после еженедельной проверки и итоги обслуживания сети.' + "`n`n" +
         '1. В Telegram найдите бота @BotFather, отправьте ему /newbot и придумайте имя. Он пришлёт токен (длинная строка с двоеточием).' + "`n" +
         '2. Вставьте токен ниже и напишите своему новому боту любое сообщение, например «привет».' + "`n" +
         '3. Нажмите «Найти мой chat id», затем «Отправить проверку».') 13 '#8C9A93'
@@ -321,7 +401,7 @@ function Show-TelegramDialog {
     $pinSt = 'не задан'; if (Test-BotPinSet) { $pinSt = 'задан, оставьте поле пустым, чтобы не менять' }
     [void]$sp.Children.Add((New-Tb ('PIN-код для опасных команд (перезагрузка, выключение, обслуживание, сообщения), 4-8 цифр: ' + $pinSt) 12 '#8C9A93'))
     $pbPin = New-Object System.Windows.Controls.PasswordBox; $pbPin.Margin = '0,4,0,6'; $pbPin.MaxLength = 8; [void]$sp.Children.Add($pbPin)
-    $bst = 'Бот выключен.'; if ($script:Bot.Run) { $bst = 'Бот работает, пока открыт Syswell на этом ПК. Напишите боту «помощь».'; if ($script:Bot.Err) { $bst = 'Бот: ошибка связи с Telegram: ' + $script:Bot.Err } }
+    $bst = 'Бот выключен.'; if ($script:Bot.Run) { $bst = 'Бот работает, пока открыт Supernova на этом ПК. Напишите боту «помощь».'; if ($script:Bot.Err) { $bst = 'Бот: ошибка связи с Telegram: ' + $script:Bot.Err } }
     $tbBotSt = New-Tb $bst 12 '#8C9A93'; $tbBotSt.Margin = '0,0,0,8'; [void]$sp.Children.Add($tbBotSt)
     $st = New-Tb '' 13 '#E6EFEA'; $st.Margin = '0,4,0,12'; [void]$sp.Children.Add($st)
     $wp = New-Object System.Windows.Controls.WrapPanel
@@ -348,7 +428,7 @@ function Show-TelegramDialog {
     $bTest.Add_Click({
         & $tls
         try {
-            [void](Invoke-RestMethod -Uri ('https://api.telegram.org/bot' + $tbTok.Text.Trim() + '/sendMessage') -Method Post -Body @{ chat_id = $tbChat.Text.Trim(); text = ('Syswell на ' + $env:COMPUTERNAME + ': проверка связи прошла успешно.') } -TimeoutSec 15)
+            [void](Invoke-RestMethod -Uri ('https://api.telegram.org/bot' + $tbTok.Text.Trim() + '/sendMessage') -Method Post -Body @{ chat_id = $tbChat.Text.Trim(); text = ('Supernova на ' + $env:COMPUTERNAME + ': проверка связи прошла успешно.') } -TimeoutSec 15)
             $st.Text = 'Сообщение отправлено. Если оно пришло, нажмите «Сохранить».'
         } catch { $st.Text = 'Не удалось отправить: ' + $_.Exception.Message }
     })
@@ -400,7 +480,7 @@ function Show-ThemeDialog {
     $chBig = New-Object System.Windows.Controls.CheckBox; $chBig.Content = 'Крупный шрифт / Ірі қаріп / Large text'; $chBig.Margin = '0,14,0,4'; $chBig.Foreground = Br '#E6EFEA'; $chBig.IsChecked = [bool]$cc0['BigFont']; [void]$sp.Children.Add($chBig)
     $chVoice = New-Object System.Windows.Controls.CheckBox; $chVoice.Content = 'Озвучивать результаты / Нәтижелерді дауыспен айту / Read results aloud'; $chVoice.Margin = '0,4,0,4'; $chVoice.Foreground = Br '#E6EFEA'; $chVoice.IsChecked = [bool]$cc0['Voice']; [void]$sp.Children.Add($chVoice)
     $chAnim = New-Object System.Windows.Controls.CheckBox; $chAnim.Content = 'Анимация «паутина» / «Өрмек» анимациясы / Web animation'; $chAnim.Margin = '0,4,0,4'; $chAnim.Foreground = Br '#E6EFEA'; $chAnim.IsChecked = ($cc0['Anim'] -ne $false); $chAnim.ToolTip = 'Выключите на слабом компьютере: журнал будет обычным текстом.'; [void]$sp.Children.Add($chAnim)
-    $trayOn = $false; try { $trayOn = [bool](Get-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch {}
+    $trayOn = $false; try { $trayOn = [bool](Get-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch {}
     $chWarn = New-Object System.Windows.Controls.CheckBox; $chWarn.Content = (T 'Предупреждать заранее: диск портится, кончается место, перегрев (значок у часов)'); $chWarn.Margin = '0,4,0,4'; $chWarn.Foreground = Br '#E6EFEA'; $chWarn.IsChecked = $trayOn; [void]$sp.Children.Add($chWarn)
     $chTg = New-Object System.Windows.Controls.CheckBox; $chTg.Content = (T 'Дублировать такие предупреждения в Telegram (если он настроен)'); $chTg.Margin = '22,0,0,4'; $chTg.Foreground = Br '#E6EFEA'; $chTg.IsChecked = ($cc0['TrayTg'] -ne $false); [void]$sp.Children.Add($chTg)
     $note = New-Tb 'Переводятся меню, плитки, кнопки, заголовки и список действий. Подробный журнал команд остаётся как есть.' 12 '#8C9A93'; $note.Margin = '0,12,0,12'; [void]$sp.Children.Add($note)

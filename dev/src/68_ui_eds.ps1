@@ -24,7 +24,7 @@ function Show-EdsDialog {
         $col = '#3DDC84'; if ($left -le 30) { $col = '#F5A524' }; if ($left -lt 0) { $col = '#F87171' }
         $l = New-Tb ($e.Name + ': ' + (T 'действует до') + ' ' + $e.Until.ToString('dd.MM.yyyy') + ' (' + $left + ' ' + (T 'дн.') + ')') 13 $col; $l.Margin = '0,6,0,0'; [void]$sp.Children.Add($l)
     }
-    $t3 = New-Tb (T 'Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Syswell предупредит за 30 дней значком у часов и при проверке.') 13 '#8C9A93'
+    $t3 = New-Tb (T 'Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Supernova предупредит за 30 дней значком у часов и при проверке.') 13 '#8C9A93'
     $t3.Margin = '0,8,0,6'; [void]$sp.Children.Add($t3)
     $c0 = Get-Cfg
     $row = New-Object System.Windows.Controls.WrapPanel

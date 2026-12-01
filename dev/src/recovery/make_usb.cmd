@@ -1,13 +1,13 @@
 @echo off
-rem Syswell Recovery: загрузочный ISO или флешка с окном Syswell Recovery (основа: WinPE от Microsoft).
+rem Supernova Recovery: загрузочный ISO или флешка с окном Supernova Recovery (основа: WinPE от Microsoft).
 rem Нужны: права администратора и Windows ADK с надстройкой WinPE (если их нет, ставятся сами через winget).
 rem Исходник в UTF-8; при сборке файл перекодируется в CP866.
 chcp 866 >nul
 setlocal EnableExtensions EnableDelayedExpansion
-title Syswell Recovery: сборка ISO и флешки
+title Supernova Recovery: сборка ISO и флешки
 set "ME=%~dp0"
 rem Без вопросов: make_usb.cmd /iso ["путь\к\файлу.iso"]  (для автоматической сборки)
-set "PAUSE=pause" & set "AUTO=" & set "ISO=%USERPROFILE%\Desktop\Syswell_Recovery.iso"
+set "PAUSE=pause" & set "AUTO=" & set "ISO=%USERPROFILE%\Desktop\Supernova_Recovery.iso"
 if /i "%~1"=="/iso" (
   set "AUTO=1" & set "PAUSE=rem"
   if not "%~2"=="" set "ISO=%~f2"
@@ -44,18 +44,18 @@ if not exist "%ME%recovery.cmd" (echo Рядом с этим файлом нет
 if not exist "%ME%recovery.hta" (echo Рядом с этим файлом нет recovery.hta. & %PAUSE% & exit /b 1)
 
 call "%ADK%\Deployment Tools\DandISetEnv.bat" >nul
-set "WORK=%SystemDrive%\SyswellPE"
+set "WORK=%SystemDrive%\SupernovaPE"
 set "OC=%WinPERoot%\amd64\WinPE_OCs"
 
 echo.
 echo  ==============================================================
-echo   SYSWELL RECOVERY: ЗАГРУЗОЧНЫЙ ISO И ФЛЕШКА
+echo   SUPERNOVA RECOVERY: ЗАГРУЗОЧНЫЙ ISO И ФЛЕШКА
 echo  ==============================================================
-echo   После загрузки сразу открывается окно Syswell Recovery:
+echo   После загрузки сразу открывается окно Supernova Recovery:
 echo   загрузчик, CHKDSK, SFC, DISM, безопасный режим, спасение файлов.
 echo   Сборка занимает 10-20 минут.
 echo.
-echo   1. Создать файл Syswell_Recovery.iso ^(для Ventoy, Rufus, виртуальной машины^)
+echo   1. Создать файл Supernova_Recovery.iso ^(для Ventoy, Rufus, виртуальной машины^)
 echo   2. Записать сразу на флешку ^(флешка будет ОТФОРМАТИРОВАНА^)
 echo.
 set "MODE="
@@ -102,25 +102,25 @@ if exist "%OC%\ru-ru\lp.cab" (
   dism /Image:"%WORK%\mount" /Set-InputLocale:0409:00000409;0419:00000419 >nul
 )
 
-echo  [4/5] Добавляю окно Syswell Recovery и автозапуск...
-md "%WORK%\mount\Syswell" 2>nul
-copy /y "%ME%recovery.cmd" "%WORK%\mount\Syswell\recovery.cmd" >nul
-copy /y "%ME%recovery.hta" "%WORK%\mount\Syswell\recovery.hta" >nul
+echo  [4/5] Добавляю окно Supernova Recovery и автозапуск...
+md "%WORK%\mount\Supernova" 2>nul
+copy /y "%ME%recovery.cmd" "%WORK%\mount\Supernova\recovery.cmd" >nul
+copy /y "%ME%recovery.hta" "%WORK%\mount\Supernova\recovery.hta" >nul
 rem Команда syswell: открыть окно. Берётся копия с флешки ^(если есть^), иначе из образа.
 set "SC=%WORK%\mount\Windows\System32\syswell.cmd"
 >"%SC%" echo @echo off
 >>"%SC%" echo set "SWR="
->>"%SC%" echo for %%%%D in ^(C D E F G H I J K L M N O P Q R S T U V W Y Z^) do if exist %%%%D:\Syswell\recovery.hta if exist %%%%D:\Syswell\recovery.cmd if not defined SWR set "SWR=%%%%D:\Syswell"
->>"%SC%" echo if not defined SWR set "SWR=X:\Syswell"
+>>"%SC%" echo for %%%%D in ^(C D E F G H I J K L M N O P Q R S T U V W Y Z^) do if exist %%%%D:\Supernova\recovery.hta if exist %%%%D:\Supernova\recovery.cmd if not defined SWR set "SWR=%%%%D:\Supernova"
+>>"%SC%" echo if not defined SWR set "SWR=X:\Supernova"
 >>"%SC%" echo if exist "%%SystemRoot%%\System32\mshta.exe" ^(start "" mshta.exe "%%SWR%%\recovery.hta"^) else ^(call "%%SWR%%\recovery.cmd"^)
 set "SN=%WORK%\mount\Windows\System32\startnet.cmd"
 >"%SN%" echo wpeinit
 >>"%SN%" echo wpeutil UpdateBootInfo
 >>"%SN%" echo call syswell.cmd
->>"%SN%" echo echo Syswell Recovery. Open the window again: syswell
-md "%WORK%\media\Syswell" 2>nul
-copy /y "%ME%recovery.cmd" "%WORK%\media\Syswell\recovery.cmd" >nul
-copy /y "%ME%recovery.hta" "%WORK%\media\Syswell\recovery.hta" >nul
+>>"%SN%" echo echo Supernova Recovery. Open the window again: syswell
+md "%WORK%\media\Supernova" 2>nul
+copy /y "%ME%recovery.cmd" "%WORK%\media\Supernova\recovery.cmd" >nul
+copy /y "%ME%recovery.hta" "%WORK%\media\Supernova\recovery.hta" >nul
 
 dism /Unmount-Image /MountDir:"%WORK%\mount" /Commit >nul
 if errorlevel 1 (echo Ошибка сохранения образа. & %PAUSE% & exit /b 1)
@@ -136,8 +136,8 @@ echo.
 if "%MODE%"=="2" (echo  Готово. Флешка %USB% готова.) else (echo  Готово. Файл: %ISO%. Скопируйте его на флешку Ventoy.)
 echo.
 echo  Как пользоваться: вставьте флешку в сломанный ПК, при включении нажмите клавишу
-echo  выбора загрузки ^(обычно F12, F11, F8 или Esc^) и выберите флешку ^(в Ventoy: Syswell_Recovery^).
-echo  Окно Syswell Recovery откроется само. Журнал и спасённые файлы пишутся в папку Syswell
+echo  выбора загрузки ^(обычно F12, F11, F8 или Esc^) и выберите флешку ^(в Ventoy: Supernova_Recovery^).
+echo  Окно Supernova Recovery откроется само. Журнал и спасённые файлы пишутся в папку Supernova
 echo  на диске, выбранном внизу окна ^(по умолчанию на флешке^).
 rd /s /q "%WORK%" 2>nul
 %PAUSE%

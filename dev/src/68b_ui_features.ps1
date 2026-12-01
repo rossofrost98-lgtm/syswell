@@ -30,7 +30,7 @@ try {
     # Пользователь видит, что экран сняли.
     if (-not $quiet) { try {
         $ni = New-Object System.Windows.Forms.NotifyIcon; $ni.Icon = [System.Drawing.SystemIcons]::Information; $ni.Visible = $true
-        $ni.ShowBalloonTip(5000, 'Syswell', 'Администратор сделал снимок экрана этого компьютера.', 'Info'); Start-Sleep -Seconds 6; $ni.Dispose()
+        $ni.ShowBalloonTip(5000, 'Supernova', 'Администратор сделал снимок экрана этого компьютера.', 'Info'); Start-Sleep -Seconds 6; $ni.Dispose()
     } catch {} }
     $f
 } catch {
@@ -53,23 +53,23 @@ $script:ShotSb = {
     $share = '\\' + $ip + '\C$'
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $rd = $share + '\ProgramData\Syswell\shot'
+    $rd = $share + '\ProgramData\Supernova\shot'
     $cred = @(); if ($user) { $cred = @('/u', $user, '/p', $pass) }
     try {
         if (Test-Path -LiteralPath $rd) { Remove-Item -Path ($rd + '\*') -Force -ErrorAction SilentlyContinue }
         [void](New-Item -ItemType Directory -Force -Path $rd -ErrorAction Stop)
         [IO.File]::WriteAllText($rd + '\user.ps1', $userPs, $utf)
         $run = @'
-$d = 'C:\ProgramData\Syswell\shot'
+$d = 'C:\ProgramData\Supernova\shot'
 & icacls.exe $d /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
 $a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $d + '\user.ps1" -dir "' + $d + '"')
 $p = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
-Register-ScheduledTask -TaskName 'Syswell shot' -Action $a -Principal $p -Settings $s -Force | Out-Null
-Start-ScheduledTask -TaskName 'Syswell shot'
+Register-ScheduledTask -TaskName 'Supernova shot' -Action $a -Principal $p -Settings $s -Force | Out-Null
+Start-ScheduledTask -TaskName 'Supernova shot'
 for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; if (@(Get-ChildItem -LiteralPath $d -Include '*.jpg', 'err_*.txt' -Recurse -ErrorAction SilentlyContinue).Count) { break } }
 Start-Sleep -Seconds 7
-Unregister-ScheduledTask -TaskName 'Syswell shot' -Confirm:$false -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName 'Supernova shot' -Confirm:$false -ErrorAction SilentlyContinue
 if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyContinue).Count) {
     $who = @(Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.UserName } | Where-Object { $_ })
     if (-not $who.Count) { [IO.File]::WriteAllText($d + '\none.txt', 'на этом ПК сейчас никто не вошёл в Windows') }
@@ -79,10 +79,10 @@ if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyCo
 '@
         [IO.File]::WriteAllText($rd + '\run.ps1', $run, $utf)
     } catch { [void](& net.exe use $share /delete /y 2>&1); return ('ERR|' + $_.Exception.Message) }
-    $ca = @('/create', '/s', $ip) + $cred + @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell shotrun', '/tr', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Syswell\shot\run.ps1', '/rl', 'highest', '/f')
+    $ca = @('/create', '/s', $ip) + $cred + @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova shotrun', '/tr', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Supernova\shot\run.ps1', '/rl', 'highest', '/f')
     $o = & schtasks.exe @ca 2>&1
     if ($LASTEXITCODE -ne 0) { [void](& net.exe use $share /delete /y 2>&1); return ('ERR|' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $o = & schtasks.exe @(@('/run', '/s', $ip) + $cred + @('/tn', 'Syswell shotrun')) 2>&1
+    $o = & schtasks.exe @(@('/run', '/s', $ip) + $cred + @('/tn', 'Supernova shotrun')) 2>&1
     $res = 'ERR|ПК не прислал снимок за минуту'
     for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep -Seconds 1
@@ -92,13 +92,13 @@ if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyCo
         if (Test-Path -LiteralPath $n) { $res = 'ERR|' + [IO.File]::ReadAllText($n); break }
     }
     if ($res -like 'ERR|*') { $e = @(Get-ChildItem -LiteralPath $rd -Filter 'err_*.txt' -ErrorAction SilentlyContinue)[0]; if ($e) { $res = 'ERR|' + [IO.File]::ReadAllText($e.FullName) } }
-    [void](& schtasks.exe @(@('/delete', '/s', $ip) + $cred + @('/tn', 'Syswell shotrun', '/f')) 2>&1)
+    [void](& schtasks.exe @(@('/delete', '/s', $ip) + $cred + @('/tn', 'Supernova shotrun', '/f')) 2>&1)
     Start-Sleep -Seconds 8
     Remove-Item -LiteralPath $rd -Recurse -Force -ErrorAction SilentlyContinue
     [void](& net.exe use $share /delete /y 2>&1)
     return $res
 }
-$script:ShotDir = Join-Path $env:LOCALAPPDATA 'Syswell\shots'
+$script:ShotDir = Join-Path $env:LOCALAPPDATA 'Supernova\shots'
 $script:ShotJobs = New-Object System.Collections.ArrayList
 function Get-ShotFile([string]$ip) {
     [void](New-Item -ItemType Directory -Force -Path $script:ShotDir)
@@ -189,7 +189,7 @@ function Start-BotShot($p, [string]$chat) {
     if ($ip -notmatch '^\d+\.\d+\.\d+\.\d+$') { Send-BotMsg $chat 'Снимок экрана можно сделать только для одного ПК: напишите его имя или IP, например «экран ПК-05».'; return }
     Send-BotMsg $chat ('Снимаю экран ' + $p.Label + '. Это займёт до минуты.')
     $own = Get-BotOwner
-    if ($own -and $p.From -and $p.From -ne $own) { Send-BotMsg $own ('Syswell: пользователь ' + $p.From + ' сделал снимок экрана ' + $p.Label + '.') }
+    if ($own -and $p.From -and $p.From -ne $own) { Send-BotMsg $own ('Supernova: пользователь ' + $p.From + ' сделал снимок экрана ' + $p.Label + '.') }
     Start-NetShot $ip @{ Kind = 'bot'; Chat = $chat; Label = $p.Label }
 }
 
@@ -249,7 +249,7 @@ function Show-DebloatDialog {
     $win = New-DarkWindow (T 'Реклама и мусор Windows') 600 470
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb (T 'Убрать рекламу и мусор Windows') 18 '#3DDC84' $true))
-    $d = New-Tb (T 'Syswell удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».') 13 '#9FB5A8'; $d.Margin = '0,6,0,12'; [void]$sp.Children.Add($d)
+    $d = New-Tb (T 'Supernova удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».') 13 '#9FB5A8'; $d.Margin = '0,6,0,12'; [void]$sp.Children.Add($d)
     $cbs = @{}
     foreach ($o in @(@('a', 'Игры и рекламные приложения, реклама в «Пуске», Проводнике и на экране блокировки', $true), @('t', 'Советы, подсказки и «Давайте завершим настройку»', $true), @('c', 'Copilot (помощник Microsoft с ИИ)', $false), @('r', 'Recall (Windows 11: делает снимки экрана для поиска)', $false))) {
         $cb = New-Object System.Windows.Controls.CheckBox; $cb.Content = (T $o[1]); $cb.IsChecked = $o[2]; $cb.Margin = '0,4,0,4'; [void]$sp.Children.Add($cb); $cbs[$o[0]] = $cb
@@ -298,7 +298,7 @@ function Initialize-Features22 {
         $b = New-Object System.Windows.Controls.Button; $b.Content = (T 'Ключи BitLocker'); $b.ToolTip = (T 'Ключи восстановления BitLocker, собранные с ПК при обслуживании'); try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
         [void](Add-AfterElement $ui.BtnNetHistory $b); $ui['BtnNetBlKeys'] = $b
         $b.Add_Click({
-            $f = Join-Path $env:LOCALAPPDATA 'Syswell\Ключи BitLocker\Ключи BitLocker.csv'
+            $f = Join-Path $env:LOCALAPPDATA 'Supernova\Ключи BitLocker\Ключи BitLocker.csv'
             if (Test-Path -LiteralPath $f) { Start-Process explorer.exe ('/select,"' + $f + '"') } else { Show-Msg (T 'Ключей пока нет: они собираются при сетевом обслуживании с ПК, где диск зашифрован BitLocker.') '' }
         })
     }

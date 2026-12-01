@@ -40,7 +40,8 @@ function Find-MoveCopies {
     $found = New-Object System.Collections.ArrayList
     $roots = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady } | ForEach-Object { $_.Name }) + @([Environment]::GetFolderPath('Desktop'))
     foreach ($r in $roots) {
-        foreach ($d in @(Get-ChildItem -LiteralPath $r -Directory -Filter 'Syswell-*' -ErrorAction SilentlyContinue)) {
+        # Копии прежних версий назывались Syswell-..., их тоже находим.
+        foreach ($d in @(Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Supernova-*' -or $_.Name -like 'Syswell-*' })) {
             if (Test-Path -LiteralPath (Join-Path $d.FullName 'syswell-move.json')) { [void]$found.Add($d) }
         }
     }
@@ -69,7 +70,7 @@ function Start-MoveSave([string]$dest, [string[]]$what) {
     })
 }
 function Start-MoveRestore([string]$dir, [string[]]$what) {
-    if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Show-Msg (T 'Выберите папку с копией Syswell (Syswell-Переезд-...).') '' 'Warning'; return $false }
+    if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Show-Msg (T 'Выберите папку с копией Supernova (Supernova-Переезд-...).') '' 'Warning'; return $false }
     if ($what.Count -eq 0) { Show-Msg (T 'Отметьте хотя бы один пункт.') '' 'Warning'; return $false }
     return [bool](Start-WorkJob -Title (T 'Переезд: возврат') -Steps @( (S-Fn 'Invoke-MoveRestore' @($dir, ($what -join ','))) ) -NeedAdmin $true -Risk 'medium' -Warn (T 'Будут добавлены драйверы и сети Wi-Fi, файлы вернутся в папки пользователя (более новые файлы не перезаписываются).'))
 }
@@ -82,7 +83,7 @@ function Show-MoveDialog {
     $root = New-Object System.Windows.Controls.DockPanel; $root.Margin = '20'
     $head = New-Object System.Windows.Controls.StackPanel; [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb (T 'Переезд на новую Windows') 18 '#3DDC84' $true))
-    $tb = New-Tb (T 'Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Syswell и верните всё одной кнопкой.') 13 '#9FB5A8'; $tb.Margin = '0,6,0,12'; [void]$head.Children.Add($tb)
+    $tb = New-Tb (T 'Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Supernova и верните всё одной кнопкой.') 13 '#9FB5A8'; $tb.Margin = '0,6,0,12'; [void]$head.Children.Add($tb)
     $tabs = New-Object System.Windows.Controls.StackPanel; $tabs.Orientation = 'Horizontal'; $tabs.Margin = '0,0,0,12'
     $bSave = New-DlgButton (T '1. Сохранить перед переустановкой') 'BtnGreen'; $bSave.Margin = '0,0,8,0'
     $bBack = New-DlgButton (T '2. Вернуть после переустановки'); $bBack.Margin = '0'
@@ -136,7 +137,7 @@ function Show-MoveDialog {
     $st.FillBack = {
         $s = $script:Mv; $s.RList.Children.Clear(); $s.RChecks = @{}
         $i = $s.Cmb2.SelectedIndex
-        if ($i -lt 0 -or $i -ge $s.Copies.Count) { [void]$s.RList.Children.Add((New-Tb (T 'Копия не найдена. Подключите флешку или диск с папкой Syswell-Переезд-... и нажмите «Другая папка...».') 13 '#F5A524')); return }
+        if ($i -lt 0 -or $i -ge $s.Copies.Count) { [void]$s.RList.Children.Add((New-Tb (T 'Копия не найдена. Подключите флешку или диск с папкой Supernova-Переезд-... и нажмите «Другая папка...».') 13 '#F5A524')); return }
         $dir = [string]$s.Copies[$i]; $s.Src = $dir
         $have = Get-MoveCopyParts $dir
         $names = @{}; foreach ($it in $script:MoveItems) { $names[$it[0]] = $it[1] }; foreach ($f in Get-UiMoveFolders) { $names[$f[0]] = $f[1] }
@@ -164,9 +165,9 @@ function Show-MoveDialog {
     })
     $bPick2.Add_Click({
         $s = $script:Mv
-        $fd = New-Object System.Windows.Forms.FolderBrowserDialog; $fd.Description = (T 'Папка с копией Syswell-Переезд-...')
+        $fd = New-Object System.Windows.Forms.FolderBrowserDialog; $fd.Description = (T 'Папка с копией Supernova-Переезд-...')
         if ($fd.ShowDialog() -eq 'OK') {
-            if (-not (Test-Path -LiteralPath (Join-Path $fd.SelectedPath 'syswell-move.json'))) { Show-Msg (T 'В этой папке нет копии Syswell. Выберите папку Syswell-Переезд-...') '' 'Warning'; return }
+            if (-not (Test-Path -LiteralPath (Join-Path $fd.SelectedPath 'syswell-move.json'))) { Show-Msg (T 'В этой папке нет копии Supernova. Выберите папку Supernova-Переезд-...') '' 'Warning'; return }
             $s.Copies = @($s.Copies) + @($fd.SelectedPath); [void]$s.Cmb2.Items.Add($fd.SelectedPath); $s.Cmb2.SelectedIndex = $s.Cmb2.Items.Count - 1
         }
     })

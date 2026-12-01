@@ -2,7 +2,7 @@
 // Каждая строка журнала становится узлом с подписью и связывается с предыдущей: видно, что выполняется по очереди.
 // Чем больше шагов, тем больше паутина (и выше полоса). Фоновые точки плавают и цепляются за ближайшие узлы,
 // по связям бегут импульсы, курсор мягко притягивает точки.
-// Рисуется в OnRender, без тысяч WPF-элементов. Компилируется Add-Type в фоне при старте Syswell. Синтаксис C# 5.
+// Рисуется в OnRender, без тысяч WPF-элементов. Компилируется Add-Type в фоне при старте Supernova. Синтаксис C# 5.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,7 +10,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace SyswellUi
+namespace SupernovaUi
 {
     public class WebView : FrameworkElement
     {

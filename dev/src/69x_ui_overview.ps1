@@ -106,7 +106,7 @@ function Update-Overview {
 }
 
 # --- Последние действия: что запускалось и чем закончилось (файл recent.json) ---
-$script:RecentFile = Join-Path $env:LOCALAPPDATA 'Syswell\recent.json'
+$script:RecentFile = Join-Path $env:LOCALAPPDATA 'Supernova\recent.json'
 function Get-RecentActions {
     try {
         if (Test-Path -LiteralPath $script:RecentFile) {
@@ -216,15 +216,15 @@ $script:MetTimer.Interval = [TimeSpan]::FromMilliseconds(2000)
 $script:MetTimer.Add_Tick({ if ($script:UI.P_Overview.Visibility -eq 'Visible' -and $script:Window.WindowState -ne 'Minimized') { try { Update-Metrics } catch {} } })
 $script:Window.Add_ContentRendered({ try { Update-Metrics } catch {}; $script:MetTimer.Start() })
 
-# --- Живой фон «туманность»: класс компилируется вместе с «паутиной» (src/web/SyswellWeb.cs) ---
+# --- Живой фон «туманность»: класс компилируется вместе с «паутиной» (src/web/SupernovaWeb.cs) ---
 $script:Aurora = $null
 $script:AuroraBoot = New-Object System.Windows.Threading.DispatcherTimer
 $script:AuroraBoot.Interval = [TimeSpan]::FromMilliseconds(200)
 $script:AuroraBoot.Add_Tick({
-    if ('SyswellUi.Nebula' -as [type]) {
+    if ('SupernovaUi.Nebula' -as [type]) {
         $script:AuroraBoot.Stop()
         try {
-            $a = New-Object SyswellUi.Nebula
+            $a = New-Object SupernovaUi.Nebula
             $a.Light = ($script:Theme -eq 'light')
             $a.Animate = ($script:AnimOn -ne $false)
             $a.Opacity = 0.0

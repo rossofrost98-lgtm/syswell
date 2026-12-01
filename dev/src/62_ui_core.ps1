@@ -119,9 +119,9 @@ if ($script:Lang -ne 'ru') { try { Set-ActionsLang } catch {} }
 
 [xml]$xamlDoc = $script:Xaml
 $xmlReader = New-Object System.Xml.XmlNodeReader $xamlDoc
-# Своя группа на панели задач: без этого Windows показывает значок powershell.exe, а не Syswell.
+# Своя группа на панели задач: без этого Windows показывает значок powershell.exe, а не Supernova.
 # Компиляция C# при каждом запуске занимает до секунды, поэтому готовая библиотека
-# сохраняется в %LOCALAPPDATA%\Syswell\cache и со второго запуска просто загружается.
+# сохраняется в %LOCALAPPDATA%\Supernova\cache и со второго запуска просто загружается.
 # Имя пользователя на любом языке: пути с буквами не из латиницы компилятору C# (Add-Type) отдаём
 # в коротком виде 8.3 (C:\Users\9B4F~1\...). Если короткого имени нет, кэш не используется.
 function Get-AsciiPath([string]$p) {
@@ -133,7 +133,7 @@ try { foreach ($v in 'TEMP', 'TMP') { $tv = [Environment]::GetEnvironmentVariabl
 function Get-TypeCachePath([string]$name, [string]$code) {
     $md5 = [System.Security.Cryptography.MD5]::Create()
     $h = ([BitConverter]::ToString($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($code))) -replace '-', '').Substring(0, 12)
-    $dir = Join-Path $env:LOCALAPPDATA 'Syswell\cache'
+    $dir = Join-Path $env:LOCALAPPDATA 'Supernova\cache'
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
     $dir = Get-AsciiPath $dir; if (-not $dir) { return $null }
     return (Join-Path $dir ($name + '_' + $h + '.dll'))
@@ -148,7 +148,7 @@ $script:LoadCachedType = {
     }
     $p = @{ ErrorAction = 'Stop' }
     if ($refs) { $p['ReferencedAssemblies'] = $refs }
-    if ($isMember) { $p['Namespace'] = 'Syswell'; $p['Name'] = 'Shell'; $p['MemberDefinition'] = $code } else { $p['TypeDefinition'] = $code }
+    if ($isMember) { $p['Namespace'] = 'Supernova'; $p['Name'] = 'Shell'; $p['MemberDefinition'] = $code } else { $p['TypeDefinition'] = $code }
     if ($dll) {
         try { Add-Type @p -OutputAssembly $dll -OutputType Library } catch { $dll = $null }
         if ($dll -and -not ($typeName -as [type]) -and (Test-Path -LiteralPath $dll)) { try { Add-Type -Path $dll -ErrorAction Stop } catch {} }
@@ -160,14 +160,14 @@ $script:LoadCachedType = {
 $script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size);'
 try {
     $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
-    [void](& $script:LoadCachedType 'Syswell.Shell' $dllShell $script:ShellCs $null $true)
-    [void][Syswell.Shell]::SetCurrentProcessExplicitAppUserModelID('Syswell.App')
+    [void](& $script:LoadCachedType 'Supernova.Shell' $dllShell $script:ShellCs $null $true)
+    [void][Supernova.Shell]::SetCurrentProcessExplicitAppUserModelID('Supernova.App')
     # Чёткий текст на любом мониторе: программа сама масштабируется под каждый экран (Per-Monitor v2),
     # а не растягивается Windows картинкой (из-за этого шрифт был размыт на втором мониторе с другим масштабом).
     # Работает в паре с переключателем DoNotScaleForDpiChanges=false в начале программы.
     $script:DpiMode = 'system'
-    try { if ([Syswell.Shell]::SetProcessDpiAwarenessContext([IntPtr](-4))) { $script:DpiMode = 'pmv2' } } catch {}
-    if ($script:DpiMode -eq 'system') { try { if ([Syswell.Shell]::SetProcessDpiAwareness(2) -eq 0) { $script:DpiMode = 'pm' } } catch {} }
+    try { if ([Supernova.Shell]::SetProcessDpiAwarenessContext([IntPtr](-4))) { $script:DpiMode = 'pmv2' } } catch {}
+    if ($script:DpiMode -eq 'system') { try { if ([Supernova.Shell]::SetProcessDpiAwareness(2) -eq 0) { $script:DpiMode = 'pm' } } catch {} }
 } catch {}
 Mark-Boot 'shell'
 # Тёмная полоса заголовка окна (Windows 10 20H1+ и 11) в тёмной теме, чтобы окно не выглядело белым сверху.
@@ -175,8 +175,8 @@ function Set-DarkTitleBar($win) {
     if ($script:Theme -eq 'light') { return }
     try {
         $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
-        $v = 1; if ([Syswell.Shell]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) -ne 0) { [void][Syswell.Shell]::DwmSetWindowAttribute($h, 19, [ref]$v, 4) }
-        $c = 0x00090A04; [void][Syswell.Shell]::DwmSetWindowAttribute($h, 35, [ref]$c, 4)
+        $v = 1; if ([Supernova.Shell]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) -ne 0) { [void][Supernova.Shell]::DwmSetWindowAttribute($h, 19, [ref]$v, 4) }
+        $c = 0x00090A04; [void][Supernova.Shell]::DwmSetWindowAttribute($h, 35, [ref]$c, 4)
     } catch {}
 }
 # Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.
@@ -314,7 +314,7 @@ function Invoke-NextStep([string]$aid, [string]$checkTitle = '') {
     if ($aid -eq 'ui:clean') { Start-CleanScan; return }
     if ($aid -eq 'ui:eds') { Show-EdsDialog; return }
     if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)); return }
-    # Исправление из списка проверки: после него Syswell проверяет ещё раз и честно говорит, ушла ли проблема.
+    # Исправление из списка проверки: после него Supernova проверяет ещё раз и честно говорит, ушла ли проблема.
     if ($checkTitle -and $aid -ne 'reboot-now') { $script:FixBefore = @($checkTitle); $script:RecheckAfterJob = $true }
     Invoke-FixAction $aid
     if (-not ($script:Job -and -not $script:Job.Done)) { $script:FixBefore = $null; $script:RecheckAfterJob = $false }
@@ -397,7 +397,7 @@ function Process-Line([string]$s) {
 }
 
 # ------------------------------------------------------------------------------------
-#  Анимация «паутина» (src/web/SyswellWeb.cs): компилируется в фоне, чтобы не тормозить запуск.
+#  Анимация «паутина» (src/web/SupernovaWeb.cs): компилируется в фоне, чтобы не тормозить запуск.
 #  Если ещё не готова или не скомпилировалась - просто нет анимации, работа идёт как обычно.
 # ------------------------------------------------------------------------------------
 $script:WebView = $null
@@ -405,16 +405,16 @@ try {
     $script:WebRs = [runspacefactory]::CreateRunspace(); $script:WebRs.Open()
     $script:WebPs = [powershell]::Create(); $script:WebPs.Runspace = $script:WebRs
     $dllWeb = $null; try { $dllWeb = Get-TypeCachePath 'web' $script:WebCs } catch {}
-    [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SyswellUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
+    [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SupernovaUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
     $script:WebH = $script:WebPs.BeginInvoke()
 } catch {}
 # Журнал-паутина: создаётся, как только анимация скомпилировалась; уже написанные строки переносятся в неё.
 $script:AnimOn = ($script:UiCfg['Anim'] -ne $false)
 function Enable-WebLog {
     if ($null -ne $script:WebView -or -not $script:AnimOn) { return }
-    if (-not ('SyswellUi.WebView' -as [type])) { return }
+    if (-not ('SupernovaUi.WebView' -as [type])) { return }
     try {
-        $v = New-Object SyswellUi.WebView
+        $v = New-Object SupernovaUi.WebView
         # Высота журнала растёт со строками: короткая проверка - низкая полоса, длинная задача - до 230 px, дальше прокрутка.
         $v.LogMode = $true; $v.Fill = $true; $v.MinH = 96; $v.MaxH = 4000; $v.Height = [double]::NaN
         $v.Top = 16; $v.MaxSteps = 3000
@@ -434,9 +434,9 @@ function New-WebLogBox([double]$height, [string[]]$lines) {
     $g = New-Object System.Windows.Controls.Grid
     $g.Height = $height; $g.Background = Br '#030504'; $g.ClipToBounds = $true
     $box = @{ Host = $g; View = $null; Tb = $null }
-    if ($script:AnimOn -and ('SyswellUi.WebView' -as [type])) {
+    if ($script:AnimOn -and ('SupernovaUi.WebView' -as [type])) {
         try {
-            $v = New-Object SyswellUi.WebView
+            $v = New-Object SupernovaUi.WebView
             $v.LogMode = $true; $v.Fill = $true; $v.Height = [double]::NaN; $v.Top = 16; $v.MaxSteps = 3000
             $v.Accent = (Br '#3DDC84').Color; $v.TextColor = (Br '#E6EFEA').Color
             foreach ($l in $lines) { $v.AddNode([string]$l) }
@@ -473,7 +473,7 @@ function Stop-WebAnim {
 $script:WebBoot = New-Object System.Windows.Threading.DispatcherTimer
 $script:WebBoot.Interval = [TimeSpan]::FromMilliseconds(150)
 $script:WebBoot.Add_Tick({
-    if ('SyswellUi.WebView' -as [type]) { $script:WebBoot.Stop(); Enable-WebLog }
+    if ('SupernovaUi.WebView' -as [type]) { $script:WebBoot.Stop(); Enable-WebLog }
     elseif ($script:WebH -and $script:WebH.IsCompleted) { $script:WebBoot.Stop() }
 })
 if ($script:AnimOn) { $script:WebBoot.Start() }

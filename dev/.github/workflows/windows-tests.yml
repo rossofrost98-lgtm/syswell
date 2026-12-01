@@ -1,6 +1,6 @@
-# Автотесты Syswell на настоящей Windows (GitHub Actions, windows-latest, Windows PowerShell 5.1).
+# Автотесты Supernova на настоящей Windows (GitHub Actions, windows-latest, Windows PowerShell 5.1).
 # Запускаются при каждом push и pull request. Результат: зелёная или красная галочка у коммита,
-# а также собранные Syswell.exe и WinHelper.ps1 во вкладке Actions -> запуск -> Artifacts.
+# а также собранные Supernova.exe и WinHelper.ps1 во вкладке Actions -> запуск -> Artifacts.
 name: Windows tests
 
 on:
@@ -36,7 +36,7 @@ jobs:
 
       - name: Window loads in every theme and language (-SelfTest)
         run: |
-          $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
+          $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
           $fail = 0
           foreach ($combo in @('dark|ru', 'light|ru', 'dark|en', 'dark|kk', 'light|kk')) {
@@ -54,10 +54,10 @@ jobs:
           & .\tests\Run-Tests.ps1
           exit $LASTEXITCODE
 
-      - name: Build Syswell.exe
+      - name: Build Supernova.exe
         run: |
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-          & $csc /nologo /target:winexe /optimize+ /win32icon:exe\Syswell.ico /resource:dist\WinHelper.ps1,Syswell.ps1 /out:dist\Syswell.exe exe\SyswellLauncher.cs
+          & $csc /nologo /target:winexe /optimize+ /win32icon:exe\Supernova.ico /resource:dist\WinHelper.ps1,Supernova.ps1 /out:dist\Supernova.exe exe\SupernovaLauncher.cs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload build and test results
@@ -66,6 +66,6 @@ jobs:
         with:
           name: syswell-build
           path: |
-            dist\Syswell.exe
+            dist\Supernova.exe
             dist\WinHelper.ps1
             tests\results\

@@ -17,8 +17,8 @@ foreach ($g in $grpsR) { [void]$script:UI.CmbRGroup.Items.Add($g) }
 $script:UI.CmbRGroup.SelectedIndex = 0
 
 Update-CatCount
-$script:Window.Title = $script:AppTitle + ' ' + $script:AppVersion
-$script:UI.TbAppVersionFooter.Text = 'Syswell ' + $script:AppVersion + '  ' + [char]0x2022 + '  Windows 10/11'
+$script:Window.Title = 'Supernova Engine ' + $script:AppVersion + '  ·  Advanced System Optimization & Repair'
+$script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + '  ' + [char]0x2022 + '  Windows 10/11'
 # Сначала показываем окно, а сведения о системе и список исправлений Pro
 # заполняем сразу после первой отрисовки: так окно появляется заметно быстрее.
 $script:StartupDone = $false
@@ -38,10 +38,10 @@ $script:Window.Add_ContentRendered({
     if (-not $Shot) { try { Start-AutoUpdate } catch {} }
     Append-Log ('Окно открылось через ' + $shownMs + ' мс после запуска, подготовка вкладок ' + $sw.ElapsedMilliseconds + ' мс.')
     Mark-Boot 'shown'
-    $exeMs = -1; try { $t0 = [long]$env:SYSWELL_T0; if ($t0 -gt 0) { $exeMs = [int](([DateTime]::UtcNow.Ticks - $t0) / 10000) } } catch {}
-    Write-SpeedLog ('запуск: от Syswell.exe ' + $exeMs + ' мс; окно ' + $shownMs + ' мс; до скрипта ' + $script:BootPre + ' мс; этапы: ' + ($script:BootMarks -join ', ') + '; вкладки ' + $sw.ElapsedMilliseconds + ' мс; режим ' + $script:Mode)
+    $exeMs = -1; try { $t0 = [long]$env:SUPERNOVA_T0; if ($t0 -gt 0) { $exeMs = [int](([DateTime]::UtcNow.Ticks - $t0) / 10000) } } catch {}
+    Write-SpeedLog ('запуск: от Supernova.exe ' + $exeMs + ' мс; окно ' + $shownMs + ' мс; до скрипта ' + $script:BootPre + ' мс; этапы: ' + ($script:BootMarks -join ', ') + '; вкладки ' + $sw.ElapsedMilliseconds + ' мс; режим ' + $script:Mode)
     # Сигнал запускателю: окно этой версии открылось (иначе после обновления он вернёт прошлую).
-    try { [System.IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'Syswell\started.ok'), $script:AppVersion) } catch {}
+    try { [System.IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'Supernova\started.ok'), $script:AppVersion) } catch {}
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] {
         if ($Shot) { return }
         try { Show-WhatsNew } catch {}
@@ -52,12 +52,12 @@ $script:Window.Add_ContentRendered({
 
 # Окно «Что нового» один раз после обновления (при первой установке не показывается).
 function Show-WhatsNew {
-    # Была неудачная новая версия и Syswell вернул эту: сказать об этом один раз.
-    $rbf = Join-Path $env:LOCALAPPDATA 'Syswell\update_rollback.txt'
+    # Была неудачная новая версия и Supernova вернула эту: сказать об этом один раз.
+    $rbf = Join-Path $env:LOCALAPPDATA 'Supernova\update_rollback.txt'
     if (Test-Path -LiteralPath $rbf) {
         $rb = @([System.IO.File]::ReadAllText($rbf) -split "`n"); Remove-Item -LiteralPath $rbf -Force -ErrorAction SilentlyContinue
-        Append-Log ('Обновление до ' + $rb[0].Trim() + ' не запустилось, Syswell вернул версию ' + $script:AppVersion + '.')
-        [void](Show-SwDialog $script:Window ((T 'Новая версия Syswell') + ' ' + $rb[0].Trim() + ' ' + (T 'не запустилась, поэтому возвращена прошлая версия') + ' ' + $script:AppVersion + '.' + "`r`n`r`n" + (T 'Эту версию Syswell больше предлагать не будет, дождитесь следующей.')) (T 'Обновление отменено') 'OK' 'Warning')
+        Append-Log ('Обновление до ' + $rb[0].Trim() + ' не запустилось, Supernova вернула версию ' + $script:AppVersion + '.')
+        [void](Show-SwDialog $script:Window ((T 'Новая версия Supernova') + ' ' + $rb[0].Trim() + ' ' + (T 'не запустилась, поэтому возвращена прошлая версия') + ' ' + $script:AppVersion + '.' + "`r`n`r`n" + (T 'Эту версию Supernova больше предлагать не будет, дождитесь следующей.')) (T 'Обновление отменено') 'OK' 'Warning')
     }
     $c = Get-Cfg
     $last = [string]$c['LastVersion']
@@ -65,7 +65,7 @@ function Show-WhatsNew {
     Set-CfgValue 'LastVersion' $script:AppVersion
     if (-not $last -or -not $script:WhatsNew) { return }
     $txt = Get-WhatsNewText $last; if (-not $txt) { return }
-    [void](Show-SwDialog $script:Window ((T 'Syswell обновлён') + ': ' + $last + ' ' + [char]0x2192 + ' ' + $script:AppVersion + "`r`n`r`n" + $txt) (T 'Что нового') 'OK' 'Information')
+    [void](Show-SwDialog $script:Window ((T 'Supernova обновлена') + ': ' + $last + ' ' + [char]0x2192 + ' ' + $script:AppVersion + "`r`n`r`n" + $txt) (T 'Что нового') 'OK' 'Information')
 }
 
 $script:Window.Add_Closing({

@@ -1,6 +1,6 @@
 ﻿<#
 =====================================================================================
-  SYSWELL 2.0 beta (файл WinHelper.ps1)
+  SUPERNOVA 2.0 beta (файл WinHelper.ps1)
   Исправление ошибок Windows 10/11, диагностика дисков, принтеры, установка
   программ через winget. Интерфейс: WPF (встроен в Windows, ничего ставить не нужно).
 
@@ -30,14 +30,14 @@ if (-not $RemoteJob -and [System.Threading.Thread]::CurrentThread.GetApartmentSt
     exit
 }
 
-# Замер скорости запуска: этапы пишутся в %LOCALAPPDATA%\Syswell\speed.txt.
+# Замер скорости запуска: этапы пишутся в %LOCALAPPDATA%\Supernova\speed.txt.
 $script:BootSw = [System.Diagnostics.Stopwatch]::StartNew()
 $script:BootPre = -1; try { $script:BootPre = [int]((Get-Date) - [System.Diagnostics.Process]::GetCurrentProcess().StartTime).TotalMilliseconds } catch {}
 $script:BootMarks = New-Object System.Collections.ArrayList
 function Mark-Boot([string]$n) { [void]$script:BootMarks.Add($n + ' ' + $script:BootSw.ElapsedMilliseconds) }
 function Write-SpeedLog([string]$line) {
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Syswell\speed.txt'
+        $f = Join-Path $env:LOCALAPPDATA 'Supernova\speed.txt'
         if ((Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).Length -gt 200KB) { Remove-Item -LiteralPath $f -Force }
         [System.IO.File]::AppendAllText($f, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $script:AppVersion + ' ' + $line + "`r`n")
     } catch {}
@@ -50,12 +50,12 @@ Mark-Boot 'wpf'
 # ------------------------------------------------------------------------------------
 #  Глобальные значения
 # ------------------------------------------------------------------------------------
-$script:AppTitle   = 'Syswell'
+$script:AppTitle   = 'Supernova'
 $script:AppVersion = '2.3.0'
 # Адрес файла с описанием последней версии (JSON: {"version":"2.1","url":"https://...","notes":"..."}).
 # Пусто, пока у программы нет страницы для скачивания (например, на GitHub).
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'
-# Путь к Syswell.exe, если программа запущена через него (exe передаёт -ExePath).
+# Путь к Supernova.exe, если программа запущена через него (exe передаёт -ExePath).
 $script:ExePath    = $ExePath
 $script:LogDir     = Join-Path $env:LOCALAPPDATA 'WinHelper\logs'
 try { [void](New-Item -ItemType Directory -Force -Path $script:LogDir -ErrorAction Stop) } catch { $script:LogDir = $env:TEMP }
@@ -67,10 +67,17 @@ $script:Job        = $null
 $script:Timer      = $null
 
 # ------------------------------------------------------------------------------------
-#  Настройки программы (%LOCALAPPDATA%\Syswell\settings.json): тема, язык, сеть, Telegram.
+#  Настройки программы (%LOCALAPPDATA%\Supernova\settings.json): тема, язык, сеть, Telegram.
 #  Пароль хранится зашифрованным средствами Windows (DPAPI): расшифровать его может только этот пользователь на этом ПК.
 # ------------------------------------------------------------------------------------
-$script:CfgPath = Join-Path $env:LOCALAPPDATA 'Syswell\settings.json'
+# Программа раньше называлась Syswell: её папка с настройками и журналами переезжает в Supernova (один раз).
+try {
+    $oldData = Join-Path $env:LOCALAPPDATA 'Syswell'; $newData = Join-Path $env:LOCALAPPDATA 'Supernova'
+    if ((Test-Path -LiteralPath $oldData) -and -not (Test-Path -LiteralPath $newData)) {
+        try { [System.IO.Directory]::Move($oldData, $newData) } catch { Copy-Item -LiteralPath $oldData -Destination $newData -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+} catch {}
+$script:CfgPath = Join-Path $env:LOCALAPPDATA 'Supernova\settings.json'
 function Get-Cfg {
     $h = @{}
     try {
@@ -89,7 +96,7 @@ function Save-Cfg($h) {
 }
 function Set-CfgValue([string]$k, $v) { $c = Get-Cfg; $c[$k] = $v; Save-Cfg $c }
 # Срок ЭЦП (Казахстан): сертификаты НУЦ в хранилище Windows (ключи на токенах) и дата, которую человек указал сам.
-# Файл ключа .p12 без пароля не прочитать, поэтому его срок Syswell один раз спрашивает в окне «ЭЦП».
+# Файл ключа .p12 без пароля не прочитать, поэтому его срок Supernova один раз спрашивает в окне «ЭЦП».
 function Get-EdsExpiry {
     $r = New-Object System.Collections.ArrayList
     $rx = '(?i)ҰЛТТЫҚ КУӘЛАНДЫРУШЫ|НАЦИОНАЛЬНЫЙ УДОСТОВЕРЯЮЩИЙ|NATIONAL CERTIFICATION AUTHORITY|KISC|\bNCA\b'
