@@ -522,7 +522,7 @@
         </LinearGradientBrush>
       </Rectangle.Fill>
     </Rectangle>
-    <!-- Живое северное сияние (SyswellUi.Aurora), появляется, когда анимация скомпилировалась -->
+    <!-- Живой фон «туманность» (SyswellUi.Nebula), появляется, когда анимация скомпилировалась -->
     <ContentControl x:Name="AuroraHost" Grid.ColumnSpan="2" IsHitTestVisible="False" Focusable="False"/>
     <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False">
       <Rectangle.Fill>

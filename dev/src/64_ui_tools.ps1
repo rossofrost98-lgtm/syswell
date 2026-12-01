@@ -168,11 +168,11 @@ function Set-WebBackground($win, $content) {
         foreach ($st in @(@('#071311', 0), @('#040A09', 0.55), @('#030706', 1))) { $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Br $st[0]).Color, $st[1]))) }
         $bg.Fill = $lg; [void]$g.Children.Add($bg)
     } catch {}
-    if ('SyswellUi.Aurora' -as [type]) {
+    if ('SyswellUi.Nebula' -as [type]) {
         try {
-            $au = New-Object SyswellUi.Aurora
+            $au = New-Object SyswellUi.Nebula
             $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
-            if ($au.Light) { $au.Opacity = 0.45 } else { $au.Opacity = 0.92 }
+            if ($au.Light) { $au.Opacity = 0.5 } else { $au.Opacity = 1.0 }
             [void]$g.Children.Add($au)
             [void]$g.Children.Add($content)
             $win.Content = $g

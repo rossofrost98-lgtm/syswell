@@ -216,22 +216,22 @@ $script:MetTimer.Interval = [TimeSpan]::FromMilliseconds(2000)
 $script:MetTimer.Add_Tick({ if ($script:UI.P_Overview.Visibility -eq 'Visible' -and $script:Window.WindowState -ne 'Minimized') { try { Update-Metrics } catch {} } })
 $script:Window.Add_ContentRendered({ try { Update-Metrics } catch {}; $script:MetTimer.Start() })
 
-# --- Живой фон «северное сияние»: класс компилируется вместе с «паутиной» (src/web/SyswellWeb.cs) ---
+# --- Живой фон «туманность»: класс компилируется вместе с «паутиной» (src/web/SyswellWeb.cs) ---
 $script:Aurora = $null
 $script:AuroraBoot = New-Object System.Windows.Threading.DispatcherTimer
 $script:AuroraBoot.Interval = [TimeSpan]::FromMilliseconds(200)
 $script:AuroraBoot.Add_Tick({
-    if ('SyswellUi.Aurora' -as [type]) {
+    if ('SyswellUi.Nebula' -as [type]) {
         $script:AuroraBoot.Stop()
         try {
-            $a = New-Object SyswellUi.Aurora
+            $a = New-Object SyswellUi.Nebula
             $a.Light = ($script:Theme -eq 'light')
             $a.Animate = ($script:AnimOn -ne $false)
             $a.Opacity = 0.0
             $script:UI.AuroraHost.Content = $a
             $script:Aurora = $a
             # Плавное появление, чтобы фон не «мигнул».
-            $to = 0.92; if ($a.Light) { $to = 0.45 }
+            $to = 1.0; if ($a.Light) { $to = 0.5 }
             $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
             $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
         } catch {}

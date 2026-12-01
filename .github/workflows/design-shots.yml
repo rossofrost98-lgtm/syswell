@@ -33,7 +33,7 @@ jobs:
         run: |
           Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase, System.Xaml
           Add-Type -TypeDefinition ([IO.File]::ReadAllText((Resolve-Path src\web\SyswellWeb.cs))) -ReferencedAssemblies PresentationCore, PresentationFramework, WindowsBase, System.Xaml
-          Write-Host ('types ok: ' + [bool]('SyswellUi.Sphere' -as [type]))
+          Write-Host ('types ok: ' + [bool]('SyswellUi.Nebula' -as [type]))
       - name: Screen 1920x1080
         continue-on-error: true
         run: |
