@@ -228,6 +228,8 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
 # сохраняет каждый в PNG и закрывает программу. Нужен для проверки внешнего вида на Windows без человека.
 function Save-WindowShot([string]$path, $w = $null) {
     if (-not $w) { $w = $script:Window }; $el = $w.Content
+    # SUPERNOVA_SHOT_SCALE=2: снимок в двойном разрешении (для видео и презентаций).
+    $sc = 1.0; try { if ($env:SUPERNOVA_SHOT_SCALE) { $sc = [double]$env:SUPERNOVA_SHOT_SCALE } } catch {}
     $wd = [int][Math]::Ceiling($el.ActualWidth); $ht = [int][Math]::Ceiling($el.ActualHeight)
     $dv = New-Object System.Windows.Media.DrawingVisual
     $dc = $dv.RenderOpen()
@@ -235,7 +237,7 @@ function Save-WindowShot([string]$path, $w = $null) {
     if (-not $script:ShotClear) { $dc.DrawRectangle($w.Background, $null, $r) }
     $dc.DrawRectangle((New-Object System.Windows.Media.VisualBrush $el), $null, $r)
     $dc.Close()
-    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap $wd, $ht, 96, 96, ([System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap ([int]($wd * $sc)), ([int]($ht * $sc)), (96 * $sc), (96 * $sc), ([System.Windows.Media.PixelFormats]::Pbgra32)
     $rtb.Render($dv)
     $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
     $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
