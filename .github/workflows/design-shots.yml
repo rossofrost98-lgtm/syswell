@@ -24,13 +24,29 @@ jobs:
           Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase, System.Xaml
           Add-Type -TypeDefinition ([IO.File]::ReadAllText((Resolve-Path src\web\SyswellWeb.cs))) -ReferencedAssemblies PresentationCore, PresentationFramework, WindowsBase, System.Xaml
           Write-Host ('types ok: ' + [bool]('SyswellUi.Sphere' -as [type]))
+      - name: Screen 1920x1080
+        continue-on-error: true
+        run: |
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class Res {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+            public struct DEVMODE { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName; public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput; public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName; public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency, dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight; }
+            [DllImport("user32.dll")] public static extern int EnumDisplaySettings(string d, int m, ref DEVMODE dm);
+            [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int f);
+            public static int Set(int w, int h) { DEVMODE dm = new DEVMODE(); dm.dmSize = (short)Marshal.SizeOf(dm); EnumDisplaySettings(null, -1, ref dm); dm.dmPelsWidth = w; dm.dmPelsHeight = h; dm.dmFields = 0x80000 | 0x100000; return ChangeDisplaySettings(ref dm, 1); }
+          }
+          '@
+          Write-Host ('ChangeDisplaySettings: ' + [Res]::Set(1920, 1080))
+          Add-Type -AssemblyName System.Windows.Forms
+          Write-Host ('screen: ' + [System.Windows.Forms.Screen]::PrimaryScreen.Bounds)
       - name: Shots
         run: |
           $out = Join-Path $PWD 'shots'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-          $pages = 'Simple,Home,Fix,Disks,Net,Winget'
+          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget'
           foreach ($combo in @('dark|ru', 'light|ru')) {
             $t, $l = $combo.Split('|')
             [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), ('{"Theme":"' + $t + '","Lang":"' + $l + '","TourDone2":true,"LastVersion":"x"}'))
@@ -40,6 +56,16 @@ jobs:
             if (-not $p.WaitForExit(120000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }
           }
           Get-ChildItem -Recurse $out | ForEach-Object { Write-Host $_.FullName $_.Length }
+      - name: SelfTest
+        if: always()
+        continue-on-error: true
+        run: |
+          $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
+          [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), '{"Theme":"dark","Lang":"ru","TourDone2":true}')
+          $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File dist\WinHelper.ps1 -SelfTest 2>&1 | Out-String)
+          Write-Host $out
+          Get-Content (Join-Path $cfgDir 'selftest.txt') -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('ST ' + $_) }
+          if ($out -notmatch 'SelfTest OK') { exit 1 }
       - name: Dump shots to log (JPEG, base64)
         if: always()
         run: |

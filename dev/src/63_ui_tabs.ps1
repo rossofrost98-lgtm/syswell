@@ -51,6 +51,7 @@ function Start-QuickDiag {
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
+        try { Add-RecentAction (T 'Проверка системы завершена') $(if ($bad -gt 0) { 'bad' } elseif ($warn -gt 0) { 'warn' } else { 'ok' }) } catch {}
         if (Show-FixResult) { return }
         # В простом режиме оценка и список уже на карточке «Результаты проверки»: плашка внизу её только дублирует.
         if ($script:Mode -eq 'simple') { Hide-Verdict; return }
@@ -962,12 +963,15 @@ $script:UI.BtnReport.Add_Click({ New-BugReport })
 $script:Panels = @{
     Simple = $script:UI.P_Simple; Home = $script:UI.P_Home; Fix = $script:UI.P_Fix; Disks = $script:UI.P_Disks; Print = $script:UI.P_Print
     Winget = $script:UI.P_Winget; Err = $script:UI.P_Err; WinR = $script:UI.P_WinR; Net = $script:UI.P_Net
+    Overview = $script:UI.P_Overview; Tools = $script:UI.P_Tools; Log = $script:UI.P_Log
 }
 $script:Loaded = @{}
 $script:UI.Nav.Add_SelectionChanged({
     $sel = $script:UI.Nav.SelectedItem
     if ($null -eq $sel) { return }
     $tag = [string]$sel.Tag
+    # «Диагностика» в меню: в простом режиме это простой помощник, в Pro - главная Pro со всеми плитками.
+    if ($tag -eq 'Diag') { if ($script:Mode -eq 'pro') { $tag = 'Home' } else { $tag = 'Simple' } }
     foreach ($k in @($script:Panels.Keys)) {
         if ($k -eq $tag) { $script:Panels[$k].Visibility = 'Visible' } else { $script:Panels[$k].Visibility = 'Collapsed' }
     }
@@ -979,6 +983,7 @@ $script:UI.Nav.Add_SelectionChanged({
                 'Print'  { Refresh-Printers; Refresh-Drivers }
                 'Winget' { Update-WingetState; Update-CatCount }
                 'Home'   { if ($script:StartupDone -and -not $script:HomeReady) { $script:HomeReady = $true; Update-HomeInfo } }
+                'Overview' { try { Update-Overview } catch {} }
                 'Fix'    { if (-not $script:FixReady) { $script:FixReady = $true; Build-FixList } }
                 'Net'    { try { Update-NetSchedText } catch {}; if (-not $script:NetAutoRun -and -not $script:UI.TbNetIps.Text.Trim() -and -not ($script:Job -and -not $script:Job.Done)) { Start-NetAutoScan } }
             }
@@ -987,7 +992,7 @@ $script:UI.Nav.Add_SelectionChanged({
 })
 
 function Set-NavTo([string]$key) {
-    if ($script:Mode -eq 'simple' -and $key -ne 'Simple') {
+    if ($script:Mode -eq 'simple' -and $key -notin @('Simple', 'Overview', 'Diag', 'Tools', 'Log')) {
         Set-AppMode 'pro'
     }
     foreach ($item in $script:UI.Nav.Items) {

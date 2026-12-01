@@ -14,12 +14,43 @@ foreach ($pair in @(
     '#2A0F0F=#FDEAEA', '#0C1F14=#E1F2E8', '#A3E635=#5E8F0A', '#22D3EE=#0E8FA6', '#38BDF8=#0B7FB8', '#0EA5E9=#0B7FB8')) {
     $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
 }
+# Светлая тема для цветов, которых нет в таблице (дизайн 2026, в том числе полупрозрачные #AARRGGBB):
+# тёмные фоны становятся светлыми, светлый текст - тёмным, яркие акценты остаются как есть.
+function Convert-ToLightColor([string]$rgb) {
+    $r = [Convert]::ToInt32($rgb.Substring(0, 2), 16) / 255.0; $g = [Convert]::ToInt32($rgb.Substring(2, 2), 16) / 255.0; $b = [Convert]::ToInt32($rgb.Substring(4, 2), 16) / 255.0
+    $mx = [Math]::Max($r, [Math]::Max($g, $b)); $mn = [Math]::Min($r, [Math]::Min($g, $b)); $l = ($mx + $mn) / 2
+    $h = 0.0; $s = 0.0
+    if ($mx -ne $mn) {
+        $d = $mx - $mn; $s = $(if ($l -gt 0.5) { $d / (2 - $mx - $mn) } else { $d / ($mx + $mn) })
+        if ($mx -eq $r) { $h = ($g - $b) / $d + $(if ($g -lt $b) { 6 } else { 0 }) } elseif ($mx -eq $g) { $h = ($b - $r) / $d + 2 } else { $h = ($r - $g) / $d + 4 }
+        $h = $h / 6
+    }
+    if ($l -lt 0.28) { $l = 0.985 - $l * 0.55; $s = [Math]::Min($s, 0.35) }
+    elseif ($l -gt 0.62 -and $s -lt 0.45) { $l = 1.08 - $l; $s = [Math]::Min($s, 0.3) }
+    elseif ($s -ge 0.45) { $l = [Math]::Max(0.30, $l - 0.14) }
+    else { return $rgb }
+    $q = $(if ($l -lt 0.5) { $l * (1 + $s) } else { $l + $s - $l * $s }); $p = 2 * $l - $q
+    $f = { param($t) if ($t -lt 0) { $t += 1 }; if ($t -gt 1) { $t -= 1 }; if ($t -lt 1 / 6) { return $p + ($q - $p) * 6 * $t }; if ($t -lt 0.5) { return $q }; if ($t -lt 2 / 3) { return $p + ($q - $p) * (2 / 3 - $t) * 6 }; return $p }
+    $o = foreach ($t0 in @(($h + 1 / 3), $h, ($h - 1 / 3))) { [int][Math]::Round(255 * [Math]::Max(0, [Math]::Min(1, (& $f $t0)))) }
+    return ('{0:X2}{1:X2}{2:X2}' -f $o[0], $o[1], $o[2])
+}
+# Цвета прежних версий, которых нет в таблице, в светлой теме не меняются (как раньше).
+foreach ($c0 in @('#030504', '#03140B', '#0B7A3B', '#0B7FB8', '#0E8FA6', '#0F1412', '#13201A', '#138A4A', '#15803D', '#17944F', '#1B3427', '#1E3A2A', '#1F2A44', '#1F9D55', '#1FBF64', '#1FBF68', '#22C55E', '#2BB866', '#2E7D32', '#3B4942', '#47564F', '#4A5952', '#56655E', '#5E6E66', '#5E8F0A', '#65736C', '#66746D', '#6B7488', '#6F8A7C', '#7A4800', '#7F9A8B', '#9AD3B1', '#9FB5A8', '#A86400', '#C0392B', '#C2410C', '#C3CFC8', '#C55A11', '#C62828', '#C9D6CF', '#D2DCD6', '#D3EFDF', '#D9534A', '#D9F7E5', '#DAE3DD', '#DDE3EE', '#E1EDE6', '#E1F2E8', '#E3EBE6', '#E5484D', '#E5C285', '#E8EEEA', '#E8F5EE', '#EEF1F6', '#F3F5F9', '#F3F6F4', '#F3F7F4', '#F7FAF8', '#FDEAEA', '#FFF2D9', '#FFFFFF')) { if (-not $script:LightMap.ContainsKey($c0)) { $script:LightMap[$c0] = $c0 } }
 function Get-ThemeColor([string]$hex) {
-    if ($script:Theme -eq 'light') { $k = $hex.ToUpperInvariant(); if ($script:LightMap.ContainsKey($k)) { return $script:LightMap[$k] } }
+    if ($script:Theme -eq 'light') {
+        $k = $hex.ToUpperInvariant()
+        if ($k.Length -eq 9) {
+            $rgb = '#' + $k.Substring(3)
+            if ($script:LightMap.ContainsKey($rgb)) { return '#' + $k.Substring(1, 2) + $script:LightMap[$rgb].Substring(1) }
+            return '#' + $k.Substring(1, 2) + (Convert-ToLightColor $k.Substring(3))
+        }
+        if ($script:LightMap.ContainsKey($k)) { return $script:LightMap[$k] }
+        if ($k.Length -eq 7) { return '#' + (Convert-ToLightColor $k.Substring(1)) }
+    }
     return $hex
 }
 if ($script:Theme -eq 'light') {
-    $script:Xaml = [regex]::Replace($script:Xaml, '#[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
+    $script:Xaml = [regex]::Replace($script:Xaml, '#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
 }
 # Раздел словаря переводов (например 'kk' или 'actions_en') копируется в словарь $to (ключ -> значение).
 # Ускорение: JavaScriptSerializer разбирает lang.json в разы быстрее, чем ConvertFrom-Json в Windows PowerShell 5.1
@@ -355,7 +386,7 @@ function Enable-WebLog {
     try {
         $v = New-Object SyswellUi.WebView
         # Высота журнала растёт со строками: короткая проверка - низкая полоса, длинная задача - до 230 px, дальше прокрутка.
-        $v.LogMode = $true; $v.Fill = $false; $v.MinH = 96; $v.MaxH = 230; $v.Height = 96
+        $v.LogMode = $true; $v.Fill = $true; $v.MinH = 96; $v.MaxH = 4000; $v.Height = [double]::NaN
         $v.Top = 16; $v.MaxSteps = 3000
         $v.Accent = (Br '#3DDC84').Color
         $v.TextColor = (Br '#E6EFEA').Color
@@ -442,6 +473,8 @@ function Complete-Job {
         $script:RecheckAfterJob = $false
         Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
         Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
+        $script:OvChecking = $false
+        try { Add-RecentAction $j.Title 'stop'; Update-Overview } catch {}
         return
     }
     $v = $j.Verdict
@@ -465,6 +498,11 @@ function Complete-Job {
         $ui.BtnUndoLast.Visibility = 'Collapsed'
     }
     Append-Log ('=== Завершено: ' + $j.Title + ' ===')
+    # «Последние действия» на экране «Обзор».
+    try {
+        $rl = 'info'; if ($null -ne $v) { $rl = [string]$v.Level }
+        if ($j.ActionId -ne 'quick') { Add-RecentAction $j.Title $rl }
+    } catch {}
     if ($null -ne $j.OnDone) {
         try { & $j.OnDone $text $j.Exits } catch { Append-Log ('Ошибка обработки результата: ' + $_.Exception.Message) }
     }

@@ -18,7 +18,7 @@ $script:UI.CmbRGroup.SelectedIndex = 0
 
 Update-CatCount
 $script:Window.Title = $script:AppTitle + ' ' + $script:AppVersion
-$script:UI.TbAppVersionFooter.Text = (T 'Версия') + ' ' + $script:AppVersion
+$script:UI.TbAppVersionFooter.Text = 'Syswell ' + $script:AppVersion + '  ' + [char]0x2022 + '  Windows 10/11'
 # Сначала показываем окно, а сведения о системе и список исправлений Pro
 # заполняем сразу после первой отрисовки: так окно появляется заметно быстрее.
 $script:StartupDone = $false

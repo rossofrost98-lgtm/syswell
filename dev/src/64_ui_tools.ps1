@@ -7,29 +7,45 @@ function Set-AppMode([string]$mode) {
     $script:ModeSw = [System.Diagnostics.Stopwatch]::StartNew()
     if ($mode -ne 'pro') { $mode = 'simple' }
     $script:Mode = $mode
+    # Дизайн 2026: в меню всегда четыре пункта (Обзор, Диагностика, Инструменты, Журнал),
+    # остальные разделы открываются из «Инструментов» (их пункты в меню скрыты, но работают).
     foreach ($item in $ui.Nav.Items) {
-        if (($mode -eq 'pro') -ne ([string]$item.Tag -eq 'Simple')) { $item.Visibility = 'Visible' } else { $item.Visibility = 'Collapsed' }
+        if ([string]$item.Tag -in @('Overview', 'Diag', 'Tools', 'Log')) { $item.Visibility = 'Visible' } else { $item.Visibility = 'Collapsed' }
     }
+    Update-ModeCard
+    $sel = $ui.Nav.SelectedItem
+    $cur = ''; if ($null -ne $sel) { $cur = [string]$sel.Tag }
     if ($mode -eq 'simple') {
         # В простом режиме нет пробного прогона, а точка восстановления перед изменениями создаётся всегда.
         $ui.ChkDryRun.IsChecked = $false
         $ui.ChkRestore.IsChecked = $true
-        $ui.TbModeName.Text = (T 'Режим: простой. Большие кнопки и только безопасные действия.')
-        $ui.BtnMode.Content = (T 'Перейти в режим Pro')
-        $ui.ExpLog.IsExpanded = $false
-        # Сначала снимаем выбор, чтобы переключение раздела сработало даже при повторном выборе.
-        $ui.Nav.SelectedItem = $null
-        foreach ($item in $ui.Nav.Items) { if ([string]$item.Tag -eq 'Simple') { $ui.Nav.SelectedItem = $item } }
     } else {
-        $ui.TbModeName.Text = (T 'Режим: Pro. Доступны все инструменты.')
-        $ui.BtnMode.Content = (T 'Перейти в простой режим')
         # Переход в Pro: результаты проверки из простого режима закрываются, открывается чистая главная Pro.
         $ui.ProChecksCard.Visibility = 'Collapsed'
         try { if (-not ($script:Job -and -not $script:Job.Done)) { Hide-Verdict } } catch {}
         # Точка восстановления перед изменениями: как в настройках («Безопасность»).
         try { if ((Get-Cfg)['RestorePoint'] -eq $false) { $ui.ChkRestore.IsChecked = $false } } catch {}
-        $sel = $ui.Nav.SelectedItem
-        if ($null -eq $sel -or [string]$sel.Tag -eq 'Simple') { foreach ($item in $ui.Nav.Items) { if ([string]$item.Tag -eq 'Home') { $ui.Nav.SelectedItem = $item } } }
+    }
+    # Сначала снимаем выбор, чтобы переключение раздела сработало даже при повторном выборе.
+    $ui.Nav.SelectedItem = $null
+    $to = 'Overview'
+    if ($cur -in @('Diag', 'Tools', 'Log')) { $to = $cur }
+    elseif ($mode -eq 'pro' -and $cur -and $cur -notin @('Simple', 'Home', 'Overview')) { $to = $cur }
+    foreach ($item in $ui.Nav.Items) { if ([string]$item.Tag -eq $to) { $ui.Nav.SelectedItem = $item } }
+}
+# Карточка режима внизу меню: в простом режиме зовёт в Pro, в Pro - обратно в простой.
+function Update-ModeCard {
+    $ui = $script:UI
+    if ($script:Mode -eq 'pro') {
+        $ui.TbLogoSub.Text = 'Pro'
+        $ui.TbModeTitle.Text = (T 'Простой режим')
+        $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.')
+        $ui.BtnMode.Content = (T 'Перейти в простой режим') + ' ' + [char]0x2192
+    } else {
+        $ui.TbLogoSub.Text = (T 'Простой режим')
+        $ui.TbModeTitle.Text = 'Syswell Pro'
+        $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы')
+        $ui.BtnMode.Content = (T 'Перейти в режим Pro') + ' ' + [char]0x2192
     }
 }
 # Переключение режимов мгновенное, без перезапуска программы.
@@ -198,6 +214,9 @@ function Update-Score {
     $ui.TbScore.Foreground = Br $c
     $ui.TbScoreText.Text = $word + ' (проблем: ' + $bad + ', замечаний: ' + $warn + ')'
     if (@(Get-FixAllIds).Count -gt 0) { $ui.BtnFixAll.Visibility = 'Visible' } else { $ui.BtnFixAll.Visibility = 'Collapsed' }
+    # Экран «Обзор»: кольцо и главная карточка показывают настоящую оценку последней проверки.
+    $script:OvChecking = $false
+    try { Save-LastScore $score $bad $warn; Update-Overview } catch {}
     return $score
 }
 function Reset-Score {
@@ -205,6 +224,8 @@ function Reset-Score {
     $script:UI.TbScore.Foreground = Br '#8C9A93'
     $script:UI.TbScoreText.Text = 'Идёт проверка, подождите...'
     $script:UI.BtnFixAll.Visibility = 'Collapsed'
+    $script:OvChecking = $true
+    try { Update-Overview } catch {}
 }
 
 # --- 2. «Исправить всё» ---
