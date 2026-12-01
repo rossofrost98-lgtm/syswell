@@ -276,7 +276,15 @@ if ($Shot) {
             # ui+раздел: окно без фона (прозрачный PNG), чтобы примерить другие фоны.
             # tour+N: шаг N обучения поверх главного окна.
             if ($sp0[0] -ne 'tour' -and $script:Tour) { Stop-Tour }
-            if ($sp0[0] -eq 'fixsum') {
+            if ($sp0[0] -eq 'diagdemo') {
+                # Пример результатов проверки для снимка (простой режим).
+                Set-AppMode 'simple'; Set-NavTo 'Diag'
+                try { $script:dtChecks.Clear() } catch {}
+                foreach ($r in @(@('ok', 'Защитник Windows работает', 'Базы обновлялись 0 дн. назад.', ''), @('warn', 'Временные файлы', 'Можно освободить 3.4 ГБ.', 'temp-clean'), @('ok', 'Диски в порядке', 'SMART: ошибок нет.', ''), @('bad', 'Мало места на диске C:', 'Свободно 6%.', 'temp-clean'), @('ok', 'Интернет работает', 'Ответ за 18 мс.', ''), @('warn', 'Автозагрузка', '12 программ запускаются вместе с Windows.', ''), @('ok', 'Обновления Windows', 'Установлены все важные.', ''), @('ok', 'Принтеры без проблем', 'Служба печати работает.', ''))) { try { Add-CheckRow $r[0] $r[1] $r[2] $r[3] } catch {} }
+                try { [void](Update-Score) } catch {}
+                $script:UI.SimpleResults.Visibility = 'Visible'
+            }
+            elseif ($sp0[0] -eq 'fixsum') {
                 # Пример итога «Исправить всё» для снимка.
                 try { Add-CheckRow 'warn' 'Обновления Windows' 'есть неустановленные обновления' } catch {}
                 $script:LastScore = 91
