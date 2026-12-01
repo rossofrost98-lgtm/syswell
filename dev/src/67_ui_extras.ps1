@@ -200,10 +200,54 @@ function Invoke-RenameMigration {
     try { [System.IO.File]::WriteAllText($mark, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + ($log -join '; ')) } catch {}
     if ($log.Count) { try { Append-Log ('Переход на новое имя Supernova: ' + ($log -join ', ') + '.') } catch {} }
 }
+# Установка «для всех пользователей» старым установщиком (Program Files\Syswell): ярлыки в «Пуске» и на общем рабочем столе,
+# «Удаление программ» и значок у часов в HKLM. Менять их можно только с правами администратора.
+$script:RenamePcScript = @'
+$sh = New-Object -ComObject WScript.Shell
+foreach ($d in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) {
+    if (-not $d) { continue }
+    $ol = Join-Path $d 'Syswell.lnk'
+    if (-not (Test-Path -LiteralPath $ol)) { continue }
+    try {
+        $l = $sh.CreateShortcut($ol); $n = $sh.CreateShortcut((Join-Path $d 'Supernova.lnk'))
+        $n.TargetPath = $l.TargetPath; $n.Arguments = $l.Arguments; $n.WorkingDirectory = $l.WorkingDirectory
+        $n.IconLocation = [string]$l.TargetPath + ',0'; $n.Description = 'Supernova: проверка и исправление Windows'; $n.Save()
+        Remove-Item -LiteralPath $ol -Force
+    } catch {}
+}
+$k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Syswell'
+if (Test-Path -LiteralPath $k) { Set-ItemProperty -LiteralPath $k -Name 'DisplayName' -Value 'Supernova'; Set-ItemProperty -LiteralPath $k -Name 'Publisher' -Value 'Supernova' }
+$r = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+try { $v = (Get-ItemProperty -LiteralPath $r -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray'; Set-ItemProperty -LiteralPath $r -Name 'Supernova tray' -Value $v; Remove-ItemProperty -LiteralPath $r -Name 'Syswell tray' } catch {}
+'@
+function Test-OldPcInstall {
+    foreach ($d in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'Syswell.lnk'))) { return $true } }
+    try { if ((Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Syswell' -ErrorAction Stop).DisplayName -eq 'Syswell') { return $true } } catch {}
+    try { if ($null -ne (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Syswell tray' -ErrorAction Stop)) { return $true } } catch {}
+    return $false
+}
+function Invoke-RenamePcMigration {
+    if (-not (Test-OldPcInstall)) { return }
+    if ($script:IsAdmin) {
+        try { & ([scriptblock]::Create($script:RenamePcScript)); Append-Log 'Переход на новое имя Supernova: ярлыки для всех пользователей и «Удаление программ».' } catch {}
+        return
+    }
+    # Без прав администратора спрашиваем один раз; если отказались, сделаем при запуске от администратора.
+    if ((Get-Cfg)['RenamePcAsked']) { return }
+    Set-CfgValue 'RenamePcAsked' $true
+    $q = (T 'В меню «Пуск» Supernova ещё называется Syswell. Переименовать ярлыки? Windows попросит разрешение.')
+    if ((Show-SwDialog $script:Window $q (T 'Новое имя Supernova') 'YesNo' 'Question') -ne 'Yes') { return }
+    try {
+        $enc = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script:RenamePcScript))
+        $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', $enc) -Verb RunAs -WindowStyle Hidden -PassThru
+        if ($pr) { [void]$pr.WaitForExit(20000) }
+        if (-not (Test-OldPcInstall)) { Append-Log 'Переход на новое имя Supernova: ярлыки для всех пользователей и «Удаление программ».' }
+    } catch {}
+}
 if (-not $Shot -and -not $SelfTest) {
     $script:RenameTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:RenameTimer.Interval = [TimeSpan]::FromSeconds(6)
-    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); try { Invoke-RenameMigration } catch {} })
+    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); try { Invoke-RenameMigration } catch {}; try { Invoke-RenamePcMigration } catch {} })
     $script:RenameTimer.Start()
 }
 function Install-Self {
