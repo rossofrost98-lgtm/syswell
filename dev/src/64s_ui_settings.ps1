@@ -43,7 +43,7 @@ function Get-WhatsNewText([string]$since = '') {
     return ($out -join "`r`n")
 }
 function New-SetRow([string]$title, [string]$sub, $control) {
-    $row = New-Object System.Windows.Controls.Border; $row.BorderBrush = Br '#1E2622'; $row.BorderThickness = '0,0,0,1'; $row.Padding = '0,10'
+    $row = New-Object System.Windows.Controls.Border; $row.BorderBrush = Br '#14FFFFFF'; $row.BorderThickness = '0,0,0,1'; $row.Padding = '0,14'
     $dp = New-Object System.Windows.Controls.DockPanel
     if ($control) { [System.Windows.Controls.DockPanel]::SetDock($control, 'Right'); $control.VerticalAlignment = 'Center'; $control.Margin = '16,0,0,0'; [void]$dp.Children.Add($control) }
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
@@ -125,7 +125,7 @@ function Invoke-SetButton([string]$tag) {
 function Build-SetSection([string]$id) {
     $sp = New-Object System.Windows.Controls.StackPanel
     $title = ($script:SetSections | Where-Object { $_[0] -eq $id } | Select-Object -First 1)[2]
-    $h = New-Tb (T $title) 20 '#3DDC84' $true; $h.Margin = '0,0,0,10'; [void]$sp.Children.Add($h)
+    $h = New-Tb (T $title) 22 '#F2FBF6' $true; $h.Margin = '0,0,0,12'; [void]$sp.Children.Add($h)
     $c = Get-Cfg
     switch ($id) {
         'general' {
@@ -184,40 +184,52 @@ function Build-SetSection([string]$id) {
 function Select-SetSection([string]$id) {
     $s = $script:SetW; if (-not $s) { return }
     $s.Host.Content = (Build-SetSection $id); $s.Host.ScrollToTop()
-    foreach ($b in $s.Nav.Children) { if ($b -is [System.Windows.Controls.Button]) { try { $b.Style = $script:Window.FindResource($(if ([string]$b.Tag -eq $id) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} } }
+    # Выбранный пункт меню отмечается Tag='sel' (стиль NavBtn подсвечивает его, как в главном окне).
+    foreach ($b in $s.Nav.Children) { if ($b -is [System.Windows.Controls.Button]) { if ([string]$b.Uid -eq $id) { $b.Tag = 'sel' } else { $b.Tag = '' } } }
     $s.Cur = $id
 }
 function New-SettingsWindow([string]$section = 'general') {
-    $win = New-DarkWindow (T 'настройки') 900 640
+    $win = New-DarkWindow (T 'настройки') 960 680
     $g = New-Object System.Windows.Controls.Grid
-    $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '230'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
+    $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '244'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
     [void]$g.ColumnDefinitions.Add($c0); [void]$g.ColumnDefinitions.Add($c1)
-    $nb = New-Object System.Windows.Controls.Border; $nb.Background = Br '#050706'; $nb.BorderBrush = Br '#1E2622'; $nb.BorderThickness = '0,0,1,0'
-    $nav = New-Object System.Windows.Controls.StackPanel; $nav.Margin = '12,16,12,12'
-    $hd = New-Object System.Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = '6,0,0,14'
-    $gi = New-Tb ([string][char]0xE713) 18 '#3DDC84' $true; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.Margin = '0,0,8,0'; $gi.VerticalAlignment = 'Center'
-    [void]$hd.Children.Add($gi); [void]$hd.Children.Add((New-Tb (T 'Настройки') 18 '#3DDC84' $true)); [void]$nav.Children.Add($hd)
+    # Левое меню: стеклянная панель, как в главном окне.
+    $nb = New-Object System.Windows.Controls.Border; $nb.Margin = '14,14,0,14'; $nb.CornerRadius = '22'; $nb.BorderThickness = '1'
+    try { $nb.BorderBrush = $script:Window.FindResource('GlassBorder'); $nb.Background = $script:Window.FindResource('GlassBg') } catch { $nb.Background = Br '#C80C1A17' }
+    $nav = New-Object System.Windows.Controls.StackPanel; $nav.Margin = '14,20,14,14'
+    $hd = New-Object System.Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = '6,0,0,22'
+    $gb = New-Object System.Windows.Controls.Border; $gb.Width = 40; $gb.Height = 40; $gb.CornerRadius = '12'; $gb.Margin = '0,0,12,0'
+    try { $gb.Background = $script:Window.FindResource('AccentGrad'); $gb.Effect = $script:Window.FindResource('GlowSoft') } catch { $gb.Background = Br '#22C55E' }
+    $gi = New-Tb ([string][char]0xE713) 18 '#04150C' $true; $gi.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $gi.HorizontalAlignment = 'Center'; $gi.VerticalAlignment = 'Center'
+    $gb.Child = $gi; [void]$hd.Children.Add($gb)
+    $ht = New-Tb (T 'Настройки') 20 '#F2FBF6' $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
+    [void]$nav.Children.Add($hd)
     foreach ($sec in $script:SetSections) {
-        $b = New-Object System.Windows.Controls.Button; try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
-        $b.HorizontalContentAlignment = 'Left'; $b.Margin = '0,0,0,6'; $b.Padding = '10,8'; $b.Tag = $sec[0]
+        $b = New-Object System.Windows.Controls.Button; try { $b.Style = $script:Window.FindResource('NavBtn') } catch {}
+        $b.Margin = '0,0,0,4'; $b.Uid = $sec[0]
         $bp = New-Object System.Windows.Controls.StackPanel; $bp.Orientation = 'Horizontal'
-        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $sec[1]; $ic.FontFamily = 'Segoe MDL2 Assets'; $ic.Width = 24; $ic.VerticalAlignment = 'Center'
+        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $sec[1]; $ic.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $ic.FontSize = 15; $ic.Width = 30; $ic.VerticalAlignment = 'Center'
         $tx = New-Object System.Windows.Controls.TextBlock; $tx.Text = (T $sec[2]); $tx.VerticalAlignment = 'Center'
         [void]$bp.Children.Add($ic); [void]$bp.Children.Add($tx); $b.Content = $bp
-        $b.Add_Click({ Select-SetSection ([string]$this.Tag) })
+        $b.Add_Click({ Select-SetSection ([string]$this.Uid) })
         [void]$nav.Children.Add($b)
     }
     $nb.Child = $nav; [void]$g.Children.Add($nb)
-    $right = New-Object System.Windows.Controls.DockPanel; [System.Windows.Controls.Grid]::SetColumn($right, 1)
-    $rb = New-Object System.Windows.Controls.Border; $rb.Background = Br '#0C1A12'; $rb.BorderBrush = Br '#1D4A31'; $rb.BorderThickness = '0,1,0,0'; $rb.Padding = '20,10'; $rb.Visibility = 'Collapsed'
+    $right = New-Object System.Windows.Controls.DockPanel; [System.Windows.Controls.Grid]::SetColumn($right, 1); $right.Margin = '14,14,14,14'
+    $rb = New-Object System.Windows.Controls.Border; $rb.CornerRadius = '16'; $rb.Margin = '0,12,0,0'; $rb.Padding = '18,10'; $rb.Visibility = 'Collapsed'
+    $rb.Background = Br '#B8123826'; $rb.BorderBrush = Br '#5534D399'; $rb.BorderThickness = '1'
     [System.Windows.Controls.DockPanel]::SetDock($rb, 'Bottom')
     $rdp = New-Object System.Windows.Controls.DockPanel
     $rbtn = New-SetButton 'Перезапустить сейчас' 'restart' 'BtnGreen'; $rbtn.Margin = '12,0,0,0'; [System.Windows.Controls.DockPanel]::SetDock($rbtn, 'Right')
     $rtx = New-Tb (T 'Тема, шрифт и анимация применятся после перезапуска программы.') 13 '#4BE38A'; $rtx.VerticalAlignment = 'Center'
     [void]$rdp.Children.Add($rbtn); [void]$rdp.Children.Add($rtx); $rb.Child = $rdp
     [void]$right.Children.Add($rb)
-    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Padding = '26,20,26,20'
-    [void]$right.Children.Add($sv); [void]$g.Children.Add($right)
+    # Содержимое раздела - в стеклянной карточке.
+    $card = New-Object System.Windows.Controls.Border; $card.CornerRadius = '22'; $card.BorderThickness = '1'; $card.Padding = '6'
+    try { $card.BorderBrush = $script:Window.FindResource('GlassBorder'); $card.Background = $script:Window.FindResource('GlassBg') } catch { $card.Background = Br '#B8102521' }
+    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Padding = '22,18,22,18'
+    $card.Child = $sv
+    [void]$right.Children.Add($card); [void]$g.Children.Add($right)
     $win.Content = $g
     $script:SetW = @{ Win = $win; Host = $sv; Nav = $nav; Restart = $rb; Cur = '' }
     $win.Add_Closed({ $script:SetW = $null })

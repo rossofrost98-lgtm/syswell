@@ -148,7 +148,8 @@ function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     $win.Title = $script:AppTitle + ': ' + $title
     $win.Width = $w; $win.Height = $h
     if ($script:Window -and $script:Window.IsVisible) { $win.WindowStartupLocation = 'CenterOwner'; $win.Owner = $script:Window } else { $win.WindowStartupLocation = 'CenterScreen' }
-    $win.Background = Br '#030504'; $win.Foreground = Br '#E6EFEA'
+    $win.Background = Br '#040A09'; $win.Foreground = Br '#E6EFEA'
+    $win.Add_SourceInitialized({ param($s, $e) Set-DarkTitleBar $s })
     $win.FontFamily = $script:Window.FontFamily; $win.FontSize = $script:Window.FontSize
     try { $win.Icon = $script:Window.Icon } catch {}
     # Тёмные стили кнопок, галочек и списков берём из главного окна.
@@ -160,6 +161,24 @@ function New-DarkWindow([string]$title, [int]$w, [int]$h) {
 # Живая «паутина» на фоне окна (как в окнах-вопросах): видна в пустых местах под содержимым.
 function Set-WebBackground($win, $content) {
     $g = New-Object System.Windows.Controls.Grid; $g.ClipToBounds = $true; $g.Tag = 'swweb'
+    # Дизайн 2026: тёмно-зелёный фон и живое северное сияние, как в главном окне.
+    try {
+        $bg = New-Object System.Windows.Shapes.Rectangle; $bg.IsHitTestVisible = $false
+        $lg = New-Object System.Windows.Media.LinearGradientBrush; $lg.StartPoint = '0,0'; $lg.EndPoint = '1,1'
+        foreach ($st in @(@('#071311', 0), @('#040A09', 0.55), @('#030706', 1))) { $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Br $st[0]).Color, $st[1]))) }
+        $bg.Fill = $lg; [void]$g.Children.Add($bg)
+    } catch {}
+    if ('SyswellUi.Aurora' -as [type]) {
+        try {
+            $au = New-Object SyswellUi.Aurora
+            $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
+            if ($au.Light) { $au.Opacity = 0.45 } else { $au.Opacity = 0.92 }
+            [void]$g.Children.Add($au)
+            [void]$g.Children.Add($content)
+            $win.Content = $g
+            return
+        } catch {}
+    }
     if ($script:AnimOn -ne $false -and ('SyswellUi.WebView' -as [type])) {
         try {
             $v = New-Object SyswellUi.WebView

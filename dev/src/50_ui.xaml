@@ -28,6 +28,7 @@
       <Setter Property="Padding" Value="20"/>
     </Style>
     <Style x:Key="NavPill" TargetType="ListBoxItem">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#9FB3AC"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -42,7 +43,7 @@
               </DockPanel>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pnb" Property="Background" Value="#14FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pnb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter><Setter Property="Foreground" Value="#E6F7EE"/></Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="pnb" Property="Background">
                   <Setter.Value>
@@ -63,6 +64,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnPill" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#03140B"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="FontSize" Value="14"/>
@@ -75,7 +77,7 @@
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pbd" Property="Opacity" Value="0.9"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pbd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="30" ShadowDepth="0" Opacity="0.75"/></Setter.Value></Setter></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="pbd" Property="Opacity" Value="0.75"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="pbd" Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
@@ -84,6 +86,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnFlat" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -103,6 +106,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnIcon" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="0"/>
@@ -156,6 +160,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnBase" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="#15803D"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -169,7 +174,7 @@
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.88"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="18" ShadowDepth="0" Opacity="0.40"/></Setter.Value></Setter></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.70"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.40"/></Trigger>
             </ControlTemplate.Triggers>
@@ -216,6 +221,7 @@
       <Setter Property="Margin" Value="4,3"/>
     </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#A9B8B0"/>
       <Setter Property="Padding" Value="18,12"/>
       <Setter Property="FontSize" Value="14"/>
@@ -227,7 +233,7 @@
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="nb" Property="Background" Value="#0F1A14"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="nb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter></Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="nb" Property="Background" Value="#0F2A1B"/>
                 <Setter TargetName="nb" Property="BorderBrush" Value="#3DDC84"/>
@@ -316,7 +322,71 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
+    <!-- Галочки в виде переключателей (дизайн 2026) -->
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Grid Width="40" Height="22" VerticalAlignment="Center">
+                <Border x:Name="swtrack" CornerRadius="11" Background="#26FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1"/>
+                <Ellipse x:Name="swknob" Width="16" Height="16" Fill="#C9D6CF" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+              </Grid>
+              <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="swtrack" Property="Background" Value="{StaticResource AccentGrad}"/>
+                <Setter TargetName="swtrack" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="swtrack" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                <Setter TargetName="swknob" Property="Fill" Value="#04150C"/>
+                <Setter TargetName="swknob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="swknob" Property="Margin" Value="0,0,3,0"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="swknob" Property="Effect"><Setter.Value><DropShadowEffect Color="#7DFFC4" BlurRadius="12" ShadowDepth="0" Opacity="0.6"/></Setter.Value></Setter></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Пункты меню в окнах настроек: как левое меню главного окна -->
+    <Style x:Key="NavBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#9FB3AC"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="nbb" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14" Padding="14,10">
+              <DockPanel>
+                <TextBlock x:Name="nbchev" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" Foreground="#3DDC84" VerticalAlignment="Center" Visibility="Hidden"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="nbb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+                <Setter Property="Foreground" Value="#E6F7EE"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="sel">
+                <Setter TargetName="nbb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#5522E07A" Offset="0"/><GradientStop Color="#1A22E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+                <Setter TargetName="nbb" Property="BorderBrush" Value="#5534D399"/>
+                <Setter TargetName="nbchev" Property="Visibility" Value="Visible"/>
+                <Setter Property="Foreground" Value="#F7FCF9"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="RadioButton"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
     <Style TargetType="Expander"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
     <Style TargetType="Label"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
@@ -338,7 +408,7 @@
               <ContentPresenter ContentSource="Header"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tabbd" Property="Background" Value="#0F1A14"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tabbd" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter></Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="tabbd" Property="Background" Value="#0F2A1B"/>
                 <Setter TargetName="tabbd" Property="BorderBrush" Value="#3DDC84"/>
@@ -351,6 +421,7 @@
     </Style>
     <!-- Плитка простого помощника -->
     <Style x:Key="Tile" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Background" Value="{StaticResource GlassBg}"/>
       <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
@@ -363,11 +434,38 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="tilebd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="20" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-            </Border>
+            <Grid>
+              <!-- Мягкий ореол вокруг плитки при наведении (размытая рамка, без чёткого контура) -->
+              <Border x:Name="tilehalo" CornerRadius="20" BorderThickness="3" BorderBrush="#3DDC84" Margin="-1" Opacity="0" IsHitTestVisible="False">
+                <Border.Effect><BlurEffect Radius="16"/></Border.Effect>
+              </Border>
+              <Border x:Name="tilebd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="20">
+                <Grid>
+                  <!-- Свечение изнутри при наведении -->
+                  <Border x:Name="tileglow" CornerRadius="19" Opacity="0" IsHitTestVisible="False">
+                    <Border.Background>
+                      <RadialGradientBrush Center="0.15,0.5" GradientOrigin="0.15,0.5" RadiusX="0.9" RadiusY="1.4">
+                        <GradientStop Color="#2E3DDC84" Offset="0"/>
+                        <GradientStop Color="#0A3DDC84" Offset="0.6"/>
+                        <GradientStop Color="#003DDC84" Offset="1"/>
+                      </RadialGradientBrush>
+                    </Border.Background>
+                  </Border>
+                  <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                </Grid>
+              </Border>
+            </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tilebd" Property="BorderBrush" Value="#3DDC84"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="tilehalo" Storyboard.TargetProperty="Opacity" To="0.55" Duration="0:0:0.18"/>
+                  <DoubleAnimation Storyboard.TargetName="tileglow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18"/>
+                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="tilehalo" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/>
+                  <DoubleAnimation Storyboard.TargetName="tileglow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/>
+                </Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="tilebd" Property="Opacity" Value="0.75"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="tilebd" Property="Opacity" Value="0.40"/></Trigger>
             </ControlTemplate.Triggers>

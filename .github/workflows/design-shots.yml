@@ -56,7 +56,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $cfgDir = Join-Path $env:LOCALAPPDATA 'Syswell'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget'
+          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates'
           foreach ($combo in @('dark|ru', 'light|ru')) {
             $t, $l = $combo.Split('|')
             $demo = ''

@@ -221,8 +221,8 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
 }
 # Снимки окна для сверки дизайна (-Shot "Simple,Home,..." -ShotOut папка): открывает разделы по очереди,
 # сохраняет каждый в PNG и закрывает программу. Нужен для проверки внешнего вида на Windows без человека.
-function Save-WindowShot([string]$path) {
-    $w = $script:Window; $el = $w.Content
+function Save-WindowShot([string]$path, $w = $null) {
+    if (-not $w) { $w = $script:Window }; $el = $w.Content
     $wd = [int][Math]::Ceiling($el.ActualWidth); $ht = [int][Math]::Ceiling($el.ActualHeight)
     $dv = New-Object System.Windows.Media.DrawingVisual
     $dc = $dv.RenderOpen()
@@ -253,18 +253,21 @@ if ($Shot) {
     })
     $script:ShotQ = New-Object System.Collections.ArrayList
     foreach ($s0 in ($Shot -split ',')) { if ($s0.Trim()) { [void]$script:ShotQ.Add($s0.Trim()) } }
-    $script:ShotCur = $null
+    $script:ShotCur = $null; $script:ShotWin = $null
     $script:ShotTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:ShotTimer.Interval = [TimeSpan]::FromMilliseconds(2500)
     $script:ShotTimer.Add_Tick({
         try {
-            if ($script:ShotCur) { Save-WindowShot (Join-Path $ShotOut ($script:ShotCur.Replace('+', '_') + '.png')); Write-Host ('shot ' + $script:ShotCur) }
+            if ($script:ShotCur) { Save-WindowShot (Join-Path $ShotOut ($script:ShotCur.Replace('+', '_') + '.png')) $script:ShotWin; Write-Host ('shot ' + $script:ShotCur) }
+            if ($script:ShotWin) { $script:ShotWin.Close(); $script:ShotWin = $null }
         } catch { Write-Host ('shot failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
         if ($script:ShotQ.Count -eq 0) { $script:ShotTimer.Stop(); try { Flush-LogFile } catch {}; [System.Environment]::Exit(0) }
         $script:ShotCur = [string]$script:ShotQ[0]; $script:ShotQ.RemoveAt(0)
         try {
             $sp0 = $script:ShotCur.Split('+')
-            if ($sp0.Count -gt 1) { Set-AppMode $sp0[0]; Set-NavTo $sp0[1] } else { Set-NavTo $sp0[0] }
+            # set+раздел: окно настроек на этом разделе.
+            if ($sp0[0] -eq 'set') { $script:ShotWin = New-SettingsWindow $sp0[1]; $script:ShotWin.Show() }
+            elseif ($sp0.Count -gt 1) { Set-AppMode $sp0[0]; Set-NavTo $sp0[1] } else { Set-NavTo $sp0[0] }
         } catch { Write-Host ('nav failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
     })
     $script:Window.Add_ContentRendered({ $script:ShotTimer.Start() })

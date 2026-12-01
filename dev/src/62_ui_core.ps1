@@ -145,7 +145,7 @@ $script:LoadCachedType = {
     Add-Type @p
     return 'собран без кэша'
 }
-$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v);'
+$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size);'
 try {
     $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
     [void](& $script:LoadCachedType 'Syswell.Shell' $dllShell $script:ShellCs $null $true)
@@ -158,10 +158,20 @@ try {
     if ($script:DpiMode -eq 'system') { try { if ([Syswell.Shell]::SetProcessDpiAwareness(2) -eq 0) { $script:DpiMode = 'pm' } } catch {} }
 } catch {}
 Mark-Boot 'shell'
+# Тёмная полоса заголовка окна (Windows 10 20H1+ и 11) в тёмной теме, чтобы окно не выглядело белым сверху.
+function Set-DarkTitleBar($win) {
+    if ($script:Theme -eq 'light') { return }
+    try {
+        $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+        $v = 1; if ([Syswell.Shell]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) -ne 0) { [void][Syswell.Shell]::DwmSetWindowAttribute($h, 19, [ref]$v, 4) }
+        $c = 0x00090A04; [void][Syswell.Shell]::DwmSetWindowAttribute($h, 35, [ref]$c, 4)
+    } catch {}
+}
 # Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.
 $script:OsPs = $null
 try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
 $script:Window = [Windows.Markup.XamlReader]::Load($xmlReader)
+$script:Window.Add_SourceInitialized({ Set-DarkTitleBar $script:Window })
 Mark-Boot 'xaml'
 $script:UI = @{}
 foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="([^"]+)"')) {
