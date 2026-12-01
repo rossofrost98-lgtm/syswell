@@ -11,14 +11,14 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("Supernova")]
 [assembly: AssemblyProduct("Supernova")]
 [assembly: AssemblyDescription("Supernova Engine - Advanced System Optimization & Repair")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
-[assembly: AssemblyInformationalVersion("3.0.0")]
+[assembly: AssemblyVersion("3.0.1.0")]
+[assembly: AssemblyFileVersion("3.0.1.0")]
+[assembly: AssemblyInformationalVersion("3.0.1")]
 
 static class SupernovaLauncher
 {
     // Версия для автообновления. Меняет инструмент выпуска (tools/make_release.py).
-    public const string AppVer = "3.0.0";
+    public const string AppVer = "3.0.1";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
