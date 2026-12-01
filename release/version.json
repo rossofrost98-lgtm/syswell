@@ -1,9 +1,9 @@
 {
-  "version": "2.2.0",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.0",
-  "sha256": "789b07f8c69a1af95985138137c2826da20cb52f9c5d9975039bfb30e3d169ce",
-  "size": 1612288,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.0",
-  "notes": "BitLocker и ключ восстановления; «Вернуть браузер как было»; снимок экрана ПК по сети; удаление рекламы и мусора Windows; исправлены «Папки инструментов» в Pro",
-  "sig": "kPP++B5efaKxtill5S1LfLyBTMWUfXKuTCerS5fLJrpQFI5U+8himg8VHGN1iOgUNnqQ9Hb+wFsBEbzHdiBsr7ENb/nBoFCdCh7PEZkMZb00SCQnASr+hnLQGBnGpRX++bHCOSIaHLHigP1ocOdzl8d9Xs9dwtddbVREFFJeV69f7JcTRG3IC43LCIbxnexnlajKOtAdUOm3RvrGuW65XoZDuCV2i32KtGGCuLPhOuH6SyTmy0eco9A2T+4QjTsYYAg2eYpr7iWha2Wg6hkCc0cbh/hLZxdbveyZP/h0aQJouI6eZVMgKo50E0tmV0aDuBBGxTEtoP1MduqzkL8W3MfHTkp8F6n1E2mRgpu9NK96cLXkmQglBq4mbgwV2AXpStk1B5WZilBTsA0RuRu/dI9BdDGRAPK343OZ6cQyLtpT8WivZbuniy/teZe1Dlqt8Lcsz0+X4uUHRjOJT/viTgYerUD3K7vhNAWE+Ud3C6KeS/XvKw7jo55LD0YLm2LE"
+  "version": "2.2.1",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.1",
+  "sha256": "082b4b3668daa4604bfc0ecb393a8b5bd50b3d95bf95a7b5f3d718525294acbb",
+  "size": 1638400,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Syswell.exe?v=2.2.1",
+  "notes": "Быстрое исправление теперь действительно исправляет (место на диске, службы); удаление программ в Pro; «Чистый реестр»; тест скорости без ошибки 403; проценты 0-100 у всех задач; «Остановить» срабатывает сразу; обслуживание продолжается после перезапуска с правами администратора",
+  "sig": "daQMUQ4Tik++sIbCMou8dfqQC0lkdLD9De5PZWuj/HXxPdqx2ai2vTbLM04sLywMErMMgP4P8jo6l0N+DaTFe2sZgjUZPbDD/v2w4uO7KJZzuorRfMXozRsQ6hOIE8kFVi4d0BaOpWXGlsvE44+O/bEwmDWjysuWhRg6/Z1H7E5WGwsdtHgPPmcaGS+Xvf5Byqk2SOk7iMGfwtFRfH+u6JzkMXkr7t9ewLlf3srjF+xFnD+Wj6cLPf9rbfCrA4BWbCfFNp821KPsJroMLublo0It1j1JiEM11yGtqDYrs/7rVA6p38Lc10P4ISeVUinj3esYIO/d8YRaypRyR3iTGV6N9h5rbbUqA61Ed/B9UleSfUaMTKqfhUYKDTHucfVQ9Hk/zQzvgJ6F0FYe8kQu7k4cnCRwMBQa3xo+3HtJCICmktWQyyVTGfN0T5wM2cT8lyESI7mzsM3l9Gp2E2JeKlav3R9yjld2o0PfkYw5uYpPyO6sPbw1/3/ttJMkAyG+"
 }
