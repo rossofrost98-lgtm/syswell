@@ -65,7 +65,7 @@ jobs:
               # Пример для снимка: оценка и последние действия, как после проверки.
               $demo = ',"LastScore":97,"LastBad":0,"LastWarn":1,"LastScoreAt":"' + (Get-Date).ToString('yyyy-MM-dd HH:mm') + '"'
               $now = Get-Date
-              $rj = '[{"t":"Проверка системы завершена","l":"ok","at":"' + $now.ToString('yyyy-MM-dd') + ' 21:45"},{"t":"Очистка временных файлов","l":"ok","at":"' + $now.AddDays(-1).ToString('yyyy-MM-dd') + ' 18:20"}]'
+              $rj = '[{"t":"\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0430","l":"ok","at":"' + $now.ToString('yyyy-MM-dd') + ' 21:45"},{"t":"\u041e\u0447\u0438\u0441\u0442\u043a\u0430 \u0432\u0440\u0435\u043c\u0435\u043d\u043d\u044b\u0445 \u0444\u0430\u0439\u043b\u043e\u0432","l":"ok","at":"' + $now.AddDays(-1).ToString('yyyy-MM-dd') + ' 18:20"}]'
               [IO.File]::WriteAllText((Join-Path $cfgDir 'recent.json'), $rj, (New-Object Text.UTF8Encoding $false))
             }
             [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), ('{"Theme":"' + $t + '","Lang":"' + $l + '","TourDone2":true,"LastVersion":"x"' + $demo + '}'))
