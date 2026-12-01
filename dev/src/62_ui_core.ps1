@@ -189,16 +189,21 @@ function Set-DarkTitleBar($win) {
 $script:CapH = 40
 $script:CapBtnXaml = @'
 <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
-  <Grid Background="Transparent" Width="34" Height="40">
-    <Ellipse x:Name="dot" Width="22" Height="22" Fill="{TemplateBinding Background}" Stroke="#33000000" StrokeThickness="1"/>
-    <TextBlock x:Name="gl" Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets" FontSize="10" FontWeight="Bold" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8"/>
-  </Grid>
+  <Border x:Name="bd" Height="30" CornerRadius="15" Padding="12,0,14,0" Margin="3,0" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+    <ContentPresenter VerticalAlignment="Center"/>
+  </Border>
   <ControlTemplate.Triggers>
     <Trigger Property="IsMouseOver" Value="True">
-      <Setter TargetName="gl" Property="Opacity" Value="1"/>
-      <Setter TargetName="dot" Property="Effect"><Setter.Value><DropShadowEffect Color="White" BlurRadius="12" ShadowDepth="0" Opacity="0.45"/></Setter.Value></Setter>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="16" ShadowDepth="0" Opacity="0.35"/></Setter.Value></Setter>
     </Trigger>
-    <Trigger Property="IsPressed" Value="True"><Setter TargetName="dot" Property="Opacity" Value="0.75"/></Trigger>
+    <MultiTrigger>
+      <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="close"/></MultiTrigger.Conditions>
+      <Setter TargetName="bd" Property="Background" Value="#E8484D"/>
+      <Setter TargetName="bd" Property="BorderBrush" Value="#F06A6E"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#E8484D" BlurRadius="18" ShadowDepth="0" Opacity="0.55"/></Setter.Value></Setter>
+    </MultiTrigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.8"/></Trigger>
   </ControlTemplate.Triggers>
 </ControlTemplate>
 '@
@@ -224,16 +229,26 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
     [System.Windows.Controls.Panel]::SetZIndex($bar, 1000)
     if ($root.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($bar, $root.ColumnDefinitions.Count) }
     if ($root.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($bar, $root.RowDefinitions.Count) }
-    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,0,10,0'
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,4,10,0'; $btns.VerticalAlignment = 'Center'
     [System.Windows.Controls.DockPanel]::SetDock($btns, 'Right')
     $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml)
-    $defs = @(@('min', '#F5C043', [string][char]0xE921, 'Свернуть окно (убрать вниз, на панель задач)'), @('max', '#4C8DFF', [string][char]0xE922, 'Развернуть окно на весь экран'), @('close', '#FF5F57', [string][char]0xE8BB, 'Закрыть окно'))
+    # Кнопки с подписью (понятно даже новичку): значок + слово, стеклянные; «Закрыть» краснеет при наведении.
+    $defs = @(@('min', [string][char]0xE921, 'Свернуть', 'Убрать окно вниз, на панель задач'), @('max', [string][char]0xE922, 'Развернуть', 'Развернуть окно на весь экран'), @('close', [string][char]0xE8BB, 'Закрыть', 'Закрыть окно'))
+    $lightCap = ($script:Theme -eq 'light')
+    $capBg = $script:BC.ConvertFromString($(if ($lightCap) { '#99FFFFFF' } else { '#A6142822' }))
+    $capBd = $script:BC.ConvertFromString($(if ($lightCap) { '#CCFFFFFF' } else { '#4D5AC896' }))
+    $capFg = $script:BC.ConvertFromString($(if ($lightCap) { '#1E2A25' } else { '#E6F0EB' }))
     foreach ($d in $defs) {
         if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
         if ($d[0] -eq 'max' -and $win.ResizeMode -eq 'CanMinimize') { continue }
         $b = New-Object System.Windows.Controls.Button
-        $b.Template = $tpl; $b.Background = $script:BC.ConvertFromString($d[1]); $b.Content = $d[2]; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
-        $b.ToolTip = $(if (Get-Command T -ErrorAction SilentlyContinue) { T $d[3] } else { $d[3] })
+        $b.Template = $tpl; $b.Background = $capBg; $b.BorderBrush = $capBd; $b.Foreground = $capFg; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
+        $hasT = [bool](Get-Command T -ErrorAction SilentlyContinue)
+        $cp = New-Object System.Windows.Controls.StackPanel; $cp.Orientation = 'Horizontal'
+        $gi = New-Object System.Windows.Controls.TextBlock; $gi.Text = $d[1]; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.FontSize = 10; $gi.VerticalAlignment = 'Center'; $gi.Margin = '0,1,8,0'
+        $lt = New-Object System.Windows.Controls.TextBlock; $lt.Text = $(if ($hasT) { T $d[2] } else { $d[2] }); $lt.FontSize = 12.5; $lt.FontWeight = 'SemiBold'; $lt.VerticalAlignment = 'Center'
+        [void]$cp.Children.Add($gi); [void]$cp.Children.Add($lt); $b.Content = $cp
+        $b.ToolTip = $(if ($hasT) { T $d[3] } else { $d[3] })
         [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
         $b.Add_Click({ param($s, $e)
             $w = [System.Windows.Window]::GetWindow($s)
@@ -268,6 +283,7 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
     [void]$root.Children.Add($bar)
     # Развёрнутое окно Windows выдвигает за край экрана на толщину рамки: отступаем, чтобы ничего не обрезалось.
     $win.Add_StateChanged({ param($s, $e)
+        try { foreach ($c in $s.Content.Children) { if ($c -is [System.Windows.Controls.DockPanel] -and $c.Height -eq $script:CapH) { foreach ($bb in $c.Children[0].Children) { if ([string]$bb.Tag -eq 'max') { $bb.Content.Children[0].Text = $(if ($s.WindowState -eq 'Maximized') { [string][char]0xE923 } else { [string][char]0xE922 }); $bb.Content.Children[1].Text = $(if ($s.WindowState -eq 'Maximized') { T 'Уменьшить' } else { T 'Развернуть' }) } } } } } catch {}
         try { $r = $s.Content; if ($s.WindowState -eq 'Maximized') { $t = [System.Windows.SystemParameters]::WindowResizeBorderThickness; $r.Margin = New-Object System.Windows.Thickness(($t.Left + 4), ($t.Top + 4), ($t.Right + 4), ($t.Bottom + 4)) } else { $r.Margin = '0' } } catch {} })
 }
 # Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.
