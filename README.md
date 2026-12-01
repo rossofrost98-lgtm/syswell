@@ -6,7 +6,7 @@
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe"><img src="https://img.shields.io/badge/Скачать-setup__syswell.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать установщик"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Скачать-setup__supernova.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать установщик"></a>
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Без_установки-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать Supernova.exe"></a>
 </p>
 <p align="center">
@@ -19,13 +19,21 @@
 
 | Файл | Для чего |
 |---|---|
-| [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
+| [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
+| [Прошлая версия 3.0.1](release/3.0.1/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.1/Supernova.exe) и [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.1/setup_syswell.exe). |
 | [Прошлая версия 3.0.0](release/3.0.0/) | Если новая версия не подошла: [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/Supernova.exe) и [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/setup_syswell.exe). |
 
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
 Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
+
+## Что нового в 3.0.2
+
+- Старое имя Syswell в меню «Пуск» и в «Приложениях» меняется на Supernova.
+- Установщик теперь называется setup_supernova.exe и убирает старую установку Syswell.
+- Обучение показывается один раз и тем, кто пользовался Syswell.
+- Supernova открывается в том режиме (Простой или Pro), в котором вы её закрыли.
 
 ## Что нового в 3.0.1
 

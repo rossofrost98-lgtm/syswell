@@ -137,7 +137,7 @@ if ($SelfTest) {
         foreach ($sec in $script:SetSections) { Select-SetSection $sec[0]; if ($script:SetW.Cur -ne $sec[0] -or $script:SetW.Host.Content.Children.Count -lt 2) { [void]$problems.Add('настройки: раздел ' + $sec[0] + ' пустой') } }
         $sw4.Close(); $script:SetW = $null
         [void]$uiRes.Add('настройки: разделов ' + $script:SetSections.Count + ' ok')
-        $td0 = (Get-Cfg)['TourDone2']; $md0 = $script:Mode
+        $td0 = (Get-Cfg)['TourDone3']; $md0 = $script:Mode
         Start-Tour $true
         if (-not $script:Tour) { throw 'обучение не запустилось' }
         $nst = $script:Tour.Steps.Count
@@ -146,7 +146,7 @@ if ($SelfTest) {
         Show-TourStep ($nst - 1); Stop-Tour
         if ($script:Mode -ne $md0) { [void]$problems.Add('обучение не вернуло режим ' + $md0) }
         if ($script:Tour) { [void]$problems.Add('обучение не закрылось') }
-        if ((Get-Cfg)['TourDone2'] -ne $td0) { [void]$problems.Add('обучение при самопроверке изменило настройку') }
+        if ((Get-Cfg)['TourDone3'] -ne $td0) { [void]$problems.Add('обучение при самопроверке изменило настройку') }
         [void]$uiRes.Add('обучение: шагов ' + $nst + ' ok')
         foreach ($lg in 'en', 'kk') { foreach ($q in $script:Faq) { foreach ($k in $q) { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k.Substring(0, [math]::Min(40, $k.Length))) } } }; foreach ($st in $script:TourSteps) { foreach ($k in $st[1], $st[2]) { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k.Substring(0, [math]::Min(40, $k.Length))) } } } }
     } catch { [void]$problems.Add('настройки/обучение: ' + $_.Exception.Message) }

@@ -541,7 +541,7 @@ static class SupernovaUpdate
             }
             catch { }
         }
-        else Say("Новая версия Supernova " + ver + " не запустилась, а вернуть прошлую не получилось.\r\n\r\nПереустановите Supernova через setup_syswell.exe.", true);
+        else Say("Новая версия Supernova " + ver + " не запустилась, а вернуть прошлую не получилось.\r\n\r\nПереустановите Supernova через setup_supernova.exe.", true);
     }
 
     // Режим «--rollback»: откат в Program Files, запускается с правами администратора.

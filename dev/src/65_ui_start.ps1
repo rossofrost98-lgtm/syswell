@@ -47,7 +47,7 @@ $script:Window.Add_ContentRendered({
         if ($Shot) { return }
         try { Show-WhatsNew } catch {}
         # Обучение: один раз при первом запуске (не при самопроверке и не при запуске по расписанию).
-        try { if (-not $SelfTest -and -not $NetAuto -and -not (Get-Cfg)['TourDone2']) { Start-Tour } } catch { Append-Log ('Обучение: ' + $_.Exception.Message) }
+        try { if (-not $SelfTest -and -not $NetAuto -and -not (Get-Cfg)['TourDone3']) { Start-Tour } } catch { Append-Log ('Обучение: ' + $_.Exception.Message) }
     })
 })
 

@@ -6,7 +6,7 @@
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>An assistant that finds and fixes Windows 10 / 11 problems by itself.<br>Plain language, no command line.</p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe"><img src="https://img.shields.io/badge/Download-setup__syswell.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Download installer"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Download-setup__supernova.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Download installer"></a>
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Portable-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Download Supernova.exe"></a>
 </p>
 <p align="center">
@@ -19,13 +19,21 @@
 
 | File | What it is |
 |---|---|
-| [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
+| [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
+| [Previous version 3.0.1](release/3.0.1/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.1/Supernova.exe) and [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.1/setup_syswell.exe). |
 | [Previous version 3.0.0](release/3.0.0/) | If the new version does not suit you: [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/Supernova.exe) and [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/setup_syswell.exe). |
 
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
 The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supernova_3.0_presentation.pdf)
+
+## What's new in 3.0.2
+
+- The old name Syswell in the Start menu and in “Apps” changes to Supernova.
+- The installer is now called setup_supernova.exe and removes the old Syswell install.
+- The tour is shown once to people who used Syswell too.
+- Supernova opens in the mode (Simple or Pro) you closed it in.
 
 ## What's new in 3.0.1
 
