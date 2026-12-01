@@ -64,7 +64,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,menu+Apps,menu+Backup,pro+Net,pro+Err,pro+Print,pro+WinR,set+security,set+about,set+help,menu+Wizards,menu+Info,menu+Recovery,menu+Restore,ui+Overview,ui+Tools,tour+1,tour+2,tour+3,tour+4,tour+5,tour+6,tour+7,tour+8,tour+9'
+          $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,menu+Apps,menu+Backup,pro+Net,pro+Err,pro+Print,pro+WinR,set+security,set+about,set+help,menu+Wizards,menu+Info,menu+Recovery,menu+Restore,ui+Overview,ui+Tools,tour+1,tour+2,tour+3,tour+4,tour+5,tour+6,tour+7,tour+8,tour+9,fixsum'
           foreach ($combo in @('dark|ru', 'light|ru', 'dark|en|plain', 'light|ru|plain')) {
             $t, $l, $ico = $combo.Split('|')
             $demo = ''

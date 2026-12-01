@@ -51,7 +51,7 @@ Mark-Boot 'wpf'
 #  Глобальные значения
 # ------------------------------------------------------------------------------------
 $script:AppTitle   = 'Supernova'
-$script:AppVersion = '3.0.2'
+$script:AppVersion = '3.0.3'
 # Адрес файла с описанием последней версии (JSON: {"version":"2.1","url":"https://...","notes":"..."}).
 # Пусто, пока у программы нет страницы для скачивания (например, на GitHub).
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'

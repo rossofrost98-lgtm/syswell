@@ -1,0 +1,9 @@
+{
+  "version": "3.0.2",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.2",
+  "sha256": "98d4e237897f9eaee72d668fd54aded5e02caf27715175d0a53a8c319786e3a5",
+  "size": 1771008,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.2",
+  "notes": "Старое имя Syswell в меню «Пуск» меняется на Supernova; установщик setup_supernova.exe; обучение для всех; режим запоминается; надёжное сохранение настроек",
+  "sig": "LtmGjoi6nj4X+ZfPCtGxGW5t+ySz+0OVwIrsRS2dyd56Q6W3X8qYnKtAqOb1H89EHK3/JOzvjM2hb3h9S4XPxcu9QVC9hsnfEdA5x1rsLZCKjE7Vb0Evgc1OT7D3FdLNF9YDExBAgTouZPO91fL0GNfuKH7IX9f26RWNNkDLHfGXUlXDcpLITvtYhJH1rhNHfDZ3SDBK+nB7GHiu/o/nYL5zPyDA6T67ZYwKETs64nQytNRoko8ZcadC6IibNdw12eqaJyhX7DAa0TZgDtdQKOMPtt30rtasaWQnucro2Q4tGd3pBZ4Tpy8cIf434XwyVXoRZ/8Gpm8+Rxx2/XPkWHOSA4UuZh+zCKCR72rWK1I0hPbDSZ/nuR3kAfw5Vf1/w058pCevNwmqMEoLeA35Eq7BMaBxGxDB6YSxr0DtUXOyNGLN/apw2FlpH9kmSMpItKj7j3UCrNJzfZB+u0FAwZvWhIGrPTup2cJ6x9xLkheLohLCrcIOehc6Z5LyGjcl"
+}

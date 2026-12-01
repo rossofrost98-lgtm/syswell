@@ -21,12 +21,19 @@
 |---|---|
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
+| [Previous version 3.0.2](release/3.0.2/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.2/Supernova.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.2/setup_supernova.exe). |
 | [Previous version 3.0.1](release/3.0.1/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.1/Supernova.exe) and [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.1/setup_syswell.exe). |
 | [Previous version 3.0.0](release/3.0.0/) | If the new version does not suit you: [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/Supernova.exe) and [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/setup_syswell.exe). |
 
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
 The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supernova_3.0_presentation.pdf)
+
+## What's new in 3.0.3
+
+- The theme changes at once, no manual restart. New theme “Same as Windows”.
+- After “Fix all” a clear summary: what was fixed, what is left and what to do next. The report can be saved.
+- Before and after: computer score, freed disk space and, after a restart, Windows startup time.
 
 ## What's new in 3.0.2
 

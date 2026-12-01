@@ -83,7 +83,15 @@ function Test-WeeklyOn { try { return [bool](Get-ScheduledTask -TaskName 'Supern
 function Set-SetOption([string]$key, $val) {
     # Всё применяется сразу; тема, шрифт и анимация - после перезапуска (появляется кнопка).
     switch ($key) {
-        'Theme' { Set-CfgValue 'Theme' $val; Show-SetRestart }
+        'Theme' {
+            $prevTh = [string](Get-Cfg)['Theme']; if (-not $prevTh) { $prevTh = 'dark' }
+            if ($prevTh -eq [string]$val) { return }
+            Set-CfgValue 'Theme' $val
+            # Тема меняется сразу: Supernova быстро перезапускается и снова открывает настройки.
+            if ($script:Job -and -not $script:Job.Done) { Show-SetRestart; return }
+            if ($script:SetW) { try { $script:SetW.Win.Close() } catch {} }
+            Restart-Self 'settings'
+        }
         'Icons' { Set-CfgValue 'Icons' $val; try { Set-IconStyle ([string]$val -eq 'plain') } catch {} }
         'Bg' { Set-CfgValue 'Bg' $val; $script:BgPlain = ([string]$val -eq 'plain'); try { Show-Nebula } catch {}; try { Update-WindowBackgrounds } catch {} }
         'BigFont' { Set-CfgValue 'BigFont' $val; Show-SetRestart }
@@ -131,7 +139,7 @@ function Build-SetSection([string]$id) {
     $c = Get-Cfg
     switch ($id) {
         'general' {
-            [void]$sp.Children.Add((New-SetRow 'Тема' '' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая')) $(if ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            [void]$sp.Children.Add((New-SetRow 'Тема' 'меняется сразу, Supernova перезапустится за пару секунд' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая'), @('system', 'Как в Windows')) $(if ([string](Get-Cfg)['Theme'] -eq 'system') { 'system' } elseif ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
             [void]$sp.Children.Add((New-SetRow 'Значки' 'цветные по смыслу или обычные, одного цвета' (New-SetChoice 'Icons' @(@('color', 'Цветные'), @('plain', 'Обычные')) $(if ($script:IconsPlain) { 'plain' } else { 'color' }))))
             [void]$sp.Children.Add((New-SetRow 'Фон' 'живая туманность или строгий неподвижный фон' (New-SetChoice 'Bg' @(@('nebula', 'Туманность'), @('plain', 'Строгий')) $(if ($script:BgPlain) { 'plain' } else { 'nebula' }))))
             [void]$sp.Children.Add((New-SetRow 'Крупный шрифт' 'для тех, кому мелко' (New-SetCheck 'BigFont' ([bool]$c['BigFont']))))

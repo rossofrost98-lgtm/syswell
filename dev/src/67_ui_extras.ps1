@@ -247,7 +247,7 @@ function Invoke-RenamePcMigration {
 if (-not $Shot -and -not $SelfTest) {
     $script:RenameTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:RenameTimer.Interval = [TimeSpan]::FromSeconds(6)
-    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); try { Invoke-RenameMigration } catch {}; try { Invoke-RenamePcMigration } catch {} })
+    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); try { Invoke-RenameMigration } catch {}; try { Invoke-RenamePcMigration } catch {}; try { Test-BootImproved } catch {} })
     $script:RenameTimer.Start()
 }
 function Install-Self {
@@ -497,8 +497,9 @@ function Show-TelegramDialog {
 # ------------------------------------------------------------------------------------
 #  Тема и язык
 # ------------------------------------------------------------------------------------
-function Restart-Self {
+function Restart-Self([string]$Then = '') {
     $argLine = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '"'
+    if ($Then -match '^[a-z0-9:-]+$') { $argLine += ' -Then ' + $Then }
     if ($script:ExePath) { $argLine += ' -ExePath "' + $script:ExePath + '"' }
     if ($script:Mode -eq 'pro') { $argLine += ' -StartPro' }
     Start-Process -FilePath 'conhost.exe' -ArgumentList $argLine

@@ -71,6 +71,7 @@ function Start-QuickDiag {
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
         try { Add-RecentAction (T 'Проверка системы завершена') $(if ($bad -gt 0) { 'bad' } elseif ($warn -gt 0) { 'warn' } else { 'ok' }) } catch {}
+        if ($script:FixSummary) { $script:FixBefore = $null; try { Show-FixSummary } catch { Append-Log ('Итог: ' + $_.Exception.Message) }; return }
         if (Show-FixResult) { return }
         # В простом режиме оценка и список уже на карточке «Результаты проверки»: плашка внизу её только дублирует.
         if ($script:Mode -eq 'simple') { Hide-Verdict; return }
