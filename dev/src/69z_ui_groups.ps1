@@ -19,6 +19,7 @@ function Show-TileMenu([string]$title, $items) {
     $items = @($items)
     $h = 140 + $items.Count * 78
     if ($h -gt 760) { $h = 760 }
+    $title = T $title
     $win = New-DarkWindow $title 500 $h
     $sv = New-Object System.Windows.Controls.ScrollViewer
     $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Margin = '18,16,18,18'
@@ -39,8 +40,8 @@ function Show-TileMenu([string]$title, $items) {
         $chev = New-Tb ([string][char]0x203A) 22 '#6F8A7E'; $chev.VerticalAlignment = 'Center'; $chev.Margin = '10,0,0,2'
         [System.Windows.Controls.DockPanel]::SetDock($chev, 'Right'); [void]$dp.Children.Add($chev)
         $inner = New-Object System.Windows.Controls.StackPanel; $inner.VerticalAlignment = 'Center'; $inner.Margin = '14,0,0,0'
-        $lb = New-Tb ([string]$it.Label) 15 '#F2FBF6' $true; [void]$inner.Children.Add($lb)
-        if ($it.Sub) { $sub = New-Tb ([string]$it.Sub) 12 '#8FA39C'; $sub.Margin = '0,2,0,0'; $sub.TextWrapping = 'Wrap'; [void]$inner.Children.Add($sub) }
+        $lb = New-Tb (T ([string]$it.Label)) 15 '#F2FBF6' $true; [void]$inner.Children.Add($lb)
+        if ($it.Sub) { $sub = New-Tb (T ([string]$it.Sub)) 12 '#8FA39C'; $sub.Margin = '0,2,0,0'; $sub.TextWrapping = 'Wrap'; [void]$inner.Children.Add($sub) }
         [void]$dp.Children.Add($inner)
         $b.Content = $dp
         $b.Tag = $it.Act
