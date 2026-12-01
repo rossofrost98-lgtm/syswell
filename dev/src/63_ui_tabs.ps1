@@ -987,7 +987,22 @@ $script:Panels = @{
     Overview = $script:UI.P_Overview; Tools = $script:UI.P_Tools; Log = $script:UI.P_Log
 }
 $script:Loaded = @{}
+$script:PrevNav = 'Overview'
+# Повторное нажатие на «Журнал» закрывает журнал: возврат на страницу, где был пользователь.
+function Switch-LogPage {
+    $cur = $null; try { $cur = [string]$script:UI.Nav.SelectedItem.Tag } catch {}
+    if ($cur -eq 'Log') { $back = [string]$script:PrevNav; if (-not $back -or $back -eq 'Log') { $back = 'Overview' }; Set-NavTo $back } else { Set-NavTo 'Log' }
+}
+$script:UI.Nav.Add_PreviewMouseLeftButtonDown({
+    param($s, $e)
+    try {
+        $it = [System.Windows.Controls.ItemsControl]::ContainerFromElement($s, $e.OriginalSource)
+        if ($it -and $it.IsSelected -and [string]$it.Tag -eq 'Log') { $e.Handled = $true; Switch-LogPage }
+    } catch {}
+})
 $script:UI.Nav.Add_SelectionChanged({
+    param($s, $e)
+    try { foreach ($r in $e.RemovedItems) { if ([string]$r.Tag -and [string]$r.Tag -ne 'Log') { $script:PrevNav = [string]$r.Tag } } } catch {}
     $sel = $script:UI.Nav.SelectedItem
     if ($null -eq $sel) { return }
     $tag = [string]$sel.Tag

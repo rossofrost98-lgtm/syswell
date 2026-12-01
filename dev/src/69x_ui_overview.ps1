@@ -246,7 +246,7 @@ $script:UI.BtnOvClean.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleClean })
 $script:UI.BtnOvNet.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleSpeed })
 $script:UI.BtnOvUpdate.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleUpdateApps })
 $script:UI.BtnOvRestore.Add_Click({ Invoke-TileClick $script:UI.BtnGrpRestore })
-$script:UI.BtnOpenLog.Add_Click({ Set-NavTo 'Log' })
+$script:UI.BtnOpenLog.Add_Click({ Switch-LogPage })
 
 # Раздел «Инструменты»: плитка с Tag = раздел.
 $script:UI.ToolsHub.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, [System.Windows.RoutedEventHandler] {
