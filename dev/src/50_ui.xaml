@@ -551,7 +551,7 @@
         </LinearGradientBrush>
       </Border.Background>
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,24,16,26">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,24,16,8">
           <!-- Логотип Supernova: искра звезды с градиентом и маленькая звёздочка -->
           <Grid Width="46" Height="46" Margin="0,0,12,0">
             <Grid.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.55"/></Grid.Effect>
@@ -571,6 +571,7 @@
             <TextBlock x:Name="TbLogoSub" Text="ENGINE" Foreground="#3DDC84" FontSize="11" FontWeight="SemiBold" Margin="1,0,0,0"/>
           </StackPanel>
         </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Advanced System Optimization &amp; Repair" Foreground="#8FA89B" FontSize="11" TextWrapping="Wrap" Margin="22,0,16,22"/>
         <StackPanel DockPanel.Dock="Bottom" Margin="20,6,16,14">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,8">
             <Button x:Name="BtnLangRu" Style="{StaticResource BtnGhost}" Padding="7,2" Margin="0" FontSize="10" Content="RU" ToolTip="Русский"/>
