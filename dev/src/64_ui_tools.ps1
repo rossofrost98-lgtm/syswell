@@ -146,7 +146,8 @@ function New-Tb([string]$text, [double]$size = 13, [string]$color = '#E6EFEA', [
 function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     $win = New-Object System.Windows.Window
     $win.Title = $script:AppTitle + ': ' + $title
-    $win.Width = $w; $win.Height = $h
+    # Содержимое лежит в стеклянной карточке: окно чуть больше, чтобы ничего не сжалось.
+    $win.Width = $w + 24; $win.Height = $h + 16
     if ($script:Window -and $script:Window.IsVisible) { $win.WindowStartupLocation = 'CenterOwner'; $win.Owner = $script:Window } else { $win.WindowStartupLocation = 'CenterScreen' }
     $win.Background = Br '#040A09'; $win.Foreground = Br '#E6EFEA'
     $win.Add_SourceInitialized({ param($s, $e) Set-DarkTitleBar $s })
@@ -161,6 +162,14 @@ function New-DarkWindow([string]$title, [int]$w, [int]$h) {
 }
 # Живая «паутина» на фоне окна (как в окнах-вопросах): видна в пустых местах под содержимым.
 function Set-WebBackground($win, $content) {
+    # Содержимое - в стеклянной карточке, как в главном окне (кроме окон со своими карточками).
+    if ($content -is [System.Windows.FrameworkElement] -and [string]$content.Tag -ne 'noglass') {
+        try {
+            $card = New-Object System.Windows.Controls.Border; $card.Margin = '12,4,12,12'; $card.CornerRadius = '20'; $card.BorderThickness = '1'; $card.Padding = '4'
+            $card.Background = $script:Window.FindResource('GlassBg'); $card.BorderBrush = $script:Window.FindResource('GlassBorder')
+            $card.Child = $content; $content = $card
+        } catch {}
+    }
     $g = New-Object System.Windows.Controls.Grid; $g.ClipToBounds = $true; $g.Tag = 'swweb'
     # Дизайн 2026: тёмно-зелёный фон и живое северное сияние, как в главном окне.
     try {

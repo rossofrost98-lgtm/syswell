@@ -191,7 +191,7 @@ function Select-SetSection([string]$id) {
 }
 function New-SettingsWindow([string]$section = 'general') {
     $win = New-DarkWindow (T 'настройки') 960 680
-    $g = New-Object System.Windows.Controls.Grid
+    $g = New-Object System.Windows.Controls.Grid; $g.Tag = 'noglass'
     $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '244'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
     [void]$g.ColumnDefinitions.Add($c0); [void]$g.ColumnDefinitions.Add($c1)
     # Левое меню: стеклянная панель, как в главном окне.

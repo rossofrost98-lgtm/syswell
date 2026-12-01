@@ -240,11 +240,26 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
         [void]$btns.Children.Add($b)
     }
     [void]$bar.Children.Add($btns)
-    $tb = New-Object System.Windows.Controls.TextBlock
-    $tb.Text = $win.Title; $tb.FontSize = 12; $tb.VerticalAlignment = 'Center'; $tb.Margin = '18,0,0,0'; $tb.TextTrimming = 'CharacterEllipsis'
-    $tb.Foreground = $(if ($script:Theme -eq 'light') { Br '#5A6B64' } else { Br '#8FA89B' })
-    $tb.IsHitTestVisible = $false; if (-not $showTitle) { $tb.Text = '' }
-    [void]$bar.Children.Add($tb)
+    # Заголовок: искра, «Supernova» крупно и название окна.
+    $tp = New-Object System.Windows.Controls.StackPanel; $tp.Orientation = 'Horizontal'; $tp.VerticalAlignment = 'Center'; $tp.Margin = '16,2,0,0'; $tp.IsHitTestVisible = $false
+    if ($showTitle) {
+        $light = ($script:Theme -eq 'light')
+        $star = New-Object System.Windows.Shapes.Path; $star.Width = 15; $star.Height = 15; $star.Stretch = 'Fill'; $star.Margin = '0,0,8,0'; $star.VerticalAlignment = 'Center'
+        $star.Data = [System.Windows.Media.Geometry]::Parse('M 50,0 L 55.7,44.3 L 100,50 L 55.7,55.7 L 50,100 L 44.3,55.7 L 0,50 L 44.3,44.3 Z')
+        $sg = New-Object System.Windows.Media.LinearGradientBrush; $sg.StartPoint = '0,0'; $sg.EndPoint = '1,1'
+        [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#33F28C').Color), 0)); [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#996BFF').Color), 1))
+        $star.Fill = $sg; [void]$tp.Children.Add($star)
+        $name = New-Object System.Windows.Controls.TextBlock; $name.Text = 'Supernova'; $name.FontSize = 14; $name.FontWeight = 'SemiBold'; $name.VerticalAlignment = 'Center'
+        $name.Foreground = $(if ($light) { Br '#1A2420' } else { Br '#F2FBF6' }); [void]$tp.Children.Add($name)
+        $rest = [string]$win.Title
+        foreach ($pre in @(($script:AppTitle + ': '), 'Supernova: ', 'Supernova')) { if ($rest.StartsWith($pre)) { $rest = $rest.Substring($pre.Length); break } }
+        if ($rest) {
+            $rest = $rest.Substring(0, 1).ToUpper() + $rest.Substring(1)
+            $sub = New-Object System.Windows.Controls.TextBlock; $sub.Text = '   ' + [char]0x2022 + '   ' + $rest; $sub.FontSize = 14; $sub.VerticalAlignment = 'Center'; $sub.TextTrimming = 'CharacterEllipsis'
+            $sub.Foreground = $(if ($light) { Br '#3F4E48' } else { Br '#B9CCC2' }); [void]$tp.Children.Add($sub)
+        }
+    }
+    [void]$bar.Children.Add($tp)
     [void]$root.Children.Add($bar)
     # Развёрнутое окно Windows выдвигает за край экрана на толщину рамки: отступаем, чтобы ничего не обрезалось.
     $win.Add_StateChanged({ param($s, $e)

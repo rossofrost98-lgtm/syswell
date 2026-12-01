@@ -170,8 +170,8 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="18" ShadowDepth="0" Opacity="0.40"/></Setter.Value></Setter></Trigger>
@@ -183,7 +183,10 @@
       </Setter>
     </Style>
     <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-      <Setter Property="Background" Value="#1C2B27"/>
+      <Setter Property="Background" Value="{StaticResource GlassBg}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="Foreground" Value="#D6E6E0"/>
     </Style>
     <Style x:Key="BtnWarn" TargetType="Button" BasedOn="{StaticResource BtnBase}">

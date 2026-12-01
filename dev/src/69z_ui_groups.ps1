@@ -17,23 +17,32 @@ function Show-TileMenu([string]$title, $items) {
     # Самопроверка: запоминаем, что меню открылось бы, но окно не показываем.
     if ($null -ne $script:TileMenuProbe) { [void]$script:TileMenuProbe.Add($title + ':' + @($items).Count); return }
     $items = @($items)
-    $h = 150 + $items.Count * 70
+    $h = 140 + $items.Count * 78
     if ($h -gt 760) { $h = 760 }
-    $win = New-DarkWindow $title 470 $h
+    $win = New-DarkWindow $title 500 $h
     $sv = New-Object System.Windows.Controls.ScrollViewer
-    $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Margin = '20'
+    $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Margin = '18,16,18,18'
     $sp = New-Object System.Windows.Controls.StackPanel
-    $tt = New-Tb $title 18 '#3DDC84' $true; $tt.HorizontalAlignment = 'Center'; $tt.TextAlignment = 'Center'; [void]$sp.Children.Add($tt)
-    $hint = New-Tb 'Выберите действие:' 12 '#8C9A93'; $hint.Margin = '0,4,0,4'; $hint.HorizontalAlignment = 'Center'; $hint.TextAlignment = 'Center'; [void]$sp.Children.Add($hint)
+    # Заголовок слева, как на страницах главного окна.
+    $tt = New-Tb $title 22 '#F2FBF6' $true; [void]$sp.Children.Add($tt)
+    $hint = New-Tb (T 'Выберите действие:') 13 '#8FA39C'; $hint.Margin = '0,2,0,8'; [void]$sp.Children.Add($hint)
+    $icoByKey = @{ green = [string][char]0xE9D9; rose = [string][char]0xE701; purple = [string][char]0xE72E; blue = [string][char]0xE90F; teal = [string][char]0xE7F4 }
     foreach ($it in $items) {
         $b = New-Object System.Windows.Controls.Button
         try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
-        $b.HorizontalContentAlignment = 'Center'; $b.HorizontalAlignment = 'Stretch'
-        $b.Padding = '14,10'; $b.Margin = '0,8,0,0'
-        $inner = New-Object System.Windows.Controls.StackPanel; $inner.HorizontalAlignment = 'Center'
-        $lb = New-Tb ([string]$it.Label) 15 '#E6EFEA' $true; $lb.HorizontalAlignment = 'Center'; $lb.TextAlignment = 'Center'; [void]$inner.Children.Add($lb)
-        if ($it.Sub) { $sub = New-Tb ([string]$it.Sub) 12 '#8C9A93'; $sub.Margin = '0,2,0,0'; $sub.HorizontalAlignment = 'Center'; $sub.TextAlignment = 'Center'; [void]$inner.Children.Add($sub) }
-        $b.Content = $inner
+        $b.HorizontalContentAlignment = 'Stretch'; $b.HorizontalAlignment = 'Stretch'
+        $b.Padding = '12,10,14,10'; $b.Margin = '0,8,0,0'
+        $dp = New-Object System.Windows.Controls.DockPanel
+        $key = 'green'; try { $key = Get-IcoColorKey ([string]$it.Label + ' ' + [string]$it.Sub) } catch {}
+        $ico = $null; try { $ico = New-IcoBox $icoByKey[$key] ([string]$it.Label + ' ' + [string]$it.Sub); $ico.Width = 40; $ico.Height = 40; $ico.Child.FontSize = 17 } catch {}
+        if ($ico) { [System.Windows.Controls.DockPanel]::SetDock($ico, 'Left'); [void]$dp.Children.Add($ico) }
+        $chev = New-Tb ([string][char]0x203A) 22 '#6F8A7E'; $chev.VerticalAlignment = 'Center'; $chev.Margin = '10,0,0,2'
+        [System.Windows.Controls.DockPanel]::SetDock($chev, 'Right'); [void]$dp.Children.Add($chev)
+        $inner = New-Object System.Windows.Controls.StackPanel; $inner.VerticalAlignment = 'Center'; $inner.Margin = '14,0,0,0'
+        $lb = New-Tb ([string]$it.Label) 15 '#F2FBF6' $true; [void]$inner.Children.Add($lb)
+        if ($it.Sub) { $sub = New-Tb ([string]$it.Sub) 12 '#8FA39C'; $sub.Margin = '0,2,0,0'; $sub.TextWrapping = 'Wrap'; [void]$inner.Children.Add($sub) }
+        [void]$dp.Children.Add($inner)
+        $b.Content = $dp
         $b.Tag = $it.Act
         $b.Add_Click({
             param($s, $e)
@@ -45,6 +54,7 @@ function Show-TileMenu([string]$title, $items) {
     }
     $sv.Content = $sp; $win.Content = $sv
     $script:TileMenuWin = $win
+    if ($script:ShotNoModal) { $script:ShotWin = $win; $win.Show(); return }
     [void]$win.ShowDialog()
 }
 
