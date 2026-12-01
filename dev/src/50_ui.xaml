@@ -576,11 +576,11 @@
         </StackPanel>
         <TextBlock DockPanel.Dock="Top" Text="Advanced System Optimization &amp; Repair" Foreground="#8FA89B" FontSize="11" TextWrapping="Wrap" Margin="22,0,16,22"/>
         <StackPanel DockPanel.Dock="Bottom" Margin="20,6,16,14">
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,8">
-            <Button x:Name="BtnLangRu" Style="{StaticResource BtnGhost}" Padding="7,2" Margin="0" FontSize="10" Content="RU" ToolTip="Русский"/>
-            <Button x:Name="BtnLangKk" Style="{StaticResource BtnGhost}" Padding="7,2" Margin="4,0,0,0" FontSize="10" Content="KZ" ToolTip="Қазақша"/>
-            <Button x:Name="BtnLangEn" Style="{StaticResource BtnGhost}" Padding="7,2" Margin="4,0,0,0" FontSize="10" Content="EN" ToolTip="English"/>
-          </StackPanel>
+          <UniformGrid Rows="1" Columns="3" Margin="0,0,0,10">
+            <Button x:Name="BtnLangRu" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold" Content="RU" ToolTip="Русский"/>
+            <Button x:Name="BtnLangKk" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="2,0,2,0" FontSize="13" FontWeight="SemiBold" Content="KZ" ToolTip="Қазақша"/>
+            <Button x:Name="BtnLangEn" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="4,0,0,0" FontSize="13" FontWeight="SemiBold" Content="EN" ToolTip="English"/>
+          </UniformGrid>
           <TextBlock x:Name="TbAppVersionFooter" Foreground="#4F625B" FontSize="11" TextWrapping="Wrap" Text="Версия"/>
         </StackPanel>
         <!-- Карточка режима: в простом режиме зовёт в Pro, в Pro - обратно в простой -->

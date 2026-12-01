@@ -75,7 +75,7 @@ function Set-AppLang([string]$lang) {
     foreach ($p in @(@('BtnLangRu', 'ru'), @('BtnLangKk', 'kk'), @('BtnLangEn', 'en'))) {
         $b = $script:UI[$p[0]]
         if ($p[1] -eq $lang) { $b.Foreground = Br '#3DDC84'; $b.BorderBrush = Br '#3DDC84'; $b.FontWeight = 'Bold' }
-        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.ClearValue([System.Windows.Controls.Control]::FontWeightProperty) }
+        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.FontWeight = 'SemiBold' }
     }
     try { Write-SpeedLog ('смена языка ' + $from + ' -> ' + $lang + ': ' + $sw.ElapsedMilliseconds + ' мс') } catch {}
 }
