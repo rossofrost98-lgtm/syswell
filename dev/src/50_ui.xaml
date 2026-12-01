@@ -95,8 +95,30 @@
               <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="fbd" Property="Background" Value="#12FFFFFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="fbd" Property="Opacity" Value="0.85"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="fbd" Property="Opacity" Value="0.75"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="BtnIcon" TargetType="Button">
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="ibd" Background="Transparent" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.4">
+              <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ibd" Property="Effect"><Setter.Value><DropShadowEffect Color="#7DFFC4" BlurRadius="22" ShadowDepth="0" Opacity="0.55"/></Setter.Value></Setter>
+                <Setter TargetName="ibd" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1.06" ScaleY="1.06"/></Setter.Value></Setter>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ibd" Property="Opacity" Value="0.8"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -668,7 +690,7 @@
               <StackPanel>
                 <TextBlock Text="Инструменты" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <UniformGrid x:Name="OvTools" Columns="4">
-              <Button x:Name="BtnOvClean" Style="{StaticResource BtnFlat}" Padding="4,8">
+              <Button x:Name="BtnOvClean" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#662EE6B0" HorizontalAlignment="Center">
                     <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
@@ -678,7 +700,7 @@
                   <TextBlock Text="Очистка диска" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
-              <Button x:Name="BtnOvNet" Style="{StaticResource BtnFlat}" Padding="4,8">
+              <Button x:Name="BtnOvNet" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#665EC8F2" HorizontalAlignment="Center">
                     <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
@@ -688,7 +710,7 @@
                   <TextBlock Text="Проверка сети" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
-              <Button x:Name="BtnOvUpdate" Style="{StaticResource BtnFlat}" Padding="4,8">
+              <Button x:Name="BtnOvUpdate" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66B26BFF" HorizontalAlignment="Center">
                     <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
@@ -698,7 +720,7 @@
                   <TextBlock Text="Обновления" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
-              <Button x:Name="BtnOvRestore" Style="{StaticResource BtnFlat}" Padding="4,8">
+              <Button x:Name="BtnOvRestore" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66F5A524" HorizontalAlignment="Center">
                     <Border.Effect><DropShadowEffect Color="#F5A524" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
