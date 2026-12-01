@@ -140,7 +140,7 @@ function Update-RecentList {
             'warn' { $col = '#F5A524'; $bg1 = '#6E4710'; $bg2 = '#2F1F08'; $gl = [string][char]0xE7BA; $sub = 'Готово, есть замечания' }
             'bad'  { $col = '#F87171'; $bg1 = '#6E1F1F'; $bg2 = '#2E0D0D'; $gl = [string][char]0xE711; $sub = 'Есть ошибки, смотрите журнал' }
             'stop' { $col = '#8FA39C'; $bg1 = '#2A3A36'; $bg2 = '#131C1A'; $gl = [string][char]0xE71A; $sub = 'Остановлено' }
-            default { $col = '#5EC8F2'; $bg1 = '#1F5168'; $bg2 = '#0C2330'; $gl = [string][char]0xE73E; $sub = 'Выполнено' }
+            default { $col = '#4C8DFF'; $bg1 = '#1E3A70'; $bg2 = '#0D1B3A'; $gl = [string][char]0xE73E; $sub = 'Выполнено' }
         }
         $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,12'
         $box = New-Object System.Windows.Controls.Border
