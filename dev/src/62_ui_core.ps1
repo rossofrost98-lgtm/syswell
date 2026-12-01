@@ -20,6 +20,14 @@ foreach ($pair in @('#040A09=#E3EAE7', '#071311=#E9F0ED', '#030706=#DFE7E3', '#1
 }
 # Светлая тема для цветов, которых нет в таблице (дизайн 2026, в том числе полупрозрачные #AARRGGBB):
 # тёмные фоны становятся светлыми, светлый текст - тёмным, яркие акценты остаются как есть.
+function Convert-HueToRgb([double]$p, [double]$q, [double]$t) {
+    if ($t -lt 0.0) { $t = $t + 1.0 }
+    if ($t -gt 1.0) { $t = $t - 1.0 }
+    if ($t -lt (1.0 / 6.0)) { return ($p + ($q - $p) * 6.0 * $t) }
+    if ($t -lt 0.5) { return $q }
+    if ($t -lt (2.0 / 3.0)) { return ($p + ($q - $p) * ((2.0 / 3.0) - $t) * 6.0) }
+    return $p
+}
 function Convert-ToLightColor([string]$rgb) {
     $r = [Convert]::ToInt32($rgb.Substring(0, 2), 16) / 255.0; $g = [Convert]::ToInt32($rgb.Substring(2, 2), 16) / 255.0; $b = [Convert]::ToInt32($rgb.Substring(4, 2), 16) / 255.0
     $mx = [Math]::Max($r, [Math]::Max($g, $b)); $mn = [Math]::Min($r, [Math]::Min($g, $b)); $l = ($mx + $mn) / 2
@@ -34,8 +42,8 @@ function Convert-ToLightColor([string]$rgb) {
     elseif ($s -ge 0.45) { $l = [Math]::Max(0.30, [Math]::Min(0.42, $l - 0.12)); $s = [Math]::Min($s, 0.62) }
     else { return $rgb }
     $q = $(if ($l -lt 0.5) { $l * (1 + $s) } else { $l + $s - $l * $s }); $p = 2 * $l - $q
-    $f = { param($t) if ($t -lt 0) { $t += 1 }; if ($t -gt 1) { $t -= 1 }; if ($t -lt 1 / 6) { return $p + ($q - $p) * 6 * $t }; if ($t -lt 0.5) { return $q }; if ($t -lt 2 / 3) { return $p + ($q - $p) * (2 / 3 - $t) * 6 }; return $p }
-    $o = foreach ($t0 in @(($h + 1 / 3), $h, ($h - 1 / 3))) { [int][Math]::Round(255 * [Math]::Max(0, [Math]::Min(1, (& $f $t0)))) }
+    $o = @((Convert-HueToRgb $p $q ($h + (1.0 / 3.0))), (Convert-HueToRgb $p $q $h), (Convert-HueToRgb $p $q ($h - (1.0 / 3.0))))
+    $o = foreach ($c0 in $o) { [int][Math]::Round(255.0 * [Math]::Max(0.0, [Math]::Min(1.0, [double]$c0))) }
     return ('{0:X2}{1:X2}{2:X2}' -f $o[0], $o[1], $o[2])
 }
 # Цвета прежних версий, которых нет в таблице, в светлой теме не меняются (как раньше).
