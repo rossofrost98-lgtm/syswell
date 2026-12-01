@@ -6,7 +6,7 @@
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe"><img src="https://img.shields.io/badge/Скачать-setup__syswell.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать установщик"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Скачать-setup__supernova.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать установщик"></a>
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Без_установки-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать Supernova.exe"></a>
 </p>
 <p align="center">
@@ -19,7 +19,7 @@
 
 | Файл | Для чего |
 |---|---|
-| [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
+| [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 | [Прошлая версия 3.0.0](release/3.0.0/) | Если новая версия не подошла: [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/Supernova.exe) и [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/setup_syswell.exe). |
 

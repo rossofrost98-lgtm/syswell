@@ -1,4 +1,4 @@
-// setup_syswell.exe - установщик Supernova для всех пользователей компьютера.
+// setup_supernova.exe - установщик Supernova для всех пользователей компьютера.
 // Внутри лежит готовый Supernova.exe (ресурс "Supernova.exe"). Ставит его в C:\Program Files\Supernova,
 // добавляет ярлыки, запись в «Параметры > Приложения» и (по желанию) значок у часов для всех пользователей.
 // Ключи: /S - тихая установка с настройками по умолчанию (для массовой раздачи);
@@ -15,13 +15,13 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Установка Supernova")]
 [assembly: AssemblyProduct("Supernova")]
 [assembly: AssemblyDescription("Установщик Supernova Engine - Advanced System Optimization & Repair")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
-[assembly: AssemblyInformationalVersion("2.0 beta")]
+[assembly: AssemblyVersion("3.0.2.0")]
+[assembly: AssemblyFileVersion("3.0.2.0")]
+[assembly: AssemblyInformationalVersion("3.0.2")]
 
 static class SupernovaSetup
 {
-    const string Version = "2.0 beta";
+    const string Version = "3.0.2";
     const string UninstKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Supernova";
     const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     static readonly Color Bg = Color.FromArgb(0x0B, 0x0E, 0x0D);

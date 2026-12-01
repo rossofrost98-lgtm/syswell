@@ -6,7 +6,7 @@
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>An assistant that finds and fixes Windows 10 / 11 problems by itself.<br>Plain language, no command line.</p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe"><img src="https://img.shields.io/badge/Download-setup__syswell.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Download installer"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Download-setup__supernova.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Download installer"></a>
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Portable-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Download Supernova.exe"></a>
 </p>
 <p align="center">
@@ -19,7 +19,7 @@
 
 | File | What it is |
 |---|---|
-| [**setup_syswell.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_syswell.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
+| [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 | [Previous version 3.0.0](release/3.0.0/) | If the new version does not suit you: [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/Supernova.exe) and [setup_syswell.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.0/setup_syswell.exe). |
 

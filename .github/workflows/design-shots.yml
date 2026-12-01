@@ -29,13 +29,13 @@ jobs:
           $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\Supernova.exe)))
           Write-Host ('EXESHA ' + (Get-FileHash dist\Supernova.exe -Algorithm SHA256).Hash)
           for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('EXE ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
-          # Установщик setup_syswell.exe с этим Supernova.exe внутри.
+          # Установщик setup_supernova.exe с этим Supernova.exe внутри.
           Push-Location exe
-          & $csc /nologo /target:winexe /optimize+ /win32icon:Supernova.ico /win32manifest:setup.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll /resource:..\dist\Supernova.exe,Supernova.exe /out:..\dist\setup_syswell.exe SupernovaSetup.cs
+          & $csc /nologo /target:winexe /optimize+ /win32icon:Supernova.ico /win32manifest:setup.manifest /r:System.Windows.Forms.dll /r:System.Drawing.dll /resource:..\dist\Supernova.exe,Supernova.exe /out:..\dist\setup_supernova.exe SupernovaSetup.cs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
-          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\setup_syswell.exe)))
-          Write-Host ('SETUPSHA ' + (Get-FileHash dist\setup_syswell.exe -Algorithm SHA256).Hash)
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path dist\setup_supernova.exe)))
+          Write-Host ('SETUPSHA ' + (Get-FileHash dist\setup_supernova.exe -Algorithm SHA256).Hash)
           for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('SETUP ' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
       - name: Compile C# (sphere, web)
         run: |

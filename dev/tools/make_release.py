@@ -67,6 +67,13 @@ def cmd_bump(a):
     s = re.sub(r'(Assembly(?:File)?Version\(")[^"]+', r'\g<1>%s.0' % a.version, s)
     s = re.sub(r'(AssemblyInformationalVersion\(")[^"]+', r'\g<1>%s' % a.version, s)
     open(p, 'w', encoding='utf-8').write(s)
+    # Установщик показывает ту же версию (окно установки и «Приложения» Windows).
+    sp = os.path.join(ROOT, 'exe', 'SupernovaSetup.cs')
+    sraw = open(sp, 'rb').read(); sbom = sraw.startswith(b'\xef\xbb\xbf'); st = sraw.decode('utf-8-sig')
+    st = re.sub(r'const string Version = "[^"]+"', 'const string Version = "%s"' % a.version, st)
+    st = re.sub(r'(Assembly(?:File)?Version\(")[^"]+', r'\g<1>%s.0' % a.version, st)
+    st = re.sub(r'(AssemblyInformationalVersion\(")[^"]+', r'\g<1>%s' % a.version, st)
+    open(sp, 'wb').write((b'\xef\xbb\xbf' if sbom else b'') + st.encode('utf-8'))
     h = os.path.join(ROOT, 'src', '00_header.ps1')
     raw = open(h, 'rb').read()
     bom = raw.startswith(b'\xef\xbb\xbf')
