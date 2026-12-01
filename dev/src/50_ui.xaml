@@ -971,10 +971,10 @@
               <TextBlock Text="Что программа делает прямо сейчас и что сделала раньше." Foreground="#8FA39C" Margin="0,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
           </DockPanel>
-          <Border Grid.Row="1" Style="{StaticResource Glass}" Padding="6" CornerRadius="20">
+          <Border Grid.Row="1" Style="{StaticResource Glass}" Background="#4D0A1714" Padding="6" CornerRadius="20">
             <Expander x:Name="ExpLog" Style="{StaticResource LogBare}" IsExpanded="True">
               <!-- Журнал: когда анимация готова, строки показываются паутиной (WebHost), текстовое поле остаётся для копирования и как запасной вид -->
-              <Grid Background="#66030706" ClipToBounds="True">
+              <Grid Background="Transparent" ClipToBounds="True">
                 <ContentControl x:Name="WebHost" Focusable="False" Visibility="Collapsed"/>
                 <TextBox x:Name="TbLog" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" Background="Transparent" Foreground="#CFE9DA" BorderThickness="0" Padding="10" VerticalContentAlignment="Top"/>
               </Grid>

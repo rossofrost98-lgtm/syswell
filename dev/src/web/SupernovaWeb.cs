@@ -98,7 +98,7 @@ namespace SupernovaUi
         {
             double w = ActualWidth, h = ActualHeight;
             if (w < 10 || h < 10) return;
-            int want = Math.Max(10, Math.Min(AmbientCount, (int)(w * h / 4000)));
+            int want = AmbientCount <= 0 ? 0 : Math.Max(10, Math.Min(AmbientCount, (int)(w * h / 4000)));
             while (ambient.Count < want)
             {
                 Node n = new Node();

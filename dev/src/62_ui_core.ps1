@@ -418,6 +418,8 @@ function Enable-WebLog {
         # Высота журнала растёт со строками: короткая проверка - низкая полоса, длинная задача - до 230 px, дальше прокрутка.
         $v.LogMode = $true; $v.Fill = $true; $v.MinH = 96; $v.MaxH = 4000; $v.Height = [double]::NaN
         $v.Top = 16; $v.MaxSteps = 3000
+        # Только цепочка у строк, без летающих точек справа.
+        $v.AmbientCount = 0
         $v.Accent = (Br '#3DDC84').Color
         $v.TextColor = (Br '#E6EFEA').Color
         $script:UI.WebHost.Content = $v
