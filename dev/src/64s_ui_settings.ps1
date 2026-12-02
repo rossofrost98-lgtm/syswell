@@ -93,7 +93,7 @@ function Set-SetOption([string]$key, $val) {
             Restart-Self 'settings'
         }
         'Icons' { Set-CfgValue 'Icons' $val; try { Set-IconStyle ([string]$val -eq 'plain') } catch {} }
-        'Bg' { Set-CfgValue 'Bg' $val; $script:BgPlain = ([string]$val -eq 'plain'); try { Show-Nebula } catch {}; try { Update-WindowBackgrounds } catch {} }
+        'Bg' { Set-CfgValue 'Bg' $val; $script:Bg = [string]$val; if ($script:Mica -or $val -eq 'mica') { Show-SetRestart } else { $script:BgPlain = $script:HighContrast -or $val -eq 'plain'; try { Show-Nebula } catch {} } }
         'BigFont' { Set-CfgValue 'BigFont' $val; Show-SetRestart }
         'Anim' { Set-CfgValue 'Anim' $val; Show-SetRestart }
         'Voice' { Set-CfgValue 'Voice' $val; $script:Voice = [bool]$val }
@@ -140,8 +140,11 @@ function Build-SetSection([string]$id) {
     switch ($id) {
         'general' {
             [void]$sp.Children.Add((New-SetRow 'Тема' 'меняется сразу, Supernova перезапустится за пару секунд' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая'), @('system', 'Как в Windows')) $(if ([string](Get-Cfg)['Theme'] -eq 'system') { 'system' } elseif ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            $bgOpts = @(@('nebula', 'Туманность'), @('plain', 'Строгий'))
+            if ([Environment]::OSVersion.Version.Build -ge 22621) { $bgOpts += , @('mica', 'Mica') }
+            $bgCur = $script:Bg; if ($bgCur -notin 'plain', 'mica') { $bgCur = 'nebula' }
+            [void]$sp.Children.Add((New-SetRow 'Фон' 'живая туманность или строгий неподвижный фон' (New-SetChoice 'Bg' $bgOpts $bgCur)))
             [void]$sp.Children.Add((New-SetRow 'Значки' 'цветные по смыслу или обычные, одного цвета' (New-SetChoice 'Icons' @(@('color', 'Цветные'), @('plain', 'Обычные')) $(if ($script:IconsPlain) { 'plain' } else { 'color' }))))
-            [void]$sp.Children.Add((New-SetRow 'Фон' 'живая туманность или строгий неподвижный фон' (New-SetChoice 'Bg' @(@('nebula', 'Туманность'), @('plain', 'Строгий')) $(if ($script:BgPlain) { 'plain' } else { 'nebula' }))))
             [void]$sp.Children.Add((New-SetRow 'Крупный шрифт' 'для тех, кому мелко' (New-SetCheck 'BigFont' ([bool]$c['BigFont']))))
             [void]$sp.Children.Add((New-SetRow 'Анимация «паутина»' 'журнал и окна-вопросы с живым фоном' (New-SetCheck 'Anim' ($c['Anim'] -ne $false))))
             [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Supernova прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))

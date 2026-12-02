@@ -194,8 +194,8 @@ function Start-BotShot($p, [string]$chat) {
 }
 
 # --- Иконка плитки в цветном квадрате со свечением (дизайн 2026); цвет выбирается по имени кнопки ---
-# Цвет иконки - по смыслу плитки (как в разметке окна): сеть голубая, безопасность фиолетовая,
-# обслуживание синее, устройства и программы бирюзовые, проверки зелёные.
+# Цвет иконки - по смыслу плитки (как в разметке окна): сеть розовая, безопасность фиолетовая,
+# обслуживание синее, устройства и программы бирюзовые, проверки зелёные. В настройках можно выбрать обычные.
 $script:IcoPalette = @{ green = @('#22E07A', '#1E7A4A', '#0C3520'); rose = @('#FF5FA8', '#702A52', '#3A1028'); purple = @('#B26BFF', '#4A2A7C', '#22123F'); teal = @('#2EE6B0', '#1A6B55', '#0B2E26'); blue = @('#4C8DFF', '#1E3A70', '#0D1B3A') }
 $script:IcoRules = @(
     @('rose', 'интернет|сеть|сети|сетев|wi-?fi|dns|прокси|\bip\b|скорост|подключ|роутер|удалённ\w* (доступ|управл|помощ|рабоч|подключ)|удаленн\w* (доступ|управл|помощ|рабоч|подключ)'),
@@ -226,28 +226,25 @@ function New-IcoBox([string]$icon, [string]$title) {
     if ($script:IconsPlain) { Set-IcoBoxPlain $bx $true }
     return $bx
 }
-# --- Стиль значков: цветные или обычные (одного спокойного цвета) ---
+# Обычные значки: один цвет без свечения. Цветной вид запоминается и возвращается без перезапуска.
 $script:IcoOrig = @{}
-function Get-PlainIcoBrushes {
-    $l = ($script:Theme -eq 'light')
-    return @{ Bg = $script:BC.ConvertFromString($(if ($l) { '#B3FFFFFF' } else { '#14FFFFFF' })); Bd = $script:BC.ConvertFromString($(if ($l) { '#1F000000' } else { '#2EFFFFFF' })); Fg = $script:BC.ConvertFromString($(if ($l) { '#2A3631' } else { '#DCE8E2' })) }
-}
 function Set-IcoBoxPlain($bx, [bool]$plain) {
-    if (-not ($bx -is [System.Windows.Controls.Border])) { return }
+    if ($script:HighContrast -or -not ($bx -is [System.Windows.Controls.Border])) { return }
     $tb = $bx.Child
     if ($plain) {
-        if (-not $script:IcoOrig.ContainsKey($bx)) { $script:IcoOrig[$bx] = @($bx.Background, $bx.BorderBrush, $bx.Effect, $(if ($tb -is [System.Windows.Controls.TextBlock]) { $tb.Foreground } else { $null })) }
-        $pb = Get-PlainIcoBrushes
-        $bx.Background = $pb.Bg; $bx.BorderBrush = $pb.Bd; $bx.Effect = $null
-        if ($tb -is [System.Windows.Controls.TextBlock]) { $tb.Foreground = $pb.Fg }
+        if (-not $script:IcoOrig.ContainsKey($bx)) { $script:IcoOrig[$bx] = @($bx.Background, $bx.BorderBrush, $bx.Effect, $tb.Foreground) }
+        $l = ($script:Theme -eq 'light')
+        $bx.Background = $script:BC.ConvertFromString($(if ($l) { '#B3FFFFFF' } else { '#14FFFFFF' }))
+        $bx.BorderBrush = $script:BC.ConvertFromString($(if ($l) { '#1F000000' } else { '#2EFFFFFF' }))
+        $tb.Foreground = $script:BC.ConvertFromString($(if ($l) { '#2A3631' } else { '#DCE8E2' }))
+        $bx.Effect = $null
     } elseif ($script:IcoOrig.ContainsKey($bx)) {
-        $o = $script:IcoOrig[$bx]; $bx.Background = $o[0]; $bx.BorderBrush = $o[1]; $bx.Effect = $o[2]
-        if ($tb -is [System.Windows.Controls.TextBlock] -and $o[3]) { $tb.Foreground = $o[3] }
+        $o = $script:IcoOrig[$bx]; $bx.Background = $o[0]; $bx.BorderBrush = $o[1]; $bx.Effect = $o[2]; $tb.Foreground = $o[3]
     }
 }
 function Set-IconStyle([bool]$plain) {
     $script:IconsPlain = $plain
-    $st = $null; try { $st = $script:Window.FindResource('IcoBox') } catch { return }
+    $st = $script:Window.FindResource('IcoBox')
     $stack = New-Object System.Collections.Stack; $stack.Push($script:Window)
     while ($stack.Count) {
         $e = $stack.Pop()
@@ -255,6 +252,7 @@ function Set-IconStyle([bool]$plain) {
         if ($e -is [System.Windows.DependencyObject]) { foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $stack.Push($c) } } }
     }
 }
+$script:Window.Add_ContentRendered({ if ($script:IconsPlain) { try { Set-IconStyle $true } catch {} } })
 # --- Кнопки-плитки (как в разметке окна) ---
 function New-FeatTile([string]$name, [string]$icon, [string]$title, [string]$sub, [string]$style = 'Tile') {
     $b = New-Object System.Windows.Controls.Button; $b.Name = $name
@@ -355,7 +353,7 @@ function Test-Features22Ui {
     $lj = $script:LangJson | ConvertFrom-Json
     foreach ($lg in 'en', 'kk') {
         foreach ($k in 'Сбросить браузер', 'Вернуть браузер как было', 'Убрать рекламу Windows', 'Снимок экрана', 'Ключи BitLocker') { if (-not $lj.$lg.$k) { $bad += ('нет перевода ' + $lg + ': ' + $k) } }
-        foreach ($id in 'bitlocker-check', 'browser-reset', 'debloat') { if (-not $lj.('actions_' + $lg).$id) { $bad += ('нет перевода действия ' + $lg + ': ' + $id) } }
+        foreach ($id in 'bitlocker-check', 'browser-reset', 'debloat') { $sec = 'actions_' + $lg; if (-not $lj.$sec.$id) { $bad += ('нет перевода действия ' + $lg + ': ' + $id) } }
     }
     if (-not $bad.Count) { $res += 'кнопки 2.2 (BitLocker, браузер, реклама, снимок экрана): ok' }
     return @{ Ok = $res; Bad = $bad }

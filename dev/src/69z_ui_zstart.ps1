@@ -12,6 +12,7 @@ if ($SelfTest) {
     $uiRes = New-Object System.Collections.ArrayList
     try { $script:WebPs.EndInvoke($script:WebH) | Out-Null } catch { [void]$problems.Add('анимация не скомпилировалась: ' + $_.Exception.Message) }
     if (-not ('SupernovaUi.WebView' -as [type])) { [void]$problems.Add('нет типа SupernovaUi.WebView') }
+    elseif (-not $script:AnimOn) { [void]$uiRes.Add('журнал-паутина: выключен (настройка или высокая контрастность)') }
     else {
         try { Enable-WebLog; if (-not $script:WebView) { throw 'журнал-паутина не создан' }; [void]$uiRes.Add('журнал-паутина: ok') } catch { [void]$problems.Add('журнал-паутина: ' + $_) }
         try {
