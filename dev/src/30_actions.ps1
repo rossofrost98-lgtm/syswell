@@ -42,7 +42,43 @@ Add-Action 'net-diag' $gDiag 'Проверить интернет и DNS' 'Пр�
 Add-Action 'events-errors' $gDiag 'Показать последние ошибки Windows' 'Выводит серьёзные ошибки из журнала «Система» за 3 дня. По названию источника и коду проще найти причину сбоя.' $false 'low' '5-20 сек' @(
     (S-Ps (SB {
         try {
-            $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-3) } -MaxEvents 40 -ErrorAction Stop
+            $all = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-1) } -ErrorAction SilentlyContinue)
+            if ($all.Count) {
+                # Сводка: какие источники дают больше всего ошибок за сутки и что это значит простыми словами.
+                $known = @(
+                    @('DistributedCOM', 'Права служб COM (10016). Безвредно, Windows сама пишет их постоянно.'),
+                    @('Schannel', 'Защищённые соединения (TLS). Обычно безвредно: сайт или программа не договорились о шифровании.'),
+                    @('Service Control Manager', 'Служба не запустилась или упала. Смотрите название службы ниже.'),
+                    @('Time-Service', 'Не удалось синхронизировать время. Поможет «Синхронизировать время».'),
+                    @('DNS-Client', 'Не отвечает DNS. Поможет «Проверить интернет и DNS».'),
+                    @('WHEA-Logger', 'Аппаратные ошибки (процессор, память, PCIe). Проверьте перегрев и память.'),
+                    @('Kernel-Power', 'Внезапные выключения: питание или зависание.'),
+                    @('disk', 'Ошибки чтения диска. Сделайте резервную копию и проверьте диск.'),
+                    @('Ntfs', 'Ошибки файловой системы. Проверьте диск.'),
+                    @('volmgr', 'Не записался дамп памяти после сбоя.'),
+                    @('nvlddmkm', 'Драйвер видеокарты NVIDIA. Обновите или переустановите драйвер.'),
+                    @('amdkmdag', 'Драйвер видеокарты AMD. Обновите или переустановите драйвер.'),
+                    @('Display', 'Драйвер видеокарты перезапускался.'),
+                    @('BTHUSB', 'Bluetooth. Обычно безвредно, если Bluetooth работает.'),
+                    @('WindowsUpdateClient', 'Не ставится обновление. Поможет мастер «Не обновляется Windows».'),
+                    @('Netwtw', 'Драйвер Wi-Fi Intel. Обновите драйвер Wi-Fi.'),
+                    @('e1d', 'Драйвер сетевой карты Intel. Обновите драйвер.'),
+                    @('Tcpip', 'Сеть: конфликт адресов или сбой сетевого стека.'),
+                    @('stornvme', 'NVMe-диск сбрасывался. Проверьте диск и обновите его прошивку.'),
+                    @('storahci', 'SATA-контроллер сбрасывался. Проверьте кабель и диск.')
+                )
+                'Ошибок за сутки: ' + $all.Count + '. Больше всего от:'
+                foreach ($g in ($all | Group-Object { [string]$_.ProviderName + ' #' + $_.Id } | Sort-Object Count -Descending | Select-Object -First 8)) {
+                    $src = $g.Name; $hint = 'Найдите код события в интернете или откройте «Справочник ошибок».'
+                    foreach ($k in $known) { if ($src -like ('*' + $k[0] + '*')) { $hint = $k[1]; break } }
+                    '  ' + $g.Count + ' x ' + $src + ' - ' + $hint
+                }
+                $harm = @($all | Where-Object { $_.ProviderName -like '*DistributedCOM*' -or $_.ProviderName -like '*Schannel*' }).Count
+                if ($harm -gt ($all.Count / 2)) { 'Больше половины ошибок безвредные (DistributedCOM, Schannel): Windows пишет их постоянно, чинить их не нужно.' }
+                ''
+                'Последние ошибки:'
+            }
+            $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-3) } -MaxEvents 25 -ErrorAction Stop
             foreach ($e in $ev) {
                 $msg = ($e.Message -split "`r?`n")[0]
                 if ($msg.Length -gt 140) { $msg = $msg.Substring(0, 140) + '...' }
@@ -58,7 +94,11 @@ Add-Action 'bsod-trace' $gDiag 'Найти следы «синих экрано�
         $d = (Get-Date).AddDays(-30)
         $k = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = $d } -ErrorAction SilentlyContinue)
         'Внезапных перезагрузок (Kernel-Power 41) за 30 дней: ' + $k.Count
-        foreach ($e in ($k | Select-Object -First 8)) { '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') }
+        foreach ($e in ($k | Select-Object -First 8)) {
+            $why = 'питание пропало или ПК завис'
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'PowerButtonTimestamp' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'выключили кнопкой питания' }; if ($x.Name -eq 'BugcheckCode' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'синий экран, код 0x' + ([long]$x.'#text').ToString('X') } } } catch {}
+            '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') + ' - ' + $why
+        }
         $dm = @()
         if ($IsAdmin) {
             $dm = @(Get-ChildItem (Join-Path $env:windir 'Minidump') -Filter *.dmp -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $d })
@@ -584,6 +624,12 @@ Add-Wizard 'wiz-bsod' 'Синий экран или внезапные пере�
 Add-Wizard 'wiz-noupdate' 'Не обновляется Windows' 'Синхронизирует время (неправильные часы часто мешают обновлениям), сбросит Центр обновления и, если не поможет, восстановит системные файлы через DISM.' @(
     @{ ActionId = 'time-sync' },
     @{ ActionId = 'wu-reset' },
+    @{ ActionId = 'dism-restore' }
+)
+Add-Wizard 'wiz-deep' 'Глубокая починка' 'Разберёт, откуда берутся ошибки, найдёт устройства с проблемными драйверами, проверит службы и восстановит файлы Windows (DISM + SFC). Может занять 20-40 минут.' @(
+    @{ ActionId = 'events-errors' },
+    @{ ActionId = 'devices-problems' },
+    @{ ActionId = 'services-health' },
     @{ ActionId = 'dism-restore' }
 )
 Add-Wizard 'wiz-kk' 'Квадратики вместо казахских букв' 'Добавит казахскую раскладку, уберёт подмену шрифтов и пересоздаст кэш шрифтов Windows.' @(

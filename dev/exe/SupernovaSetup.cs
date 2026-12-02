@@ -15,13 +15,13 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Установка Supernova")]
 [assembly: AssemblyProduct("Supernova")]
 [assembly: AssemblyDescription("Установщик Supernova Engine - Advanced System Optimization & Repair")]
-[assembly: AssemblyVersion("3.0.7.0")]
-[assembly: AssemblyFileVersion("3.0.7.0")]
-[assembly: AssemblyInformationalVersion("3.0.7")]
+[assembly: AssemblyVersion("3.0.8.0")]
+[assembly: AssemblyFileVersion("3.0.8.0")]
+[assembly: AssemblyInformationalVersion("3.0.8")]
 
 static class SupernovaSetup
 {
-    const string Version = "3.0.7";
+    const string Version = "3.0.8";
     const string UninstKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Supernova";
     const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     static readonly Color Bg = Color.FromArgb(0x0B, 0x0E, 0x0D);

@@ -415,7 +415,7 @@ $script:UI.LbChecks.ItemsSource = $script:dvChecksPro
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
 # Понятные подписи кнопок для частых действий (вместо общего «Исправить»).
-$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину' }
+$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину'; 'events-errors' = 'Показать ошибки'; 'defender-update' = 'Обновить базы'; 'dns-public' = 'Исправить DNS'; 'net-reset' = 'Сбросить сеть'; 'services-fix' = 'Включить службы'; 'kz-timezone' = 'Исправить пояс'; 'winget-fix' = 'Установить winget' }
 # Что делать дальше: по тексту итога задачи подбираем кнопки следующих шагов.
 $script:NextSteps = @(
     @{ Re = 'проверьте диск|ошибки дисков|ошибки файловой системы'; Id = 'chkdsk-scan' },
@@ -427,6 +427,8 @@ function Invoke-NextStep([string]$aid, [string]$checkTitle = '') {
     if ($aid -eq 'ui:clean') { Start-CleanScan; return }
     if ($aid -eq 'ui:eds') { Show-EdsDialog; return }
     if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)); return }
+    # Просмотр (ошибки журнала, следы перезагрузок) ничего не исправляет: показываем результат в журнале, без повторной проверки.
+    if ($aid -eq 'events-errors' -or $aid -eq 'bsod-trace') { Invoke-FixAction $aid; try { Set-NavTo 'Log' } catch {}; return }
     # Исправление из списка проверки: после него Supernova проверяет ещё раз и честно говорит, ушла ли проблема.
     if ($checkTitle -and $aid -ne 'reboot-now') { $script:FixBefore = @($checkTitle); $script:RecheckAfterJob = $true }
     Invoke-FixAction $aid
@@ -448,6 +450,22 @@ function Show-FixResult {
     } else {
         $txt = (T 'Проверено повторно: исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $before.Count + '. ' + (T 'Не исправилось:') + ' ' + ($left -join '; ') + '.'
         Show-Verdict 'warn' $txt ((T 'Что можно сделать: перезагрузите компьютер и проверьте ещё раз. Если не помогло - откройте мастер «Что-то не работает» или раздел «Исправление Windows».'))
+        # Быстрое исправление не помогло: предлагаем глубокую починку по шагам (мастер под эту проблему).
+        try {
+            $deep = 'wiz-deep'
+            foreach ($t in $left) {
+                if ($t -match 'интернет|DNS|прокси') { $deep = 'wiz-noinet'; break }
+                if ($t -match 'перезагрузк|синие экраны|дампы') { $deep = 'wiz-bsod'; break }
+                if ($t -match 'принтер|печат') { $deep = 'wiz-noprint'; break }
+            }
+            $b = New-Object System.Windows.Controls.Button
+            $b.Style = $script:Window.FindResource('BtnGreen'); $b.Padding = '14,6'; $b.Margin = '0,0,8,0'
+            $b.Content = T 'Глубокая починка'; $b.Tag = $deep
+            $b.ToolTip = T 'Пошагово: разбор причин, драйверы, службы и восстановление файлов Windows. Каждый шаг объяснён в журнале.'
+            $b.Add_Click({ param($s, $e) Start-Wizard ([string]$s.Tag); try { Set-NavTo 'Log' } catch {} })
+            $script:UI.VerdictActions.Children.Clear()
+            [void]$script:UI.VerdictActions.Children.Add($b); $script:UI.VerdictActions.Visibility = 'Visible'
+        } catch {}
         if (@($left | Where-Object { $_ -like 'Свободное место*' }).Count) {
             $script:UI.TbHints.Text = (T 'Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.') + "`r`n" + $script:UI.TbHints.Text
             $script:UI.TbHints.Visibility = 'Visible'
