@@ -106,7 +106,7 @@ function Update-Overview {
 }
 
 # --- Последние действия: что запускалось и чем закончилось (файл recent.json) ---
-$script:RecentFile = Join-Path $env:LOCALAPPDATA 'Supernova\recent.json'
+$script:RecentFile = Join-Path $env:SUPERNOVA_ROOT 'Supernova\recent.json'
 function Get-RecentActions {
     try {
         if (Test-Path -LiteralPath $script:RecentFile) {

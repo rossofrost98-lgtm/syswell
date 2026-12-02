@@ -1231,7 +1231,7 @@ function Show-RegKey([string]$path) {
 }
 # Резервная копия ветки перед изменением. Возвращает путь к .reg или $null.
 function Backup-RegKey([string]$path) {
-    $dir = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'
+    $dir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'
     [void](New-Item -ItemType Directory -Path $dir -Force)
     $safe = ($path -replace '[\\/:*?"<>|]', '_') -replace '_+', '_'
     if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80) }
@@ -1345,7 +1345,7 @@ function Show-RegEditor {
         try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Applets\Regedit' -Name LastKey -Value ('Компьютер\' + (ConvertTo-RegExePath $script:Reg.Path)) -ErrorAction SilentlyContinue } catch {}
         try { Start-Process regedit.exe } catch { Show-Msg ((T 'Не удалось открыть regedit:') + ' ' + $_.Exception.Message) '' 'Warning' }
     })
-    $bBk.Add_Click({ $d = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
+    $bBk.Add_Click({ $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
     $win.Add_ContentRendered({ Show-RegKey 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' })
     [void]$win.ShowDialog()
 }

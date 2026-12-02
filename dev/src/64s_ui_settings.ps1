@@ -117,8 +117,8 @@ function Invoke-SetButton([string]$tag) {
         'whatsnew' { Show-SwDialog $null ('Supernova ' + $script:AppVersion + "`r`n`r`n" + (Get-WhatsNewText '')) (T 'Что нового') 'OK' 'Information' | Out-Null }
         'undo' { if ($s) { $s.Win.Close() }; try { Invoke-FixAction 'undo-today' } catch {} }
         'logs' { try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $script:LogDir + '"') } catch {} }
-        'regbak' { $d = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
-        'cfgdir' { $d = Join-Path $env:LOCALAPPDATA 'Supernova'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'regbak' { $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'cfgdir' { $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
         'reset' {
             if ((Show-SwDialog $null (T 'Сбросить все настройки Supernova (тема, уведомления, Telegram, сеть)? Программа перезапустится.') (T 'Сброс настроек') 'YesNo' 'Warning') -ne 'Yes') { return }
             try { Remove-Item -LiteralPath $script:CfgPath -Force -ErrorAction Stop } catch {}

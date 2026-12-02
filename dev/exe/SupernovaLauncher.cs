@@ -11,14 +11,14 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("Supernova")]
 [assembly: AssemblyProduct("Supernova")]
 [assembly: AssemblyDescription("Supernova Engine - Advanced System Optimization & Repair")]
-[assembly: AssemblyVersion("3.0.5.0")]
-[assembly: AssemblyFileVersion("3.0.5.0")]
-[assembly: AssemblyInformationalVersion("3.0.5")]
+[assembly: AssemblyVersion("3.0.6.0")]
+[assembly: AssemblyFileVersion("3.0.6.0")]
+[assembly: AssemblyInformationalVersion("3.0.6")]
 
 static class SupernovaLauncher
 {
     // Версия для автообновления. Меняет инструмент выпуска (tools/make_release.py).
-    public const string AppVer = "3.0.5";
+    public const string AppVer = "3.0.6";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
@@ -29,8 +29,22 @@ static class SupernovaLauncher
     {
         // Замер скорости: время запуска exe; окно программы пишет в speed.txt, сколько прошло до его появления.
         try { Environment.SetEnvironmentVariable("SUPERNOVA_T0", DateTime.UtcNow.Ticks.ToString()); } catch { }
-        // Программа раньше называлась Syswell: папка настроек переезжает в %LOCALAPPDATA%\Supernova (один раз).
+        // Portable (флешка): exe с именем *Portable* или папка Supernova_Data рядом — все данные хранятся там.
+        string dataRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        bool portable = false;
         try
+        {
+            string me = Assembly.GetExecutingAssembly().Location;
+            string pd = Path.Combine(Path.GetDirectoryName(me), "Supernova_Data");
+            if (Path.GetFileName(me).IndexOf("portable", StringComparison.OrdinalIgnoreCase) >= 0 || Directory.Exists(pd))
+            {
+                Directory.CreateDirectory(pd); dataRoot = pd; portable = true;
+                Environment.SetEnvironmentVariable("SUPERNOVA_ROOT", pd);
+            }
+        }
+        catch { }
+        // Программа раньше называлась Syswell: папка настроек переезжает в %LOCALAPPDATA%\Supernova (один раз).
+        if (!portable) try
         {
             string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string oldD = Path.Combine(la, "Syswell"), newD = Path.Combine(la, "Supernova");
@@ -54,7 +68,7 @@ static class SupernovaLauncher
             using (SHA256 sha = SHA256.Create())
                 hash = BitConverter.ToString(sha.ComputeHash(script)).Replace("-", "").Substring(0, 12);
 
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "app");
+            string dir = Path.Combine(dataRoot, "Supernova", "app");
             Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, "Supernova-" + hash + ".ps1");
             if (!File.Exists(path) || new FileInfo(path).Length != script.Length)
@@ -140,7 +154,7 @@ static class SupernovaLauncher
             {
                 // --selftest: проверка перед выпуском. Итог пишется в %LOCALAPPDATA%\Supernova\selftest.txt.
                 p.WaitForExit();
-                string rep = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "selftest.txt");
+                string rep = Path.Combine(dataRoot, "Supernova", "selftest.txt");
                 try { File.AppendAllText(rep, "запускатель " + AppVer + ": " + SupernovaUpdate.SelfCheck(AppVer) + "\r\nкод выхода интерфейса: " + p.ExitCode + "\r\n"); } catch { }
                 return p.ExitCode;
             }

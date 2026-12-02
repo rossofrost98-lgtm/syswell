@@ -98,7 +98,7 @@ if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyCo
     [void](& net.exe use $share /delete /y 2>&1)
     return $res
 }
-$script:ShotDir = Join-Path $env:LOCALAPPDATA 'Supernova\shots'
+$script:ShotDir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\shots'
 $script:ShotJobs = New-Object System.Collections.ArrayList
 function Get-ShotFile([string]$ip) {
     [void](New-Item -ItemType Directory -Force -Path $script:ShotDir)
@@ -328,7 +328,7 @@ function Initialize-Features22 {
         $b = New-Object System.Windows.Controls.Button; $b.Content = (T 'Ключи BitLocker'); $b.ToolTip = (T 'Ключи восстановления BitLocker, собранные с ПК при обслуживании'); try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
         [void](Add-AfterElement $ui.BtnNetHistory $b); $ui['BtnNetBlKeys'] = $b
         $b.Add_Click({
-            $f = Join-Path $env:LOCALAPPDATA 'Supernova\Ключи BitLocker\Ключи BitLocker.csv'
+            $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\Ключи BitLocker\Ключи BitLocker.csv'
             if (Test-Path -LiteralPath $f) { Start-Process explorer.exe ('/select,"' + $f + '"') } else { Show-Msg (T 'Ключей пока нет: они собираются при сетевом обслуживании с ПК, где диск зашифрован BitLocker.') '' }
         })
     }

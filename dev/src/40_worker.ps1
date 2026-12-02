@@ -680,7 +680,7 @@ function Get-RegExePath([string]$cmd) {
 function Invoke-RegistryClean {
     $global:Worst = 0
     Emit 'Чистый реестр: ищем записи, которые ссылаются на несуществующие файлы. Перед удалением делаем резервную копию веток.'
-    $bakDir = Join-Path $env:LOCALAPPDATA ('Supernova\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $bakDir = Join-Path $env:SUPERNOVA_ROOT ('Supernova\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     try { New-Item -ItemType Directory -Path $bakDir -Force -ErrorAction Stop | Out-Null } catch { Verdict 'warn' ('Не удалось создать папку резервной копии: ' + $_.Exception.Message + '. Для безопасности очистка отменена.'); return }
     $exported = @{}
     $undo = New-Object System.Collections.Generic.List[string]
@@ -1735,7 +1735,7 @@ function Update-AppCache([string]$apps) {
     if ($ids.Count -eq 0) { return '' }
     $wg = Get-WingetExe
     if (-not $wg) { Emit 'winget на главном ПК не найден: каждый ПК скачает программы сам.'; return '' }
-    $root = Join-Path $env:LOCALAPPDATA 'Supernova\cache'
+    $root = Join-Path $env:SUPERNOVA_ROOT 'Supernova\cache'
     [void](New-Item -ItemType Directory -Force -Path $root)
     $n = 0
     foreach ($id in $ids) {
@@ -2336,7 +2336,7 @@ function Get-WEdsList {
         }
     }
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Supernova\settings.json'
+        $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\settings.json'
         if (Test-Path -LiteralPath $f) {
             $o = [IO.File]::ReadAllText($f) | ConvertFrom-Json
             if ([string]$o.EdsUntil) { [void]$r.Add(@{ Name = [string]$o.EdsName; Until = [datetime]::ParseExact([string]$o.EdsUntil, 'yyyy-MM-dd', $null) }) }
@@ -3067,7 +3067,7 @@ function Test-NewFeatures {
     try { $f = Get-MoveFolders; foreach ($k in 'desktop', 'documents') { if (-not (Test-Path -LiteralPath $f[$k][1])) { Emit ('STBAD|переезд: нет папки ' + $f[$k][1]) } } } catch { Emit ('STBAD|папки: ' + $_.Exception.Message) }
     Test-Features22
     # Не в %TEMP%: очистка временных файлов (своя или чужая), запущенная в это же время, удалила бы папку теста.
-    $tmp = Join-Path $env:LOCALAPPDATA ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         # Копирование папок: robocopy в пределах TEMP.
         $a = Join-Path $tmp 'src\sub'; [void](New-Item -ItemType Directory -Force -Path $a)
@@ -3092,7 +3092,7 @@ function Test-NewFeatures {
 
 # --- Журнал «Отменить за сегодня»: изменения, которые не откатывает точка восстановления
 #     (профили браузеров, приложения Магазина), и все изменения, если точку создать не удалось. ---
-function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:LOCALAPPDATA ('Supernova\undo\' + $day.ToString('yyyy-MM-dd'))) }
+function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:SUPERNOVA_ROOT ('Supernova\undo\' + $day.ToString('yyyy-MM-dd'))) }
 function Add-UndoJournal([string]$title, [string]$code) {
     if (-not $code -or -not $code.Trim()) { return }
     try {
@@ -3216,7 +3216,7 @@ function Format-BitLockerShort($bl) {
     return ($parts -join '; ')
 }
 # Хранилище ключей на этом ПК (на главном ПК сюда попадают ключи со всех обслуженных ПК).
-function Get-BitLockerStorePath { return (Join-Path $env:LOCALAPPDATA 'Supernova\Ключи BitLocker\Ключи BitLocker.csv') }
+function Get-BitLockerStorePath { return (Join-Path $env:SUPERNOVA_ROOT 'Supernova\Ключи BitLocker\Ключи BitLocker.csv') }
 function Save-BitLockerKeys([string]$pc, $bl, [string]$serial = '', [string]$path = '') {
     if (-not $path) { $path = Get-BitLockerStorePath }
     $rows = @(); foreach ($v in @($bl)) { foreach ($k in @($v.Keys)) { $rows += , @($pc, $v.Drive, $k.Id, $k.Key, $serial) } }
@@ -3409,7 +3409,7 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
     if (-not $present.Count) { Verdict 'info' 'Chrome, Edge и Яндекс Браузер на этом ПК не найдены (для текущего пользователя).'; return }
     Emit ('Браузеры: ' + (($present | ForEach-Object { $_.Name }) -join ', ') + $(if ($dry) { '. Пробный прогон: ничего не меняется.' } else { '' }))
     $inDomain = $false; try { $inDomain = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
-    $bk = Join-Path $env:LOCALAPPDATA ('Supernova\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
+    $bk = Join-Path $env:SUPERNOVA_ROOT ('Supernova\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
     if (-not $dry) { [void](New-Item -ItemType Directory -Force -Path $bk) }
     $undo = New-Object System.Collections.Generic.List[string]
     $total = 0
@@ -3615,7 +3615,7 @@ function Invoke-Debloat([string]$opts = 'at', [bool]$dry = $false) {
 # Самопроверка 2.2: ничего не меняет в системе (браузер и реестр проверяются на временных копиях).
 function Test-Features22 {
     try { $bl = @(Get-BitLockerInfo); Emit ('ST|BitLocker: ' + (Format-BitLockerShort $bl) + $(if (@($bl | Where-Object { $_.KeysRead }).Count) { ' (ключи читаются)' } else { ' (без ключей: нужны права администратора)' })) } catch { Emit ('STBAD|BitLocker: ' + $_.Exception.Message) }
-    $tmp = Join-Path $env:LOCALAPPDATA ('Supernova\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         $st = Join-Path $tmp 'store.csv'
         $fake = @(@{ Drive = 'C:'; State = 'on'; Keys = @(@{ Id = 'AAAA-1111'; Key = '111111-222222-333333-444444-555555-666666-777777-888888' }) })

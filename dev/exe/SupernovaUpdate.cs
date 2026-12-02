@@ -34,7 +34,7 @@ static class SupernovaUpdate
 
     static string CfgPath()
     {
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "settings.json");
+        return Path.Combine(DataRoot(), "Supernova", "settings.json");
     }
 
     // settings.json пишет PowerShell (ConvertTo-Json); полноценный разбор не нужен - достаём два поля.
@@ -147,7 +147,7 @@ static class SupernovaUpdate
     {
         try
         {
-            string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", "update.log");
+            string p = Path.Combine(DataRoot(), "Supernova", "update.log");
             Directory.CreateDirectory(Path.GetDirectoryName(p));
             if (File.Exists(p) && new FileInfo(p).Length > 256 * 1024) File.Delete(p);
             File.AppendAllText(p, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + msg + "\r\n", Encoding.UTF8);
@@ -155,7 +155,9 @@ static class SupernovaUpdate
         catch { }
     }
 
-    static string DataPath(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Supernova", name); }
+    // Portable: лаунчер кладёт папку данных в SUPERNOVA_ROOT (Supernova_Data рядом с exe на флешке).
+    static string DataRoot() { string r = Environment.GetEnvironmentVariable("SUPERNOVA_ROOT"); return string.IsNullOrEmpty(r) ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) : r; }
+    static string DataPath(string name) { return Path.Combine(DataRoot(), "Supernova", name); }
     static string PendingPath() { return DataPath("update_pending.txt"); }
     static string OkPath() { return DataPath("started.ok"); }
     static string SkipPath() { return DataPath("update_skip.txt"); }

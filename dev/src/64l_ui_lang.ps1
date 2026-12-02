@@ -67,7 +67,7 @@ function Set-AppLang([string]$lang) {
     try { Set-UiTextsLang $from $lang } catch { Append-Log ('Смена языка: ' + $_.Exception.Message) }
     try { Set-ActionsLang } catch {}
     # Тексты, которые программа ставит сама.
-    try { $script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + '  ' + [char]0x2022 + '  Windows 10/11' } catch {}
+    try { $script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + $(if ($script:Portable) { ' Portable' } else { '' }) + '  ' + [char]0x2022 + '  Windows 10/11' } catch {}
     try { Update-ModeCard } catch {}
     $script:SearchIdx = $null
     try { Update-Overview } catch {}

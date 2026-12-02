@@ -337,7 +337,7 @@ Add-Action 'unblock-downloads' $gNet 'Снять блокировку «файл
     })) )
 Add-Action 'firewall-reset' $gNet 'Сбросить брандмауэр Windows к заводским настройкам' 'Удаляет все правила брандмауэра, добавленные программами и вами, и возвращает стандартные. Лечит «программа не может выйти в сеть» и последствия неудачных настроек. Перед сбросом текущие правила сохраняются в файл, отменить можно кнопкой «Отменить это действие». Некоторые программы при следующем запуске снова спросят разрешение на доступ к сети.' $true 'medium' '5-10 сек' @(
     (S-Ps (SB {
-        $dir = Join-Path $env:LOCALAPPDATA 'WinHelper'
+        $dir = Join-Path $env:SUPERNOVA_ROOT 'WinHelper'
         [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction SilentlyContinue)
         $bak = Join-Path $dir ('firewall-backup-' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.wfw')
         $e = (netsh advfirewall export $bak 2>&1 | Out-String).Trim()

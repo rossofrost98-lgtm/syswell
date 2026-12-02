@@ -143,7 +143,7 @@ try { foreach ($v in 'TEMP', 'TMP') { $tv = [Environment]::GetEnvironmentVariabl
 function Get-TypeCachePath([string]$name, [string]$code) {
     $md5 = [System.Security.Cryptography.MD5]::Create()
     $h = ([BitConverter]::ToString($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($code))) -replace '-', '').Substring(0, 12)
-    $dir = Join-Path $env:LOCALAPPDATA 'Supernova\cache'
+    $dir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\cache'
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
     $dir = Get-AsciiPath $dir; if (-not $dir) { return $null }
     return (Join-Path $dir ($name + '_' + $h + '.dll'))

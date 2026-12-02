@@ -213,7 +213,7 @@ if ($Uninstall) {
     Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Supernova' -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($tn in 'Supernova weekly check', 'Supernova network') { try { Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop } catch {} }
     Get-Process -Name Supernova -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c timeout /t 3 /nobreak >nul & rd /s /q "' + $inst + '" & rd /s /q "' + (Join-Path $env:LOCALAPPDATA 'Supernova\app') + '"') -WindowStyle Hidden
+    Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c timeout /t 3 /nobreak >nul & rd /s /q "' + $inst + '" & rd /s /q "' + (Join-Path $env:SUPERNOVA_ROOT 'Supernova\app') + '"') -WindowStyle Hidden
     [void](Show-SwDialog $null 'Supernova удалена. Настройки остались в %LOCALAPPDATA%\Supernova (их можно удалить вручную).' 'Supernova')
     exit 0
 }
@@ -249,7 +249,7 @@ if ($Tray) {
     # Прогноз места: раз в день запоминаем свободное место и смотрим, как быстро оно уходит.
     $trend = {
         try {
-            $f = Join-Path $env:LOCALAPPDATA 'Supernova\space.txt'
+            $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\space.txt'
             $today = (Get-Date).ToString('yyyy-MM-dd')
             $free = [math]::Round((New-Object System.IO.DriveInfo ($env:SystemDrive)).AvailableFreeSpace / 1GB, 2)
             $rows = @(); if (Test-Path -LiteralPath $f) { $rows = @([IO.File]::ReadAllLines($f) | Where-Object { $_ -match '^\d{4}-\d\d-\d\d;' }) }
@@ -353,7 +353,7 @@ if ($Tray) {
         }
         if ((Send-TgMain ('Supernova: проблема на ПК ' + $o.pc + ' (' + $o.user + ')' + "`n" + $o.text)) -eq 'ok') { return 'tg' }
         # Не дошло: сохраняем, главный ПК заберёт сообщение при следующем обслуживании.
-        foreach ($dir in @((Join-Path $env:ProgramData 'Supernova\inbox'), (Join-Path $env:LOCALAPPDATA 'Supernova\inbox'))) {
+        foreach ($dir in @((Join-Path $env:ProgramData 'Supernova\inbox'), (Join-Path $env:SUPERNOVA_ROOT 'Supernova\inbox'))) {
             try { [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop); [System.IO.File]::WriteAllText((Join-Path $dir ((Get-Date).ToString('yyyyMMdd-HHmmss') + '_' + $o.pc + '.json')), $json, (New-Object System.Text.UTF8Encoding $false)); return 'saved' } catch {}
         }
         return 'fail'

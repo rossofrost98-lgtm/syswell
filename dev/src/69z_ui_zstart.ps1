@@ -183,7 +183,7 @@ if ($SelfTest) {
         Append-Log 'проверка журнала'; Flush-LogFile
         if (-not ((Get-Content -LiteralPath $script:LogFile -Tail 3 -Encoding UTF8) -match 'проверка журнала')) { [void]$problems.Add('журнал: строка не записалась в файл') } else { [void]$uiRes.Add('журнал в файл: ok') }
     } catch { [void]$problems.Add('ускорение 2.2: ' + $_.Exception.Message) }
-    $rep = Join-Path $env:LOCALAPPDATA 'Supernova\selftest.txt'
+    $rep = Join-Path $env:SUPERNOVA_ROOT 'Supernova\selftest.txt'
     $txt = @('Supernova ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
     try { [System.IO.File]::WriteAllLines($rep, [string[]]$txt) } catch {}
     Flush-LogFile
@@ -228,6 +228,8 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
 # сохраняет каждый в PNG и закрывает программу. Нужен для проверки внешнего вида на Windows без человека.
 function Save-WindowShot([string]$path, $w = $null) {
     if (-not $w) { $w = $script:Window }; $el = $w.Content
+    # SUPERNOVA_SHOT_SCALE=2: снимок в двойном разрешении (для видео и презентаций).
+    $sc = 1.0; try { if ($env:SUPERNOVA_SHOT_SCALE) { $sc = [double]$env:SUPERNOVA_SHOT_SCALE } } catch {}
     $wd = [int][Math]::Ceiling($el.ActualWidth); $ht = [int][Math]::Ceiling($el.ActualHeight)
     $dv = New-Object System.Windows.Media.DrawingVisual
     $dc = $dv.RenderOpen()
@@ -235,14 +237,14 @@ function Save-WindowShot([string]$path, $w = $null) {
     if (-not $script:ShotClear) { $dc.DrawRectangle($w.Background, $null, $r) }
     $dc.DrawRectangle((New-Object System.Windows.Media.VisualBrush $el), $null, $r)
     $dc.Close()
-    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap $wd, $ht, 96, 96, ([System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap ([int]($wd * $sc)), ([int]($ht * $sc)), (96 * $sc), (96 * $sc), ([System.Windows.Media.PixelFormats]::Pbgra32)
     $rtb.Render($dv)
     $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
     $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
     $fs = [System.IO.File]::Create($path); try { $enc.Save($fs) } finally { $fs.Close() }
 }
 if ($Shot) {
-    if (-not $ShotOut) { $ShotOut = Join-Path $env:LOCALAPPDATA 'Supernova\shots' }
+    if (-not $ShotOut) { $ShotOut = Join-Path $env:SUPERNOVA_ROOT 'Supernova\shots' }
     [void](New-Item -ItemType Directory -Force -Path $ShotOut)
     $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
     $script:Window.Width = 1320; $script:Window.Height = 860
