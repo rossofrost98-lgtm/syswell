@@ -1,9 +1,9 @@
 {
-  "version": "3.0.9",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.9",
-  "sha256": "0d32ad4bddbe63b67a5d3931b896d1dae27a4f937c80feb2d310531dbbb8828d",
-  "size": 1821184,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.9",
-  "notes": "Износ батареи в проверке, замедление включения в автозагрузке.",
-  "sig": "HIeB1AZAR3u8K5/ovFhlzBpATXIYG7gR3Fg1UlMAfq74P2ulGEuVDmZiA6FUCQ79qAxFAsK6xDC84pdShSN0aMOwv60LiHzsy+Peekly9bB6PMQDUJQnzv3pm5JniqiMnlpv2IT4q7NJ7sl7YH92c/Y3qSX09PmEyYOQ4rA2B8SkOwwRCmM80EVOgR49ssmfJaR7DoI/NNSFREgDOZareZBraqtWCqhtPm8+/n4RPWiufuuoDMxKEqNUbDc91WxB7EZRS1QSqZ/A6aSvIZP70xTZnntMTgOBwzoJReGI+tGAF7i9VG5dFuh+nkWPSH48x7Gsy3S8kv3YoZ8PpLnI7UwCUsjaWGEhzsFhRENkx4n0bPjMXGaaDTUtHikmgJlhsmjdxMJ33UCI6dxhpAoyfVqABIdNIxp4M029FppKbd9mW+Ja5K9c8BOSnIlJgHQNhnOkSeihC4eiV4EygPSOWO53WjLnifHW4C+pEvLOoNKXbIzT3giy8SbaBbVKEz7f"
+  "version": "3.1.0",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.0",
+  "sha256": "18fd360033604895ac8a47de0c697bc463681902faddf17c05c9c336276ffa51",
+  "size": 1831936,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.0",
+  "notes": "Новый дизайн: фон Mica, обычные значки, список «Что исправить», режим высокой контрастности.",
+  "sig": "F9338oEe0jm3+oA7pbPwoN7pTdQLyfQslZ/W70hJl6oQMZuMKOjOk38XvBz6zRX+ulJhZj9EwBzErJv0+SJBPOmLOS40WBPUfRKIYSfAhdnnJksaX13uaKq7t2daKbYN1VdXnm8XWzNsCKtjgXyzciJXhbwgQkhVaWP8SJSVKXeHZZMga4bNtDxUbWBwwgZ1Rrd0e5nf1Cw+/KAIik5DBuy6fxSLnU9l2SZRxA+jEKkNgjyFWboGNXh2isXM9c3I7qGllx2Pm3io74uTjj+sI6yVcuf3/VrWZtblLsZOQi22Jj7AIkfU3FGZ7fRbbFH8DBeI3pANRvZz1s/M4OQ3eM909mNPN34he8xkao82Gn3Iv4hJ7FBAHp0hWT2TwYRssHEkrRvdv/FuD7T6dhxL1USDrpo6HnxDHbUwJYMYlmZLdEMH6e0GqPDuJuIXzhKDL7lb+NMo6EHdLSlX0nCtlg9sRmq8pW/EbguRQR3izw5Eo0HF10jnZgFYM3Fpv772"
 }
