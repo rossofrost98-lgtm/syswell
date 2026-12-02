@@ -288,6 +288,15 @@ function Invoke-QuickDiag {
         }
     } catch {}
     try { $tzs = Get-KzTzState; if ($tzs.Kz -and -not $tzs.Ok) { Chk 'warn' 'Часовой пояс не UTC+5' ('Сейчас ' + $tzs.Name + '. С 1 марта 2024 года весь Казахстан живёт по UTC+5.') 'kz-timezone' } } catch {}
+    # Батарея ноутбука: сколько осталось от заводской ёмкости.
+    try {
+        $bh = Get-BatteryHealth
+        if ($bh.Pct -ge 0) {
+            if ($bh.Pct -lt 50) { Chk 'warn' 'Батарея сильно изношена' ('Держит ' + $bh.Pct + '% от заводской ёмкости. Пора менять батарею.') 'battery-report' }
+            elseif ($bh.Pct -lt 70) { Chk 'warn' 'Батарея заметно изношена' ('Держит ' + $bh.Pct + '% от заводской ёмкости.') 'battery-report' }
+            else { Chk 'ok' 'Батарея в порядке' ('Держит ' + $bh.Pct + '% от заводской ёмкости.') }
+        }
+    } catch {}
     # winget
     if (Get-Command winget -ErrorAction SilentlyContinue) { Chk 'ok' 'winget установлен' 'Установка программ через раздел «Программы (winget)» доступна.' }
     else { Chk 'warn' 'winget не найден' 'Откройте «Программы (winget)» и нажмите «Проверить / починить winget».' 'winget-fix' }

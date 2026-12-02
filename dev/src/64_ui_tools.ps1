@@ -471,8 +471,30 @@ function Set-StartupFromCheck($cb) {
         [void](Show-SwDialog $owner ('Не удалось изменить: ' + $_.Exception.Message) $script:AppTitle 'OK' 'Warning')
     }
 }
+# Насколько программа замедляет включение: Windows сама пишет это в журнал Diagnostics-Performance
+# (событие 101: приложение замедлило загрузку, DegradationTime в мс). Берём максимум за 60 дней по имени exe.
+function Get-StartupSlowdown {
+    $m = @{}
+    try {
+        foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 101; StartTime = (Get-Date).AddDays(-60) } -MaxEvents 300 -ErrorAction Stop)) {
+            $nm = ''; $deg = 0
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'Name') { $nm = [string]$x.'#text' }; if ($x.Name -eq 'DegradationTime') { $deg = [int]('0' + [string]$x.'#text') } } } catch {}
+            $k = [System.IO.Path]::GetFileNameWithoutExtension($nm).ToLowerInvariant()
+            if ($k -and (-not $m.ContainsKey($k) -or $m[$k] -lt $deg)) { $m[$k] = $deg }
+        }
+    } catch {}
+    return $m
+}
+function Get-StartupExeKey([string]$cmd) {
+    $c = [System.Net.WebUtility]::HtmlDecode($cmd).Trim()
+    if ($c -match '^"([^"]+)"') { $c = $Matches[1] } elseif ($c -match '^(\S+\.(exe|lnk))') { $c = $Matches[1] } else { $c = ($c -split '\s')[0] }
+    try { return [System.IO.Path]::GetFileNameWithoutExtension($c).ToLowerInvariant() } catch { return '' }
+}
 function Show-StartupManager {
     $entries = @(Get-StartupEntries)
+    $slow = @{}; try { $slow = Get-StartupSlowdown } catch {}
+    $bootS = -1; try { $bootS = Get-BootSeconds } catch {}
+    foreach ($e in $entries) { $e.Slow = 0; $k = Get-StartupExeKey ([string]$e.Command); if (-not $k) { $k = [System.IO.Path]::GetFileNameWithoutExtension([string]$e.Name).ToLowerInvariant() }; if ($k -and $slow.ContainsKey($k)) { $e.Slow = [int]$slow[$k] } }
     $win = New-DarkWindow 'автозагрузка' 820 640
     $dock = New-Object System.Windows.Controls.DockPanel
     $dock.Margin = '20'
@@ -480,8 +502,14 @@ function Show-StartupManager {
     [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb 'Что запускается вместе с Windows' 20 '#E6EFEA' $true))
     $sub = New-Tb ('Найдено программ: ' + $entries.Count + '. Снимите галочку, чтобы программа не запускалась сама. Программа не удаляется, галочку можно вернуть в любой момент. Изменения заработают после перезагрузки.') 13 '#8C9A93'
-    $sub.Margin = '0,4,0,12'
+    $sub.Margin = '0,4,0,6'
     [void]$head.Children.Add($sub)
+    $bt = if ($bootS -gt 0) { (T 'Windows сейчас загружается за') + ' ' + $bootS + ' ' + (T 'с.') + ' ' } else { '' }
+    if ($slow.Count) { $bt += T 'Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.' }
+    elseif (-not $script:IsAdmin) { $bt += T 'Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.' }
+    else { $bt += T 'Windows не замечала программ, которые заметно замедляют включение.' }
+    $btTb = New-Tb $bt 12 '#9FB3AC'; $btTb.TextWrapping = 'Wrap'; $btTb.Margin = '0,0,0,12'
+    [void]$head.Children.Add($btTb)
     [void]$dock.Children.Add($head)
     $bottom = New-Object System.Windows.Controls.StackPanel
     $bottom.Orientation = 'Horizontal'; $bottom.HorizontalAlignment = 'Right'; $bottom.Margin = '0,12,0,0'
@@ -494,7 +522,7 @@ function Show-StartupManager {
     $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel
     $order = @{ 'можно отключить' = 0; 'по желанию' = 1; 'лучше оставить' = 2 }
-    $rows = @($entries | ForEach-Object { $h = Get-StartupHint $_.Name $_.Command; @{ E = $_; H = $h; O = $order[$h[0]] } } | Sort-Object { $_.O }, { $_.E.Name })
+    $rows = @($entries | ForEach-Object { $h = Get-StartupHint $_.Name $_.Command; @{ E = $_; H = $h; O = $order[$h[0]] } } | Sort-Object { -[int]$_.E.Slow }, { $_.O }, { $_.E.Name })
     if ($rows.Count -eq 0) { [void]$sp.Children.Add((New-Tb 'В автозагрузке ничего нет.' 14 '#8C9A93')) }
     foreach ($r in $rows) {
         $e = $r.E; $h = $r.H
@@ -523,6 +551,7 @@ function Show-StartupManager {
         [void]$right.Children.Add((New-Tb $h[0] 13 $h[1] $true))
         $whereTb = New-Tb ([string]$e.Where) 11 '#6E7C75'
         [void]$right.Children.Add($whereTb)
+        if ($e.Slow -ge 500) { [void]$right.Children.Add((New-Tb ((T 'замедляет включение на') + ' ' + [math]::Round($e.Slow / 1000, 1) + ' ' + (T 'с')) 11 '#F5A524' $true)) }
         $right.ToolTip = $h[2]
         [System.Windows.Controls.Grid]::SetColumn($right, 2); [void]$g.Children.Add($right)
         $bd.Child = $g
@@ -556,8 +585,14 @@ function Show-CleanDialog($items) {
     [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb 'Что удалить?' 20 '#E6EFEA' $true))
     $sub = New-Tb 'Отмечено то, что точно безопасно удалить. Личные файлы, документы и пароли браузеров не затрагиваются.' 13 '#8C9A93'
-    $sub.Margin = '0,4,0,12'
+    $sub.Margin = '0,4,0,6'
     [void]$head.Children.Add($sub)
+    $bt = if ($bootS -gt 0) { (T 'Windows сейчас загружается за') + ' ' + $bootS + ' ' + (T 'с.') + ' ' } else { '' }
+    if ($slow.Count) { $bt += T 'Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.' }
+    elseif (-not $script:IsAdmin) { $bt += T 'Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.' }
+    else { $bt += T 'Windows не замечала программ, которые заметно замедляют включение.' }
+    $btTb = New-Tb $bt 12 '#9FB3AC'; $btTb.TextWrapping = 'Wrap'; $btTb.Margin = '0,0,0,12'
+    [void]$head.Children.Add($btTb)
     [void]$dock.Children.Add($head)
     $bottom = New-Object System.Windows.Controls.DockPanel
     $bottom.Margin = '0,12,0,0'

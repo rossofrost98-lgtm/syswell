@@ -156,6 +156,7 @@ Add-Action 'net-connections' $gDiag 'Показать, какие програм
         $c | Sort-Object OwningProcess | Select-Object @{ N = 'Программа'; E = { $procs[[int]$_.OwningProcess] } }, @{ N = 'PID'; E = { $_.OwningProcess } }, RemoteAddress, RemotePort, LocalPort | Format-Table -AutoSize
     })) )
 Add-Action 'battery-report' $gDiag 'Отчёт о батарее ноутбука' 'Создаёт отчёт Windows о батарее: заводская и текущая ёмкость (износ), история зарядов. Отчёт откроется в браузере и сохранится на Рабочем столе. На обычном ПК без батареи отчёт будет пустым.' $false 'low' '5-10 сек' @(
+    (S-Ps (SB { $bh = Get-BatteryHealth; if ($bh.Pct -ge 0) { 'Батарея держит ' + $bh.Pct + '% от заводской ёмкости (' + $bh.Text + ').' } else { 'Батарея: ' + $bh.Text } })),
     (S-Ps (SB {
         $out = Join-Path ([Environment]::GetFolderPath('Desktop')) 'battery-report.html'
         $r = (powercfg /batteryreport /output $out 2>&1 | Out-String).Trim()
