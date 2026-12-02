@@ -1,9 +1,9 @@
 {
-  "version": "3.0.5",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.5",
-  "sha256": "bf746ddc907db0cc2724bca210a5cc62852c636d17537779a9cb513db4e5149e",
-  "size": 1795072,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.5",
-  "notes": "Тёмные поле пароля и выпадающие списки вместо белых.",
-  "sig": "FNIOFsplfW3fkzb6fkHRM1kswpIkzHbTAybWDnd79TEsB5SM8MQyVVpSIfi2KAxX5SOwYSVoLG9MlssYtH5KlFsH80L+TPQ7yJqIRH+a2ZheLPJuNUxKShiJpAOblW1EeIZgRn32TPF6EjV1FLGpTJErfQLonocp11qqeJMuq1eIUaM7boN9ZnGUAypZZ/YX9TV0n8Pycc8Msaw7VFsshH5brtAxt/JcajQ7y1OXk3EFKqcy1bFQEyycV5LNiIXyvRDqCjcqF66ol04sI4LpwiYQisS+ytTpXDuC9hn3rvsVOfPNjcloW3OWcT07dCagWLty24TIw2HtJAK57j4fqEp0Gk1jA4iH5L3RzNKnPBLmABu1becLXohv+O7bthXQWkG5IsIEBIVE7MN9v6YvzOqYnCuIZHqkOL80DfJaho3a0Vc86mz+uljEpIaMN6bgb4DbPDMOGHoMmK1YDMPHT4Y/IETdxQxvpFxFNkTvcZMzpgjgNUl08aFrI+aTXOMo"
+  "version": "3.0.6",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.6",
+  "sha256": "c399c52737838c9245a9200f7dcb8401c933bf10b3fb60f990a851f4bb4f1ca6",
+  "size": 1796096,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.6",
+  "notes": "Portable-версия для флешки: данные хранятся рядом с программой.",
+  "sig": "IDVlQqBdQpN8+jDqFC/4flHGN/bZwFLPOmuU0b9QriBikf/CmCpoGjXURkZ1ign9nBbdFuzUjaUT7drAelO9clJYbWpjP8Q7+EwvaUOHtA8DELk0oLTH8KUWuVB94K9bCQ4uB8uHzS91VX0FSbCZpAyCXMN9oiBczih31uLLme/XLN/L50/CpnHc1/mDQ4/7flxbOoxvP3X5cwP4deyjoW+Om0TrfGj32HI/8ajLJ134aP1vhhWYxX1gRS0J4Fpu1+3aHHx30rgMG3lmpSHFEdGvWovktU5wZBPaLpABYYplWZIu/Nn18KqI+9qb55OiEmHJIKH2cY+vJAcZRdl/oX9eJBOppDaT7MTJQ0uyUc+YhGGXruWybfFoDOoHuNnCPyfrd+IntPnVgy/oJLC2q2gZyhYHCdrwdaSg1lG8xT/SeXZ6tcOpcS0hPJIUQvLjDc5ktN0DJoSDhep1m3MgTNJ3peH8LTYMv5K/c7BDvmCBcZQfmnpviEgj3vixTyGI"
 }
