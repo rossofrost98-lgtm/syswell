@@ -36,17 +36,12 @@ function Set-AppMode([string]$mode) {
 # Карточка режима внизу меню: в простом режиме зовёт в Pro, в Pro - обратно в простой.
 function Update-ModeCard {
     $ui = $script:UI
-    if ($script:Mode -eq 'pro') {
-        $ui.TbLogoSub.Text = 'ENGINE  ' + [char]0x2022 + '  PRO'
-        $ui.TbModeTitle.Text = (T 'Простой режим')
-        $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.')
-        $ui.BtnMode.Content = (T 'Перейти') + ' ' + [char]0x2192
-    } else {
-        $ui.TbLogoSub.Text = 'ENGINE'
-        $ui.TbModeTitle.Text = 'Supernova Pro'
-        $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы')
-        $ui.BtnMode.Content = (T 'Подробнее') + ' ' + [char]0x2192
-    }
+    $pro = ($script:Mode -eq 'pro')
+    if ($pro) { $ui.TbLogoSub.Text = 'ENGINE  ' + [char]0x2022 + '  PRO'; $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы') }
+    else { $ui.TbLogoSub.Text = 'ENGINE'; $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.') }
+    $ui.BtnMode.Style = $script:Window.FindResource($(if ($pro) { 'BtnGreen' } else { 'BtnGhost' }))
+    $ui.BtnModeSimple.Style = $script:Window.FindResource($(if ($pro) { 'BtnGhost' } else { 'BtnGreen' }))
+    foreach ($b in $ui.BtnMode, $ui.BtnModeSimple) { $b.Margin = '0,0,3,0'; $b.Padding = '4,8'; $b.HorizontalContentAlignment = 'Center' }
 }
 # Переключение режимов мгновенное, без перезапуска программы.
 # Права администратора запрашиваются только когда действие действительно их требует.
@@ -61,7 +56,8 @@ function Switch-ModeTimed([string]$mode) {
 }
 function Switch-ToPro { Switch-ModeTimed 'pro' }
 function Switch-ToSimple { Switch-ModeTimed 'simple' }
-$script:UI.BtnMode.Add_Click({ if ($script:Mode -eq 'simple') { Switch-ToPro } else { Switch-ToSimple } })
+$script:UI.BtnMode.Add_Click({ if ($script:Mode -ne 'pro') { Switch-ToPro } })
+$script:UI.BtnModeSimple.Add_Click({ if ($script:Mode -ne 'simple') { Switch-ToSimple } })
 
 # В Pro пункт «Простой помощник» в меню скрыт: в простой режим ведёт кнопка внизу.
 # --- Кнопки простого помощника ---

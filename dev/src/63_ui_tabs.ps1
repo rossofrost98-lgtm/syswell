@@ -24,14 +24,14 @@ function Update-HomeInfo {
         $v = New-Object System.IO.DriveInfo ($env:SystemDrive)
         $ui.TbDisk.Text = $env:SystemDrive + ' свободно ' + [math]::Round($v.AvailableFreeSpace / 1GB, 1) + ' ГБ из ' + [math]::Round($v.TotalSize / 1GB, 1) + ' ГБ'
     } catch { $ui.TbDisk.Text = '-' }
-    if ($script:IsAdmin) { $ui.TbAdmin.Text = 'Администратор: доступны все функции' } else { $ui.TbAdmin.Text = 'Обычный пользователь: часть функций недоступна' }
+    if ($script:IsAdmin) { $ui.TbAdmin.Text = (T 'Администратор: доступны все функции') } else { $ui.TbAdmin.Text = (T 'Обычный пользователь: часть функций недоступна') }
     $wg = 'winget не найден'
     if (Get-WingetPath) { $wg = 'winget есть' }
     $sp = 'печать: служба не найдена'
     try { $s = Get-Service Spooler -ErrorAction Stop; $sp = 'служба печати: ' + $s.Status } catch {}
     $ui.TbTools.Text = $wg + '; ' + $sp
     if (-not $script:IsAdmin) {
-        $ui.TbBanner.Text = 'Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.'
+        $ui.TbBanner.Text = (T 'Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.')
         $ui.BannerAdmin.Visibility = 'Visible'
     }
 }
@@ -1014,6 +1014,7 @@ $script:UI.Nav.Add_SelectionChanged({
     foreach ($k in @($script:Panels.Keys)) {
         if ($k -eq $tag) { $script:Panels[$k].Visibility = 'Visible' } else { $script:Panels[$k].Visibility = 'Collapsed' }
     }
+    try { Update-Greeting } catch {}
     if (-not $script:Loaded.ContainsKey($tag)) {
         $script:Loaded[$tag] = $true
         try {
@@ -1054,4 +1055,5 @@ $script:ChecksClick = [System.Windows.RoutedEventHandler]{
 }
 $script:UI.LbChecks.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
 $script:UI.LbChecksSimple.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
+$script:UI.IcProblems.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
 Mark-Boot '63'

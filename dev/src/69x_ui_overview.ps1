@@ -3,8 +3,11 @@
 #  поиск инструментов (Ctrl+K), раздел «Инструменты» и сфера из точек.
 # ------------------------------------------------------------------------------------
 
-# --- Приветствие по времени суток ---
+# --- Заголовок в шапке: на «Обзоре» приветствие по времени суток, на остальных страницах имя раздела ---
+$script:PageTitles = @{ Diag = 'Диагностика'; Simple = 'Диагностика'; Home = 'Диагностика'; Tools = 'Инструменты'; Log = 'Журнал выполнения'; Fix = 'Исправление Windows'; Disks = 'Диски (SSD / HDD)'; Print = 'Принтеры'; Winget = 'Программы (winget)'; Err = 'Справочник ошибок'; Net = 'Сетевое обслуживание'; WinR = 'Команды Win+R' }
 function Update-Greeting {
+    $tag = ''; try { $tag = [string]$script:UI.Nav.SelectedItem.Tag } catch {}
+    if ($script:PageTitles.ContainsKey($tag)) { $script:UI.TbGreeting.Text = (T $script:PageTitles[$tag]); return }
     $h = (Get-Date).Hour
     if ($h -ge 5 -and $h -lt 12) { $g = 'Доброе утро' }
     elseif ($h -ge 12 -and $h -lt 18) { $g = 'Добрый день' }
@@ -30,6 +33,27 @@ function Get-RingGeometry([double]$frac) {
     if ($sb.Length -eq 0) { return $null }
     return [System.Windows.Media.Geometry]::Parse($sb.ToString().Trim())
 }
+# Кольцо заполняется от нуля, когда появляется новая оценка (учитывает настройку анимаций Windows).
+$script:RingShown = -1.0
+$script:RingTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:RingTimer.Interval = [TimeSpan]::FromMilliseconds(16)
+$script:RingTimer.Add_Tick({
+    $t = [Math]::Min(1.0, $script:RingWatch.ElapsedMilliseconds / 700.0)
+    $script:UI.RingArc.Data = Get-RingGeometry ($script:RingShown * (1.0 - [Math]::Pow(1.0 - $t, 3)))
+    if ($t -ge 1.0) { $script:RingTimer.Stop() }
+})
+function Show-Ring([double]$frac) {
+    if ($frac -eq $script:RingShown -and $script:RingTimer.IsEnabled) { return }
+    $anim = $script:AnimOn -and [System.Windows.SystemParameters]::ClientAreaAnimation -and $script:UI.P_Overview.Visibility -eq 'Visible'
+    if ($anim -and $frac -ne $script:RingShown) {
+        $script:RingShown = $frac; $script:UI.RingArc.Data = $null
+        $script:RingWatch = [System.Diagnostics.Stopwatch]::StartNew(); $script:RingTimer.Start()
+        return
+    }
+    $script:RingTimer.Stop()
+    $script:UI.RingArc.Data = Get-RingGeometry $frac
+}
+function Hide-Ring { $script:RingTimer.Stop(); $script:RingShown = -1.0; $script:UI.RingArc.Data = $null }
 function Get-ScoreColors([int]$score) {
     if ($score -ge 85) { return @('#34F08E', '#13A85A', '#22E07A') }
     if ($score -ge 60) { return @('#FFC35A', '#D9820B', '#F5A524') }
@@ -73,20 +97,20 @@ function Update-Overview {
     if ($script:OvChecking -and -not ($script:Job -and -not $script:Job.Done)) { $script:OvChecking = $false }
     if ($script:OvChecking) {
         $ui.TbRingScore.Text = '...'; $ui.TbRingOf.Text = (T 'идёт проверка')
-        $ui.RingArc.Data = $null
+        Hide-Ring
         $ui.TbHeroTitle.Text = (T 'Идёт проверка...')
         $ui.TbHeroSub.Text = (T 'Это займёт около минуты. Программа только смотрит и ничего не меняет.')
         $cols = Get-ScoreColors 100
     } elseif ($score -lt 0) {
         $ui.TbRingScore.Text = [string][char]0x2014; $ui.TbRingOf.Text = (T 'нет проверки')
-        $ui.RingArc.Data = $null
+        Hide-Ring
         $ui.TbHeroTitle.Text = (T 'Проверим компьютер?')
         $ui.TbHeroSub.Text = (T 'Около минуты. Программа только смотрит и ничего не меняет.')
         $cols = Get-ScoreColors 100
     } else {
         $cols = Get-ScoreColors $score
         $ui.TbRingScore.Text = [string]$score; $ui.TbRingOf.Text = (T 'из 100')
-        $ui.RingArc.Data = Get-RingGeometry ($score / 100.0)
+        Show-Ring ($score / 100.0)
         if ($score -ge 85) {
             $ui.TbHeroTitle.Text = (T 'Всё работает отлично')
             if ($warn -gt 0) { $ui.TbHeroSub.Text = (T 'Система в порядке. Есть мелкие замечания:') + ' ' + $warn + '.' }
@@ -98,10 +122,9 @@ function Update-Overview {
         if ($at) { try { $ui.TbHeroSub.Text += "`r`n" + (T 'Последняя проверка:') + ' ' + (Format-WhenUi ([datetime]::ParseExact($at, 'yyyy-MM-dd HH:mm', $null))).ToLower() } catch {} }
     }
     $ui.RingArc.Stroke = New-GradBrush $cols[0] $cols[1]
-    $ui.HeroShield.Fill = New-GradBrush $cols[0] $cols[1]
     try { $ui.RingArc.Effect.Color = (Br $cols[2]).Color } catch {}
-    try { $ui.HeroCard.Child.Children[0].Effect.Color = (Br $cols[2]).Color } catch {}
     if ($hasRows -and -not $script:OvChecking) { $ui.BtnHeroResults.Visibility = 'Visible' } else { $ui.BtnHeroResults.Visibility = 'Collapsed' }
+    if (-not $script:OvChecking -and $script:dvOv -and $script:dvOv.Count -gt 0) { $ui.OvProblems.Visibility = 'Visible' } else { $ui.OvProblems.Visibility = 'Collapsed' }
     Update-RecentList
 }
 
@@ -365,4 +388,3 @@ $script:Window.Add_PreviewKeyDown({
 Update-Greeting
 try { Update-Overview } catch {}
 $script:Window.Add_ContentRendered({ try { Update-Overview } catch {} })
-$script:Window.Add_ContentRendered({ if ($script:IconsPlain) { try { Set-IconStyle $true } catch {} } })

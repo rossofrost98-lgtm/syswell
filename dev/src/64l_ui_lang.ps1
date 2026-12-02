@@ -3,7 +3,7 @@
 # ------------------------------------------------------------------------------------
 # Мгновенное переключение языка (кнопки RU / KZ / EN рядом с версией), без перезапуска.
 # Обходим все элементы окна; для каждого текста помним русский оригинал и ставим перевод.
-$script:LangOrig = New-Object System.Collections.Hashtable
+$script:LangOrig = @{}
 function Get-LangReverse([string]$lang) {
     $rev = New-Object 'System.Collections.Generic.Dictionary[string,string]'
     if ($lang -eq 'ru') { return $rev }
@@ -53,6 +53,12 @@ function Set-UiTextsLang([string]$from, [string]$to) {
         }
     }
 }
+# Имена полей и кнопок без подписи для экранного диктора.
+$script:A11yNames = @{ BtnGearTop = 'Настройки'; TbToolSearch = 'Поиск инструментов'; TbNetIps = 'Компьютеры'; CbNetGroup = 'Обслужить'; TbNetUser = 'Логин'; PbNetPass = 'Пароль'; TbNetApps = 'Установить программы'; TbNetStudents = 'Учётные записи учеников'; TbNetPrinters = 'Принтеры'; TbNetPar = 'Обслуживать одновременно'; TbNetMsg = 'Сообщение на экран'; CbNetDay = 'День недели'; TbNetTime = 'Время'; TbErrPaste = 'Текст ошибки'; CmbErrGroup = 'Группа'; CmbRGroup = 'Группа'; TbRFilter = 'Поиск'; TbFixFilter = 'Поиск'; CmbScope = 'Для кого'; CmbCat = 'Каталог'; CmbDrivers = 'Драйверы' }
+function Set-A11yNames {
+    foreach ($k in $script:A11yNames.Keys) { $el = $script:UI[$k]; if ($el) { [System.Windows.Automation.AutomationProperties]::SetName($el, (T $script:A11yNames[$k])) } }
+}
+try { Set-A11yNames } catch {}
 function Set-AppLang([string]$lang) {
     if ($lang -eq $script:Lang) { return }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -69,6 +75,7 @@ function Set-AppLang([string]$lang) {
     # Тексты, которые программа ставит сама.
     try { $script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + $(if ($script:Portable) { ' Portable' } else { '' }) + '  ' + [char]0x2022 + '  Windows 10/11' } catch {}
     try { Update-ModeCard } catch {}
+    try { Set-A11yNames } catch {}
     $script:SearchIdx = $null
     try { Update-Overview } catch {}
     try { if ($script:FixReady) { Build-FixList } } catch {}

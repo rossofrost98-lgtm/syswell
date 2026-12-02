@@ -636,4 +636,4 @@ Add-Wizard 'wiz-deep' 'Глубокая починка' 'Разберёт, от�
 Add-Wizard 'wiz-kk' 'Квадратики вместо казахских букв' 'Добавит казахскую раскладку, уберёт подмену шрифтов и пересоздаст кэш шрифтов Windows.' @(
     @{ ActionId = 'kk-fix' }
 )
-Mark-Boot '30'
+if (Get-Command Mark-Boot -ErrorAction SilentlyContinue) { Mark-Boot '30' }

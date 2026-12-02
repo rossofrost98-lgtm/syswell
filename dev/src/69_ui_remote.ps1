@@ -204,12 +204,12 @@ function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     Send-BotMsg $chat 'Не понял команду. Напишите «помощь».'
 }
 $script:BotKindRu = @{ reboot = 'Перезагрузить'; off = 'Выключить'; service = 'Обслужить'; wake = 'Включить'; cancel = 'Отменить перезагрузку/выключение'; msg = 'Показать сообщение'; shot = 'Снимок экрана' }
-function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$confirm, [string]$from = '') {
+function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$needPin, [string]$from = '') {
     $r = Resolve-BotTarget $target
     if ($r.Error) { Send-BotMsg $chat $r.Error; return }
     if (-not ([string]$r.Text).Trim()) { Send-BotMsg $chat 'Список IP для этой цели пуст. Заполните адреса на странице «Сеть».'; return }
     $p = @{ Kind = $kind; Text = [string]$r.Text; Label = [string]$r.Label; Msg = $msg; Exp = (Get-Date).AddMinutes(2); From = $from }
-    if (-not $confirm) { Write-BotAudit $from ($kind + ' ' + $p.Label) 'выполнено'; Invoke-BotAction $p $chat; return }
+    if (-not $needPin) { Write-BotAudit $from ($kind + ' ' + $p.Label) 'выполнено'; Invoke-BotAction $p $chat; return }
     if (-not (Test-BotPinSet)) { Send-BotMsg $chat 'Опасные команды выключены: в Supernova не задан PIN-код бота (Pro - «Отчёты в Telegram»).'; Write-BotAudit $from ($kind + ' ' + $p.Label) 'отказ: PIN не задан'; return }
     if ($script:BotLockUntil[$from] -and $script:BotLockUntil[$from] -gt (Get-Date)) { Send-BotMsg $chat ('Опасные команды заблокированы до ' + $script:BotLockUntil[$from].ToString('HH:mm') + ' из-за неверного PIN-кода.'); return }
     $script:BotAwait[$chat] = $p

@@ -6,10 +6,16 @@ $script:Theme = [string]$script:UiCfg['Theme']
 # «Как в Windows»: берём тёмную или светлую из настроек Windows (Персонализация > Цвета).
 if ($script:Theme -eq 'system') { $script:Theme = 'dark'; try { if ((Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction Stop).AppsUseLightTheme -eq 1) { $script:Theme = 'light' } } catch {} }
 if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
-# Фон: живая «туманность» или строгий (неподвижный градиент без анимации).
-$script:BgPlain = ([string]$script:UiCfg['Bg'] -eq 'plain')
-# Значки плиток: цветные (по смыслу) или обычные (спокойные, одного цвета).
-$script:IconsPlain = ([string]$script:UiCfg['Icons'] -eq 'plain')
+# Режим высокой контрастности Windows: системные цвета, без фона и анимаций (SUPERNOVA_HC=1 включает для проверки).
+$script:HighContrast = [bool][System.Windows.SystemParameters]::HighContrast -or $env:SUPERNOVA_HC -eq '1'
+# Фон: Mica (по умолчанию, Windows 11 22H2 и новее), живая «туманность» или строгий (неподвижный градиент).
+$script:Bg = [string]$script:UiCfg['Bg']
+if (-not $script:Bg) { $script:Bg = 'mica' }
+if ($script:Bg -eq 'mica' -and [Environment]::OSVersion.Version.Build -lt 22621) { $script:Bg = 'plain' }
+# Значки плиток: обычные (по умолчанию, спокойные, одного цвета) или цветные (по смыслу).
+$script:IconsPlain = ([string]$script:UiCfg['Icons'] -ne 'color')
+$script:Mica = (-not $script:HighContrast) -and $script:Bg -eq 'mica' -and [Environment]::OSVersion.Version.Build -ge 22621
+$script:BgPlain = $script:HighContrast -or $script:Bg -in 'plain', 'mica'
 $script:Lang = [string]$script:UiCfg['Lang']; if ($script:Lang -notin 'en', 'kk') { $script:Lang = 'ru' }
 $script:LightMap = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 foreach ($pair in @(
@@ -57,7 +63,35 @@ function Convert-ToLightColor([string]$rgb) {
 }
 # Цвета прежних версий, которых нет в таблице, в светлой теме не меняются (как раньше).
 foreach ($c0 in @('#030504', '#03140B', '#0B7A3B', '#0B7FB8', '#0E8FA6', '#0F1412', '#13201A', '#138A4A', '#15803D', '#17944F', '#1B3427', '#1E3A2A', '#1F2A44', '#1F9D55', '#1FBF64', '#1FBF68', '#22C55E', '#2BB866', '#2E7D32', '#3B4942', '#47564F', '#4A5952', '#56655E', '#5E6E66', '#5E8F0A', '#65736C', '#66746D', '#6B7488', '#6F8A7C', '#7A4800', '#7F9A8B', '#9AD3B1', '#9FB5A8', '#A86400', '#C0392B', '#C2410C', '#C3CFC8', '#C55A11', '#C62828', '#C9D6CF', '#D2DCD6', '#D3EFDF', '#D9534A', '#D9F7E5', '#DAE3DD', '#DDE3EE', '#E1EDE6', '#E1F2E8', '#E3EBE6', '#E5484D', '#E5C285', '#E8EEEA', '#E8F5EE', '#EEF1F6', '#F3F5F9', '#F3F6F4', '#F3F7F4', '#F7FAF8', '#FDEAEA', '#FFF2D9', '#FFFFFF')) { if (-not $script:LightMap.ContainsKey($c0)) { $script:LightMap[$c0] = $c0 } }
+# Цвет в режиме высокой контрастности: зависит от того, где он используется (текст, фон, рамка).
+function Get-HcColor([string]$hex, [string]$role = '') {
+    $a = 255; $rgb = $hex.Substring(1)
+    if ($rgb.Length -eq 8) { $a = [Convert]::ToInt32($rgb.Substring(0, 2), 16); $rgb = $rgb.Substring(2) }
+    $r = [Convert]::ToInt32($rgb.Substring(0, 2), 16) / 255.0; $g = [Convert]::ToInt32($rgb.Substring(2, 2), 16) / 255.0; $b = [Convert]::ToInt32($rgb.Substring(4, 2), 16) / 255.0
+    $mx = [Math]::Max($r, [Math]::Max($g, $b)); $mn = [Math]::Min($r, [Math]::Min($g, $b)); $l = ($mx + $mn) / 2
+    $s = 0.0; if ($mx -ne $mn) { $s = ($mx - $mn) / $(if ($l -gt 0.5) { 2 - $mx - $mn } else { $mx + $mn }) }
+    $accent = $s -ge 0.45 -and $l -ge 0.25
+    $sc = [System.Windows.SystemColors]
+    if ($role -eq 'Stroke' -and $a -lt 64) { return '#00' + $sc::WindowColor.ToString().Substring(3) }
+    if ($role -match 'Border|Stroke') { if ($a -eq 0) { return $hex }; return $sc::WindowTextColor.ToString() }
+    if ($role -eq 'Foreground') { if ($l -lt 0.25) { return $sc::HighlightTextColor.ToString() }; return $sc::WindowTextColor.ToString() }
+    # Полупрозрачные подсветки и стекло убираем совсем.
+    if ($a -lt 64) { return '#00' + $sc::WindowColor.ToString().Substring(3) }
+    if ($accent) { return $sc::HighlightColor.ToString() }
+    if ($l -lt 0.36) { return $sc::WindowColor.ToString() }
+    return $sc::WindowTextColor.ToString()
+}
+function Convert-XamlHighContrast([string]$xaml) {
+    $ev = [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups['pre'].Value + (Get-HcColor $m.Groups['hex'].Value $m.Groups['role'].Value) + '"' }
+    # Рамки-градиенты почти прозрачны: заменяем сплошной кистью. Белый текст стоит на акцентных кнопках.
+    $xaml = [regex]::Replace($xaml, '(?s)<LinearGradientBrush x:Key="(\w*Border\w*)".*?</LinearGradientBrush>', '<SolidColorBrush x:Key="$1" Color="#FFFFFF"/>')
+    $xaml = $xaml -replace '(Foreground(?:" Value)?=")White"', '${1}#000000"'
+    # Один проход: иначе уже подставленный системный цвет заменится ещё раз.
+    $rx = '(?<pre>(?:Property="(?<role>\w+)"\s+Value|x:Key="(?<role>\w+)"\s+Color|\b(?<role>Foreground|Background|BorderBrush|Stroke|Fill|Color|CaretBrush))=")(?<hex>#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6})"'
+    return [regex]::Replace($xaml, $rx, $ev)
+}
 function Get-ThemeColor([string]$hex) {
+    if ($script:HighContrast) { return (Get-HcColor $hex) }
     if ($script:Theme -eq 'light') {
         $k = $hex.ToUpperInvariant()
         if ($script:LightMapA.ContainsKey($k)) { return $script:LightMapA[$k] }
@@ -71,7 +105,9 @@ function Get-ThemeColor([string]$hex) {
     }
     return $hex
 }
-if ($script:Theme -eq 'light') {
+if ($script:HighContrast) {
+    $script:Xaml = Convert-XamlHighContrast $script:Xaml
+} elseif ($script:Theme -eq 'light') {
     $script:Xaml = [regex]::Replace($script:Xaml, '#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
 }
 # Раздел словаря переводов (например 'kk' или 'actions_en') копируется в словарь $to (ключ -> значение).
@@ -167,7 +203,7 @@ $script:LoadCachedType = {
     Add-Type @p
     return 'собран без кэша'
 }
-$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size);'
+$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int GetWindowLong(System.IntPtr hwnd, int index); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int SetWindowLong(System.IntPtr hwnd, int index, int val);'
 try {
     $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
     [void](& $script:LoadCachedType 'Supernova.Shell' $dllShell $script:ShellCs $null $true)
@@ -182,7 +218,7 @@ try {
 Mark-Boot 'shell'
 # Тёмная полоса заголовка окна (Windows 10 20H1+ и 11) в тёмной теме, чтобы окно не выглядело белым сверху.
 function Set-DarkTitleBar($win) {
-    if ($script:Theme -eq 'light') { return }
+    if ($script:Theme -eq 'light' -or $script:HighContrast) { return }
     try {
         $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
         $v = 1; if ([Supernova.Shell]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) -ne 0) { [void][Supernova.Shell]::DwmSetWindowAttribute($h, 19, [ref]$v, 4) }
@@ -213,6 +249,22 @@ $script:CapBtnXaml = @'
   </ControlTemplate.Triggers>
 </ControlTemplate>
 '@
+# Mica: системный материал Windows 11 просвечивает сквозь полупрозрачный фон окна.
+function Set-Mica($win) {
+    try {
+        $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+        $kind = 2
+        if ([Supernova.Shell]::DwmSetWindowAttribute($h, 38, [ref]$kind, 4) -ne 0) { return }
+        $chrome = [System.Windows.Shell.WindowChrome]::GetWindowChrome($win)
+        if ($chrome) { $chrome.GlassFrameThickness = '-1' }
+        # Без WS_SYSMENU Windows не рисует свои кнопки окна под нашими (пропадает и меню по Alt+Пробел).
+        [void][Supernova.Shell]::SetWindowLong($h, -16, ([Supernova.Shell]::GetWindowLong($h, -16) -band (-bnot 0x80000)))
+        [System.Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
+        $win.Background = [System.Windows.Media.Brushes]::Transparent
+        # Первый прямоугольник - непрозрачный градиент окна.
+        $win.Content.Children[0].Opacity = 0.55
+    } catch {}
+}
 function Set-GlassChrome($win) {
     try {
         $wc = New-Object System.Windows.Shell.WindowChrome
@@ -223,7 +275,8 @@ function Set-GlassChrome($win) {
     } catch { return $false }
 }
 function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
-    if (-not ($root -is [System.Windows.Controls.Grid])) { return }
+    # В режиме высокой контрастности оставляем системную полосу окна.
+    if ($script:HighContrast -or -not ($root -is [System.Windows.Controls.Grid])) { return }
     if (-not (Set-GlassChrome $win)) { return }
     # Содержимое опускаем на высоту полосы, фон (прямоугольники и туманность) остаётся во всё окно.
     foreach ($c in @($root.Children)) {
@@ -296,7 +349,7 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
 $script:OsPs = $null
 try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
 $script:Window = [Windows.Markup.XamlReader]::Load($xmlReader)
-$script:Window.Add_SourceInitialized({ Set-DarkTitleBar $script:Window })
+$script:Window.Add_SourceInitialized({ Set-DarkTitleBar $script:Window; if ($script:Mica) { Set-Mica $script:Window } })
 Mark-Boot 'xaml'
 $script:UI = @{}
 foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="([^"]+)"')) {
@@ -412,6 +465,10 @@ $script:dtChecks = New-DT -Names @('Level', 'Title', 'Details', 'Brush', 'Action
 # В Pro свой вид списка: после проверки он сворачивается до замечаний и проблем.
 $script:dvChecksPro = New-Object System.Data.DataView($script:dtChecks)
 $script:UI.LbChecks.ItemsSource = $script:dvChecksPro
+# «Обзор»: только проблемы и замечания, сначала проблемы.
+$script:dvOv = New-Object System.Data.DataView($script:dtChecks)
+$script:dvOv.RowFilter = "Level='bad' OR Level='warn'"; $script:dvOv.Sort = 'Level ASC'
+$script:UI.IcProblems.ItemsSource = $script:dvOv
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
 # Понятные подписи кнопок для частых действий (вместо общего «Исправить»).
@@ -540,7 +597,7 @@ try {
     $script:WebH = $script:WebPs.BeginInvoke()
 } catch {}
 # Журнал-паутина: создаётся, как только анимация скомпилировалась; уже написанные строки переносятся в неё.
-$script:AnimOn = ($script:UiCfg['Anim'] -ne $false)
+$script:AnimOn = ($script:UiCfg['Anim'] -ne $false) -and -not $script:HighContrast
 function Enable-WebLog {
     if ($null -ne $script:WebView -or -not $script:AnimOn) { return }
     if (-not ('SupernovaUi.WebView' -as [type])) { return }

@@ -3,6 +3,16 @@
         Title="Supernova" UseLayoutRounding="True" Width="1320" Height="860" MinWidth="1060" MinHeight="680"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#040A09" Foreground="#E6EFEA">
   <Window.Resources>
+    <!-- Рамка фокуса: видна только при управлении с клавиатуры -->
+    <Style x:Key="FocusRing">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="-3" Stroke="#E6EFEA" StrokeThickness="2" RadiusX="10" RadiusY="10" SnapsToDevicePixels="True"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <!-- ===== Дизайн 2026: стеклянные карточки, свечение, навигация с иконками ===== -->
     <DropShadowEffect x:Key="GlowGreen" Color="#22E07A" BlurRadius="26" ShadowDepth="0" Opacity="0.55"/>
     <DropShadowEffect x:Key="GlowSoft" Color="#22E07A" BlurRadius="18" ShadowDepth="0" Opacity="0.30"/>
@@ -24,11 +34,11 @@
       <Setter Property="Background" Value="{StaticResource GlassBg}"/>
       <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="20"/>
+      <Setter Property="CornerRadius" Value="16"/>
       <Setter Property="Padding" Value="20"/>
     </Style>
     <Style x:Key="NavPill" TargetType="ListBoxItem">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#9FB3AC"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -64,7 +74,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnPill" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#03140B"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="FontSize" Value="14"/>
@@ -73,7 +83,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="pbd" Background="{StaticResource AccentGrad}" CornerRadius="22" Padding="{TemplateBinding Padding}" Effect="{StaticResource GlowGreen}">
+            <Border x:Name="pbd" Background="{StaticResource AccentGrad}" CornerRadius="22" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -86,7 +96,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnFlat" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -106,7 +116,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnIcon" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="0"/>
@@ -160,7 +170,7 @@
       </Setter>
     </Style>
     <Style x:Key="BtnBase" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="#15803D"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -198,7 +208,7 @@
     </Style>
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="Background" Value="{StaticResource GlassBg}"/>
-      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="CornerRadius" Value="16"/>
       <Setter Property="Padding" Value="18"/>
       <Setter Property="Margin" Value="0,0,0,12"/>
       <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
@@ -216,6 +226,7 @@
       <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
     <Style x:Key="Lbl" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="Foreground" Value="#7E8C85"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
@@ -224,7 +235,7 @@
       <Setter Property="Margin" Value="4,3"/>
     </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#A9B8B0"/>
       <Setter Property="Padding" Value="18,12"/>
       <Setter Property="FontSize" Value="14"/>
@@ -312,6 +323,8 @@
       <Setter Property="BorderBrush" Value="#2A3530"/>
       <Setter Property="MinHeight" Value="30"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ComboBox">
@@ -384,7 +397,7 @@
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
@@ -394,7 +407,9 @@
                 <Border x:Name="swtrack" CornerRadius="11" Background="#26FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1"/>
                 <Ellipse x:Name="swknob" Width="16" Height="16" Fill="#C9D6CF" HorizontalAlignment="Left" Margin="3,0,0,0"/>
               </Grid>
-              <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+              <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True">
+                <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+              </ContentPresenter>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
@@ -417,7 +432,7 @@
       <Setter Property="Foreground" Value="#9FB3AC"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -479,7 +494,7 @@
     </Style>
     <!-- Плитка простого помощника -->
     <Style x:Key="Tile" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Background" Value="{StaticResource GlassBg}"/>
       <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
@@ -678,20 +693,16 @@
             <Button x:Name="BtnLangKk" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="2,0,2,0" FontSize="13" FontWeight="SemiBold" Content="KZ" ToolTip="Қазақша"/>
             <Button x:Name="BtnLangEn" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="4,0,0,0" FontSize="13" FontWeight="SemiBold" Content="EN" ToolTip="English"/>
           </UniformGrid>
-          <TextBlock x:Name="TbAppVersionFooter" Foreground="#4F625B" FontSize="11" TextWrapping="Wrap" Text="Версия"/>
+          <TextBlock x:Name="TbAppVersionFooter" Foreground="#7E8C85" FontSize="11" TextWrapping="Wrap" Text="Версия"/>
         </StackPanel>
         <!-- Карточка режима: в простом режиме зовёт в Pro, в Pro - обратно в простой -->
-        <Border DockPanel.Dock="Bottom" x:Name="ModeCard" Style="{StaticResource Glass}" Margin="14,8,14,10" Padding="18,20,18,16" CornerRadius="20">
-          <StackPanel>
-            <Grid Width="44" Height="48" HorizontalAlignment="Center" Margin="0,0,0,14" Effect="{StaticResource GlowGreen}">
-              <Path Stretch="Fill" Fill="{StaticResource AccentGrad}" Data="M 50,0 L 95,16 L 95,50 C 95,78 75,94 50,104 C 25,94 5,78 5,50 L 5,16 Z"/>
-              <Path Stretch="Uniform" Margin="13,15,13,17" Stroke="#04150C" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 0,6 L 5,11 L 14,0"/>
-            </Grid>
-            <TextBlock x:Name="TbModeTitle" Text="Supernova Pro" FontSize="17" FontWeight="SemiBold" Foreground="#F2FBF6"/>
-            <TextBlock x:Name="TbModeName" Foreground="#8FA39C" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,12" Text="Расширенная защита системы"/>
-            <Button x:Name="BtnMode" Style="{StaticResource BtnFlat}" HorizontalAlignment="Left" Foreground="#3DDC84" FontWeight="SemiBold" Padding="0,2" Content="Подробнее →" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
-          </StackPanel>
-        </Border>
+        <StackPanel DockPanel.Dock="Bottom" x:Name="ModeCard" Margin="14,8,14,8">
+          <UniformGrid Rows="1" Columns="2">
+            <Button x:Name="BtnModeSimple" Style="{StaticResource BtnGreen}" Margin="0,0,3,0" Padding="4,8" HorizontalContentAlignment="Center" Content="Простой" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
+            <Button x:Name="BtnMode" Style="{StaticResource BtnGhost}" Margin="3,0,0,0" Padding="4,8" HorizontalContentAlignment="Center" Content="Pro" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
+          </UniformGrid>
+          <TextBlock x:Name="TbModeName" Foreground="#8FA39C" FontSize="12" TextWrapping="Wrap" Margin="2,8,2,0" Text="Большие кнопки и только безопасные действия."/>
+        </StackPanel>
         <Button DockPanel.Dock="Bottom" x:Name="BtnSettingsSide" Visibility="Collapsed" Style="{StaticResource BtnGhost}" Margin="14,0,14,10" Padding="10,6" HorizontalAlignment="Stretch" ToolTip="Тема, язык, анимация, крупный шрифт">
           <StackPanel Orientation="Horizontal">
             <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -735,13 +746,13 @@
       </Border>
 
       <!-- Верхняя панель: приветствие, поиск инструментов (Ctrl+K), настройки -->
-      <DockPanel Grid.Row="1" Margin="28,22,28,10" Panel.ZIndex="5">
+      <DockPanel Grid.Row="1" Margin="28,16,28,8" Panel.ZIndex="5">
         <StackPanel x:Name="TopIcons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Border x:Name="SearchBox" Width="320" Height="46" CornerRadius="23" Background="#B30C1916" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1" Padding="16,0,8,0">
             <DockPanel>
               <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Text="&#xE721;" Foreground="#C9D6D1" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <Border DockPanel.Dock="Right" Background="#1AFFFFFF" CornerRadius="10" Padding="9,4" VerticalAlignment="Center">
-                <TextBlock Text="Ctrl + K" FontSize="11.5" Foreground="#AEBFB8"/>
+                <TextBlock Text="Ctrl + K" FontSize="12" Foreground="#AEBFB8"/>
               </Border>
               <Grid VerticalAlignment="Center">
                 <TextBlock x:Name="TbSearchHint" Text="Поиск инструментов..." Foreground="#8FA39C" IsHitTestVisible="False" VerticalAlignment="Center"/>
@@ -759,14 +770,13 @@
           </Button>
           <Button x:Name="BtnGearTop" Style="{StaticResource BtnFlat}" Width="46" Height="46" Margin="14,0,0,0" ToolTip="Настройки и помощь">
             <Grid>
-              <Ellipse Fill="{StaticResource AccentGrad}" Effect="{StaticResource GlowSoft}"/>
+              <Ellipse Fill="{StaticResource AccentGrad}"/>
               <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Text="&#xE713;" Foreground="#04150C" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
           </Button>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Центр управления системой" Foreground="#3DDC84" FontSize="13.5"/>
-          <TextBlock x:Name="TbGreeting" Text="Добрый день" Foreground="#F2FBF6" FontSize="30" FontWeight="SemiBold" Margin="0,2,0,0"/>
+          <TextBlock x:Name="TbGreeting" Text="Добрый день" Foreground="#F2FBF6" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
       </DockPanel>
 
@@ -775,31 +785,20 @@
         <ScrollViewer x:Name="P_Overview" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <Grid Margin="28,4,28,10">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <!-- Сфера из точек: позади карточек, между главной карточкой и кольцом оценки -->
-            <Border x:Name="HeroCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Glass}" Padding="34,30" MinHeight="330" CornerRadius="24" Effect="{StaticResource CardShadow}">
-              <StackPanel VerticalAlignment="Center">
-                <Grid Width="52" Height="58" HorizontalAlignment="Left">
-                  <Grid.Effect><DropShadowEffect x:Name="HeroGlow" Color="#22E07A" BlurRadius="28" ShadowDepth="0" Opacity="0.6"/></Grid.Effect>
-                  <Path x:Name="HeroShield" Stretch="Fill" Fill="{StaticResource AccentGrad}" Data="M 50,0 L 95,16 L 95,50 C 95,78 75,94 50,104 C 25,94 5,78 5,50 L 5,16 Z"/>
-                  <Path x:Name="HeroMark" Stretch="Uniform" Margin="15,18,15,20" Stroke="#04150C" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 0,6 L 5,11 L 14,0"/>
-                </Grid>
-                <TextBlock x:Name="TbHeroTitle" Text="Всё работает отлично" Foreground="#F7FCF9" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,20,0,6"/>
-                <TextBlock x:Name="TbHeroSub" Text="Система в порядке. Можете продолжать работу." Foreground="#B5C6C0" FontSize="14.5" TextWrapping="Wrap"/>
-                <WrapPanel Margin="0,24,0,0">
-                  <Button x:Name="BtnHeroCheck" Style="{StaticResource BtnPill}" Margin="0,0,12,6">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Text="&#xE945;" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                      <TextBlock Text="Проверить компьютер" VerticalAlignment="Center"/>
-                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" VerticalAlignment="Center" Margin="12,1,0,0"/>
-                    </StackPanel>
-                  </Button>
-                  <Button x:Name="BtnHeroResults" Style="{StaticResource BtnGhost}" Padding="18,11" Margin="0,0,0,6" Visibility="Collapsed" Content="Показать результаты"/>
-                </WrapPanel>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <!-- Найденные проблемы и замечания последней проверки -->
+            <Border x:Name="OvProblems" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Glass}" Padding="24,16" Margin="0,18,0,0" CornerRadius="16" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="Что исправить" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <ItemsControl x:Name="IcProblems" ItemTemplate="{StaticResource CheckTpl}" Foreground="#E6EFEA"/>
               </StackPanel>
             </Border>
-            <StackPanel Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
-              <Grid Width="236" Height="236">
+            <!-- Сфера из точек: позади карточек, между главной карточкой и кольцом оценки -->
+            <Border x:Name="HeroCard" Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource Glass}" Padding="28,22" CornerRadius="16">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,32,0">
+                  <Viewbox Width="184" Height="184">
+                    <Grid Width="236" Height="236">
                 <Ellipse Margin="7" Stroke="#33208A62" StrokeThickness="12"/>
                 <Ellipse Margin="22" Fill="#B3040B09"/>
                 <Path x:Name="RingArc" Stroke="{StaticResource AccentGrad}" StrokeThickness="12" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
@@ -810,131 +809,132 @@
                   <TextBlock x:Name="TbRingOf" Text="из 100" Foreground="#B5C6C0" FontSize="14" HorizontalAlignment="Center"/>
                 </StackPanel>
               </Grid>
-              <TextBlock x:Name="TbRingLabel" Text="Состояние системы" Foreground="#DDE8E3" FontSize="14.5" HorizontalAlignment="Center" Margin="0,14,0,0"/>
-            </StackPanel>
-            <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,20,0,0">
+                  </Viewbox>
+                  <TextBlock x:Name="TbRingLabel" Text="Состояние системы" Foreground="#DDE8E3" FontSize="14" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="TbHeroTitle" Text="Всё работает отлично" Foreground="#F7FCF9" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                  <TextBlock x:Name="TbHeroSub" Text="Система в порядке. Можете продолжать работу." Foreground="#B5C6C0" FontSize="14" TextWrapping="Wrap"/>
+                  <WrapPanel Margin="0,24,0,0">
+                  <Button x:Name="BtnHeroCheck" Style="{StaticResource BtnPill}" Margin="0,0,12,6">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Text="&#xE945;" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                      <TextBlock Text="Проверить компьютер" VerticalAlignment="Center"/>
+                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" VerticalAlignment="Center" Margin="12,1,0,0"/>
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="BtnHeroResults" Style="{StaticResource BtnGhost}" Padding="18,11" Margin="0,0,0,6" Visibility="Collapsed" Content="Показать результаты"/>
+                </WrapPanel>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,18,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="0" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A">
-                  <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#5522E07A">
+                  <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                   <TextBlock Style="{StaticResource Ico}" Text="&#xE950;" Foreground="#22E07A"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarCpu" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
-                    </Border>
-                    <TextBlock Text="Процессор" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Процессор" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetCpu" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarCpu" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="1" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="1" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF">
-                  <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#554C8DFF">
+                  <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                   <TextBlock Style="{StaticResource Ico}" Text="&#xE7F4;" Foreground="#4C8DFF"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarRam" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#4C8DFF"/>
-                    </Border>
-                    <TextBlock Text="Память" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Память" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetRam" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarRam" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="2" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55B26BFF">
-                  <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#55B26BFF">
+                  <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                   <TextBlock Style="{StaticResource Ico}" Text="&#xEDA2;" Foreground="#B26BFF"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarDisk" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#B26BFF"/>
-                    </Border>
-                    <TextBlock Text="Диск C:" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Диск C:" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetDisk" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarDisk" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="3" Style="{StaticResource Glass}" Padding="18,18" Margin="0" CornerRadius="18">
+            <Border Grid.Column="3" Style="{StaticResource Glass}" Padding="12,14" Margin="0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55FF5FA8">
-                  <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#55FF5FA8">
+                  <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
                   <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#FF5FA8"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarNet" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#FF5FA8"/>
-                    </Border>
-                    <TextBlock Text="Сеть" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Сеть" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetNet" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarNet" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
             </Grid>
-            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="22" MinHeight="196">
+            <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="16" MinHeight="196">
               <StackPanel>
                 <TextBlock Text="Инструменты" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <UniformGrid x:Name="OvTools" Columns="4">
               <Button x:Name="BtnOvClean" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#664C8DFF" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xEA99;" Foreground="#4C8DFF"/>
                   </Border>
-                  <TextBlock Text="Очистка диска" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Очистка диска" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
               <Button x:Name="BtnOvNet" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66FF5FA8" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE701;" Foreground="#FF5FA8"/>
                   </Border>
-                  <TextBlock Text="Проверка сети" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Проверка сети" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
               <Button x:Name="BtnOvUpdate" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#664C8DFF" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE895;" Foreground="#4C8DFF"/>
                   </Border>
-                  <TextBlock Text="Обновления" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Обновления" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
               <Button x:Name="BtnOvRestore" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66B26BFF" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE777;" Foreground="#B26BFF"/>
                   </Border>
-                  <TextBlock Text="Восстановление" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Восстановление" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
                 </UniformGrid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="22" MinHeight="196">
+            <Border Grid.Row="3" Grid.Column="2" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="16" MinHeight="196">
               <StackPanel>
                 <TextBlock Text="Последние действия" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
                 <StackPanel x:Name="SpRecent"/>
@@ -946,18 +946,16 @@
         <!-- ================= ИНСТРУМЕНТЫ (все разделы) ================= -->
         <ScrollViewer x:Name="P_Tools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="28,4,16,10">
-            <TextBlock Text="Инструменты" Foreground="#F2FBF6" FontSize="22" FontWeight="SemiBold"/>
             <TextBlock Text="Все разделы Supernova. Нажмите на плитку, чтобы открыть." Foreground="#8FA39C" Margin="0,4,0,16" TextWrapping="Wrap"/>
             <UniformGrid x:Name="ToolsHub" Columns="2">
               <Button Tag="Diag" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE9D9;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Диагностика и все инструменты Pro"/>
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Диагностика"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="проверка, оценка, обслуживание"/>
                   </StackPanel>
                 </DockPanel>
@@ -965,8 +963,7 @@
               <Button Tag="Fix" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE90F;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -978,8 +975,7 @@
               <Button Tag="Disks" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xEDA2;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -991,8 +987,7 @@
               <Button Tag="Print" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE749;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -1004,8 +999,7 @@
               <Button Tag="Net" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55FF5FA8" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -1017,8 +1011,7 @@
               <Button Tag="Winget" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE719;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -1030,8 +1023,7 @@
               <Button Tag="Err" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE897;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -1043,8 +1035,7 @@
               <Button Tag="WinR" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE756;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -1067,11 +1058,10 @@
               <Button x:Name="BtnLogFolder" Style="{StaticResource BtnGhost}" Padding="12,6" Margin="6,0,0,0" Content="Папка журналов"/>
             </StackPanel>
             <StackPanel>
-              <TextBlock Text="Журнал выполнения" Foreground="#F2FBF6" FontSize="22" FontWeight="SemiBold"/>
               <TextBlock Text="Что программа делает прямо сейчас и что сделала раньше." Foreground="#8FA39C" Margin="0,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
           </DockPanel>
-          <Border Grid.Row="1" Style="{StaticResource Glass}" Background="#4D0A1714" Padding="6" CornerRadius="20">
+          <Border Grid.Row="1" Style="{StaticResource Glass}" Background="#4D0A1714" Padding="6" CornerRadius="16">
             <Expander x:Name="ExpLog" Style="{StaticResource LogBare}" IsExpanded="True">
               <!-- Журнал: когда анимация готова, строки показываются паутиной (WebHost), текстовое поле остаётся для копирования и как запасной вид -->
               <Grid Background="Transparent" ClipToBounds="True">
@@ -1092,7 +1082,6 @@
                 </StackPanel>
               </Border>
               <StackPanel>
-                <TextBlock Text="Диагностика" FontSize="22" FontWeight="SemiBold"/>
                 <TextBlock Text="Выберите, что нужно сделать. Если не знаете, начните с большой зелёной кнопки." Foreground="#8C9A93" TextWrapping="Wrap"/>
               </StackPanel>
             </DockPanel>
@@ -1131,8 +1120,7 @@
               <Button x:Name="BtnSimpleProblem" Style="{StaticResource TileGreen}" Grid.Row="0" Grid.Column="2">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9CE;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1144,8 +1132,7 @@
               <Button x:Name="BtnSimpleClean" Style="{StaticResource Tile}" Grid.Row="0" Grid.Column="3">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74D;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1157,8 +1144,7 @@
               <Button x:Name="BtnSimpleReport" Style="{StaticResource Tile}" Grid.Row="1" Grid.Column="2">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8A5;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1170,8 +1156,7 @@
               <Button x:Name="BtnSimpleUndo" Style="{StaticResource Tile}" Grid.Row="1" Grid.Column="3">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1188,7 +1173,6 @@
         <ScrollViewer x:Name="P_Home" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,10,8">
             <StackPanel Margin="0,0,12,12">
-              <TextBlock Text="Режим Pro" FontSize="22" FontWeight="SemiBold"/>
               <TextBlock Text="Все инструменты Supernova. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже." Foreground="#8C9A93" TextWrapping="Wrap"/>
             </StackPanel>
             <!-- Результаты диагностики: сразу под заголовком; после проверки сворачиваются до проблем -->
@@ -1208,7 +1192,7 @@
               </StackPanel>
             </Border>
           <UniformGrid Columns="3" Margin="0,0,0,12">
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#5522E07A" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -1217,7 +1201,7 @@
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Система"/><TextBlock x:Name="TbOS" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#554C8DFF" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -1226,7 +1210,7 @@
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Процессор и память"/><TextBlock x:Name="TbCpuRam" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55B26BFF" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -1235,7 +1219,7 @@
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Системный диск"/><TextBlock x:Name="TbDisk" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#552EE6B0" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -1244,7 +1228,7 @@
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Время работы без перезагрузки"/><TextBlock x:Name="TbUptime" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#552EE6B0" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -1253,7 +1237,7 @@
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Права программы"/><TextBlock x:Name="TbAdmin" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55FF5FA8" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -1263,13 +1247,12 @@
               </DockPanel>
             </Border>
           </UniformGrid>
-            <TextBlock Text="Инструменты" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <TextBlock Text="Проверка" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
             <UniformGrid Columns="4">
               <Button x:Name="BtnQuick" Style="{StaticResource TileGreen}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9D9;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1278,11 +1261,49 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnSimpleSecurity" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72E;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Безопасность"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="вирусы и подозрительные настройки"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnSimpleMonitor" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Монитор"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="нагрузка и температура"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnSimpleDevices" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE772;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Устройства"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="ошибки драйверов"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Ремонт" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleCare" Style="{StaticResource TileGreen}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xEA99;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1294,8 +1315,7 @@
               <Button x:Name="BtnSimpleCareFull" Style="{StaticResource TileGreen}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE90F;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1304,24 +1324,10 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleSecurity" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72E;" Foreground="#B26BFF"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Безопасность"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="вирусы и подозрительные настройки"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnSimpleStartup" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE768;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1330,11 +1336,25 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnRegEdit" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74C;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Редактор реестра"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="с резервной копией перед каждым изменением"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Сеть" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleSpeed" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE701;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1343,11 +1363,37 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnNetDiag" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Проверить интернет"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="DNS, шлюз, прокси"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnNetMode" Style="{StaticResource TileGreen}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Сетевое обслуживание"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="починить все ПК в сети по IP"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Система и другое" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleBackup" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8F1;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1359,8 +1405,7 @@
               <Button x:Name="BtnTray" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1372,8 +1417,7 @@
               <Button x:Name="BtnInstallSelf" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE896;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1385,8 +1429,7 @@
               <Button x:Name="BtnRecovery" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE777;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1398,8 +1441,7 @@
               <Button x:Name="BtnPxe" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1411,8 +1453,7 @@
               <Button x:Name="BtnEds" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8D7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1424,8 +1465,7 @@
               <Button x:Name="BtnTelegram" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE724;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1437,8 +1477,7 @@
               <Button x:Name="BtnProUndo" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1450,8 +1489,7 @@
               <Button x:Name="BtnMove" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8DE;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1463,8 +1501,7 @@
               <Button x:Name="BtnPassport" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7EE;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1473,24 +1510,10 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnRegEdit" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74C;" Foreground="#4C8DFF"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Редактор реестра"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="с резервной копией перед каждым изменением"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnTheme" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE790;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1499,50 +1522,10 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnNetMode" Style="{StaticResource TileGreen}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#FF5FA8"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Сетевое обслуживание"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="починить все ПК в сети по IP"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
-              <Button x:Name="BtnSimpleMonitor" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Монитор"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="нагрузка и температура"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
-              <Button x:Name="BtnNetDiag" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#FF5FA8"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Проверить интернет"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="DNS, шлюз, прокси"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnRestorePoint" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE81C;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1554,8 +1537,7 @@
               <Button x:Name="BtnSimpleLicense" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8D7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1564,24 +1546,10 @@
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleDevices" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE772;" Foreground="#2EE6B0"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Устройства"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="ошибки драйверов"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnSimpleHardware" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F8;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1593,8 +1561,7 @@
               <Button x:Name="BtnSimpleDrivers" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8B7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1606,8 +1573,7 @@
               <Button x:Name="BtnSimpleApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE719;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1619,8 +1585,7 @@
               <Button x:Name="BtnSimpleUpdateApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE895;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1632,8 +1597,7 @@
               <Button x:Name="BtnSimpleAutoCheck" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE787;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1645,8 +1609,7 @@
               <Button x:Name="BtnSimpleUpdate" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72C;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1658,8 +1621,7 @@
               <Button x:Name="BtnCopyChecks" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8C8;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1671,8 +1633,7 @@
               <Button x:Name="BtnSaveReport" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74E;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1688,8 +1649,7 @@
               <Button x:Name="BtnGrpSettings" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE713;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1701,8 +1661,7 @@
               <Button x:Name="BtnGrpReports" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9F9;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1714,8 +1673,7 @@
               <Button x:Name="BtnGrpBackup" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8C8;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1727,8 +1685,7 @@
               <Button x:Name="BtnGrpRestore" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1740,8 +1697,7 @@
               <Button x:Name="BtnGrpApps" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE71D;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1753,8 +1709,7 @@
               <Button x:Name="BtnGrpInfo" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE946;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1766,8 +1721,7 @@
               <Button x:Name="BtnGrpWizards" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE897;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1778,9 +1732,8 @@
               </Button>
               <Button x:Name="BtnGrpRecovery" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#66B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE777;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1795,8 +1748,7 @@
               <Button x:Name="BtnWizSlow" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE916;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1808,8 +1760,7 @@
               <Button x:Name="BtnWizNoInet" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1821,8 +1772,7 @@
               <Button x:Name="BtnWizNoPrint" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE749;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1834,8 +1784,7 @@
               <Button x:Name="BtnWizNoUpdate" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE895;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1847,8 +1796,7 @@
               <Button Tag="wiz-nostart" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE700;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1860,8 +1808,7 @@
               <Button Tag="wiz-nospace" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74D;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1873,8 +1820,7 @@
               <Button Tag="wiz-bsod" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7BA;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -1891,7 +1837,6 @@
         <Grid x:Name="P_Fix" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Исправление Windows"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите действие и нажмите «Запустить». Под каждым действием написано простыми словами, что оно делает, нужны ли права администратора и насколько оно рискованно. Результат появится в журнале внизу."/>
           </StackPanel>
           <Border Grid.Row="1" Style="{StaticResource Card}">
@@ -1928,7 +1873,6 @@
         <!-- ================= ДИСКИ ================= -->
         <ScrollViewer x:Name="P_Disks" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Диски (SSD / HDD)"/>
             <TextBlock Style="{StaticResource Sub}" Text="Здесь видно, здоровы ли диски. «Healthy» - всё хорошо; «Warning» или «Unhealthy» - срочно сделайте резервную копию. Большинство проверок только читают данные."/>
             <WrapPanel>
               <Button x:Name="BtnDiskRefresh" Style="{StaticResource BtnBase}" Content="Обновить список"/>
@@ -1983,7 +1927,6 @@
         <!-- ================= ПРИНТЕРЫ ================= -->
         <ScrollViewer x:Name="P_Print" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Принтеры"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите принтер в списке и нажмите нужную кнопку. Самые частые проблемы: зависшая очередь (кнопка «Очистить очередь») и статус «Не в сети» (кнопка «Проверить принтер»)."/>
             <WrapPanel>
               <Button x:Name="BtnPrnRefresh" Style="{StaticResource BtnBase}" Content="Обновить список принтеров"/>
@@ -2083,7 +2026,6 @@
         <Grid x:Name="P_Winget" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Программы (winget)"/>
             <TextBlock x:Name="TbWingetState" Style="{StaticResource Sub}" Text="Проверяю winget..."/>
           </StackPanel>
           <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12,8">
@@ -2189,7 +2131,6 @@
         <Grid x:Name="P_Err" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Справочник ошибок"/>
             <TextBlock Style="{StaticResource Sub}" Text="Введите код (например, 0x80070005 или 1603) или слово из сообщения. Можно вставить весь текст ошибки в поле внизу - программа найдёт в нём коды."/>
           </StackPanel>
           <DockPanel Grid.Row="1" Margin="0,0,0,8">
@@ -2218,9 +2159,12 @@
         </Grid>
 
         <!-- ================= СЕТЬ (обслуживание других ПК по IP) ================= -->
-        <ScrollViewer x:Name="P_Net" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <DockPanel x:Name="P_Net" Visibility="Collapsed">
+          <Border DockPanel.Dock="Bottom" Margin="22,0,22,4" Padding="0,10,0,0" BorderThickness="0,1,0,0" BorderBrush="{StaticResource GlassBorder}">
+            <Button x:Name="BtnNetStart" Style="{StaticResource BtnGreen}" HorizontalAlignment="Left" Content="Запустить обслуживание"/>
+          </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Сетевое обслуживание"/>
             <TextBlock Style="{StaticResource Sub}" Text="Этот компьютер становится главным. На каждом ПК Supernova установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями)."/>
             <Border Style="{StaticResource Card}">
               <StackPanel>
@@ -2232,14 +2176,22 @@
                   <Button x:Name="BtnNetScan" Style="{StaticResource BtnBase}" Content="Искать снова" ToolTip="Повторить поиск компьютеров в сети этого ПК."/>
                   <Button x:Name="BtnNetHelp" Style="{StaticResource BtnGhost}" Content="Как подготовить ПК"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,10,0,0" Text="2. Учётная запись администратора, которая подходит ко всем ПК (доменная, например SCHOOL\admin, или одинаковая локальная, например .\Администратор). Пустое поле: вход под текущим пользователем. Пароль запоминается в зашифрованном виде."/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="2. Учётная запись администратора, которая подходит ко всем ПК (доменная, например SCHOOL\admin, или одинаковая локальная, например .\Администратор). Пустое поле: вход под текущим пользователем. Пароль запоминается в зашифрованном виде."/>
                 <WrapPanel Margin="0,4,0,0">
                   <TextBlock Text="Логин:" VerticalAlignment="Center" Margin="0,0,6,6"/>
                   <TextBox x:Name="TbNetUser" Width="220" Margin="0,0,14,6"/>
                   <TextBlock Text="Пароль:" VerticalAlignment="Center" Margin="0,0,6,6"/>
                   <PasswordBox x:Name="PbNetPass" Width="200" Margin="0,0,0,6"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,10,0,0" Text="3. Что сделать на каждом ПК (диагностика, проверка дисков, инвентаризация и отчёт выполняются всегда)"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="3. Что сделать на каждом ПК (диагностика, проверка дисков, инвентаризация и отчёт выполняются всегда)"/>
                 <WrapPanel Margin="0,4,0,0">
                   <CheckBox x:Name="ChkNetRepair" IsChecked="True" Margin="0,0,16,6" Content="Исправить Windows (очистка, время, DNS, Защитник, DISM + SFC)"/>
                   <CheckBox x:Name="ChkNetDrivers" IsChecked="True" Margin="0,0,16,6" Content="Установить драйверы из интернета"/>
@@ -2266,14 +2218,17 @@
                   <TextBlock Text="ПК (остальные ждут своей очереди)" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </WrapPanel>
                 <WrapPanel Margin="0,12,0,0">
-                  <Button x:Name="BtnNetStart" Style="{StaticResource BtnGreen}" Content="Запустить обслуживание"/>
                   <Button x:Name="BtnNetInstall" Style="{StaticResource BtnBase}" Content="Установить / обновить Supernova на всех ПК" ToolTip="Копирует этот Supernova.exe в C:\Program Files\Supernova на каждом ПК и добавляет ярлык в меню «Пуск»."/>
                   <Button x:Name="BtnNetOpen" Style="{StaticResource BtnGhost}" Content="Папка с отчётами" IsEnabled="False"/>
                   <Button x:Name="BtnNetSummary" Style="{StaticResource BtnGhost}" Content="Сводка" IsEnabled="False"/>
                   <Button x:Name="BtnNetPdf" Style="{StaticResource BtnGhost}" Content="Отчёт для руководства (PDF)" IsEnabled="False" ToolTip="Одна страница для директора: сколько ПК в порядке, что сломано и что нужно купить или заменить."/>
                   <Button x:Name="BtnNetInv" Style="{StaticResource BtnGhost}" Content="Инвентаризация (Excel)" IsEnabled="False"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,14,0,0" Text="Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):"/>
                 <WrapPanel Margin="0,4,0,0">
                   <Button x:Name="BtnNetReboot" Style="{StaticResource BtnGhost}" Content="Перезагрузить"/>
                   <Button x:Name="BtnNetOff" Style="{StaticResource BtnGhost}" Content="Выключить"/>
@@ -2291,7 +2246,11 @@
                   <Button x:Name="BtnNetInbox" Style="{StaticResource BtnGhost}" Content="Сообщения о проблемах"/>
                   <TextBlock x:Name="TbNetInbox" VerticalAlignment="Center" Margin="4,0,0,6" Foreground="#F5A524" TextWrapping="Wrap" Text=""/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,14,0,0" Text="4. Расписание: Supernova сама откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен)."/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="4. Расписание: Supernova сама откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен)."/>
                 <WrapPanel Margin="0,4,0,0">
                   <ComboBox x:Name="CbNetDay" Width="150" SelectedIndex="4" Margin="0,0,8,6">
                     <ComboBoxItem Content="Понедельник" Tag="Monday"/>
@@ -2334,12 +2293,12 @@
             <TextBlock Style="{StaticResource Sub}" Text="Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Supernova с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут."/>
           </StackPanel>
         </ScrollViewer>
+        </DockPanel>
 
         <!-- ================= WIN+R ================= -->
         <Grid x:Name="P_WinR" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Команды Win+R"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите команду в списке и нажмите «Запустить» - она откроется так же, как из окна «Выполнить». Команды со значками &lt;...&gt; требуют подстановки своих значений: их можно только скопировать."/>
           </StackPanel>
           <DockPanel Grid.Row="1" Margin="0,0,0,8">
