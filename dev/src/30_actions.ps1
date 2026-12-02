@@ -58,7 +58,11 @@ Add-Action 'bsod-trace' $gDiag 'Найти следы «синих экрано�
         $d = (Get-Date).AddDays(-30)
         $k = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = $d } -ErrorAction SilentlyContinue)
         'Внезапных перезагрузок (Kernel-Power 41) за 30 дней: ' + $k.Count
-        foreach ($e in ($k | Select-Object -First 8)) { '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') }
+        foreach ($e in ($k | Select-Object -First 8)) {
+            $why = 'питание пропало или ПК завис'
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'PowerButtonTimestamp' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'выключили кнопкой питания' }; if ($x.Name -eq 'BugcheckCode' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'синий экран, код 0x' + ([long]$x.'#text').ToString('X') } } } catch {}
+            '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') + ' - ' + $why
+        }
         $dm = @()
         if ($IsAdmin) {
             $dm = @(Get-ChildItem (Join-Path $env:windir 'Minidump') -Filter *.dmp -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $d })

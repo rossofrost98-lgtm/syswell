@@ -415,7 +415,7 @@ $script:UI.LbChecks.ItemsSource = $script:dvChecksPro
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
 # Понятные подписи кнопок для частых действий (вместо общего «Исправить»).
-$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину' }
+$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину'; 'events-errors' = 'Показать ошибки' }
 # Что делать дальше: по тексту итога задачи подбираем кнопки следующих шагов.
 $script:NextSteps = @(
     @{ Re = 'проверьте диск|ошибки дисков|ошибки файловой системы'; Id = 'chkdsk-scan' },
@@ -427,6 +427,8 @@ function Invoke-NextStep([string]$aid, [string]$checkTitle = '') {
     if ($aid -eq 'ui:clean') { Start-CleanScan; return }
     if ($aid -eq 'ui:eds') { Show-EdsDialog; return }
     if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)); return }
+    # Просмотр (ошибки журнала, следы перезагрузок) ничего не исправляет: показываем результат в журнале, без повторной проверки.
+    if ($aid -eq 'events-errors' -or $aid -eq 'bsod-trace') { Invoke-FixAction $aid; try { Set-NavTo 'Log' } catch {}; return }
     # Исправление из списка проверки: после него Supernova проверяет ещё раз и честно говорит, ушла ли проблема.
     if ($checkTitle -and $aid -ne 'reboot-now') { $script:FixBefore = @($checkTitle); $script:RecheckAfterJob = $true }
     Invoke-FixAction $aid

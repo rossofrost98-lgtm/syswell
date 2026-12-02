@@ -244,8 +244,18 @@ function Invoke-QuickDiag {
         else { Chk 'ok' 'Ошибок в журнале за сутки' ('Серьёзных ошибок: ' + $e24) }
     } catch {}
     try {
-        $kp = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = (Get-Date).AddDays(-7) } -ErrorAction SilentlyContinue).Count
-        if ($kp -gt 0) { Chk 'warn' 'Были внезапные перезагрузки' ('За 7 дней: ' + $kp + '. Возможные причины: питание, перегрев, драйверы, диск.') 'bsod-trace' }
+        # Kernel-Power 41: отдельно считаем выключения долгим нажатием кнопки питания (это не сбой) и синие экраны.
+        $kev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = (Get-Date).AddDays(-7) } -ErrorAction SilentlyContinue)
+        $kp = 0; $kbtn = 0; $kbs = 0
+        foreach ($e in $kev) {
+            $btn = $false; $bc = 0
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'PowerButtonTimestamp' -and [string]$x.'#text' -notmatch '^0?$') { $btn = $true }; if ($x.Name -eq 'BugcheckCode') { $bc = [long]('0' + [string]$x.'#text') } } } catch {}
+            if ($btn) { $kbtn++ } else { $kp++; if ($bc -ne 0) { $kbs++ } }
+        }
+        $kx = ''; if ($kbtn -gt 0) { $kx = ' Ещё ' + $kbtn + ' раз ПК выключали кнопкой питания, это не сбой.' }
+        if ($kbs -gt 0) { Chk 'warn' 'Были синие экраны' ('За 7 дней: ' + $kbs + ', всего внезапных перезагрузок: ' + $kp + '. Нажмите «Найти причину».' + $kx) 'bsod-trace' }
+        elseif ($kp -gt 0) { Chk 'warn' 'Были внезапные перезагрузки' ('За 7 дней: ' + $kp + '. Обычно это пропадание питания, перегрев или зависание драйвера.' + $kx) 'bsod-trace' }
+        elseif ($kbtn -gt 0) { Chk 'info' 'ПК выключали кнопкой питания' ('За 7 дней: ' + $kbtn + '. Если компьютер зависал перед этим, нажмите «Найти причину».') 'bsod-trace' }
         else { Chk 'ok' 'Внезапных перезагрузок нет' 'За 7 дней событий Kernel-Power 41 нет.' }
     } catch {}
     try {
