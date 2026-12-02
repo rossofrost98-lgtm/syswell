@@ -22,6 +22,7 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable для флешки: настройки и данные хранятся в папке Supernova_Data рядом с программой, на компьютере ничего не остаётся. |
+| [Прошлая версия 3.0.8](release/3.0.8/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/setup_supernova.exe). |
 | [Прошлая версия 3.0.7](release/3.0.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/setup_supernova.exe). |
 | [Прошлая версия 3.0.6](release/3.0.6/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.6/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.6/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.6/setup_supernova.exe). |
 | [Прошлая версия 3.0.5](release/3.0.5/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.5/Supernova.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.5/setup_supernova.exe). |
@@ -34,6 +35,11 @@
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
 Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
+
+## Что нового в 3.0.9
+
+- Проверка показывает износ батареи ноутбука.
+- В «Автозагрузке» видно, на сколько секунд каждая программа замедляет включение Windows.
 
 ## Что нового в 3.0.8
 
