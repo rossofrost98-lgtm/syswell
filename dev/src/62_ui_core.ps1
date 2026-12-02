@@ -723,13 +723,41 @@ function Abandon-Job {
     Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
     Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
 }
+# Долгая пауза без новых строк (DISM на 55-65 %, SFC, CHKDSK): строка состояния объясняет, что это нормально,
+# и показывает, сколько прошло с последнего движения, чтобы задачу не останавливали зря.
+function Update-StallHint($j) {
+    if ($j.StopAt) { return }
+    $lm = $j.LastMove; if (-not $lm) { $lm = $j.Start }
+    $idle = ((Get-Date) - $lm).TotalSeconds
+    if ($idle -lt 60) {
+        if ($j.StallShown) { $j.StallShown = $false; Set-Status ('Выполняется: ' + $j.Title); try { $script:UI.TbStatus.ToolTip = $null } catch {} }
+        return
+    }
+    $min = [int][math]::Floor($idle / 60)
+    $c = [string]$j.CurCmd
+    $why = 'Задача работает, просто давно не писала в журнал.'
+    if ($c -match '(?i)dism') { $why = 'DISM проверяет файлы Windows. На 55-65 % он часто думает 10-20 минут, это нормально.' }
+    elseif ($c -match '(?i)sfc') { $why = 'SFC проверяет системные файлы, это может занять 10-20 минут.' }
+    elseif ($c -match '(?i)chkdsk') { $why = 'Проверка диска идёт долго на больших дисках, это нормально.' }
+    elseif ($c -match '(?i)winget') { $why = 'Идёт загрузка или установка программ, скорость зависит от интернета.' }
+    elseif ($c -match '(?i)mpcmdrun') { $why = 'Защитник Windows проверяет файлы, это может занять несколько минут.' }
+    if (-not $j.StallShown) { Append-Log ((T 'Пауза в журнале:') + ' ' + (T $why) + ' ' + (T 'Не останавливайте задачу, она продолжится сама.')) }
+    Set-Status ((T 'Выполняется:') + ' ' + $j.Title + ' ' + [char]0x00B7 + ' ' + (T 'без изменений') + ' ' + $min + ' ' + (T 'мин.') + ' ' + [char]0x00B7 + ' ' + (T 'это нормально, не останавливайте'))
+    try { $script:UI.TbStatus.ToolTip = (T $why) } catch {}
+    $j.StallShown = $true
+}
 function Tick-Job {
     try {
         $j = $script:Job
         if ($null -eq $j -or $j.Done) { return }
         $line = $null
         $n = 0
-        while ($n -lt 500 -and $j.Queue.TryDequeue([ref]$line)) { $n++; Process-Line $line }
+        while ($n -lt 500 -and $j.Queue.TryDequeue([ref]$line)) {
+            $n++
+            if (-not $line.StartsWith('@@')) { $j.LastMove = Get-Date; if ($line.StartsWith('> ')) { $j.CurCmd = $line } }
+            Process-Line $line
+        }
+        Update-StallHint $j
         if (-not $j.RealProg -and $j.Est -and -not $j.Done) {
             $el = ((Get-Date) - $j.Start).TotalSeconds
             Set-JobProg ([int](95 * (1 - [math]::Exp(-1.6 * $el / $j.Est)))) $false
