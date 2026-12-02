@@ -146,6 +146,7 @@ function Get-WizardSteps($acts) {
     $steps = @()
     foreach ($a in $acts) {
         $steps += ,(S-Ps ("Emit '--- " + ([string]$a.Title -replace "'", "''") + "'"))
+        if ($a.Desc) { $steps += ,(S-Ps ("Emit 'Зачем: " + ([string]$a.Desc -replace "'", "''") + "'")) }
         foreach ($st in @($a.Steps)) { $steps += ,$st }
     }
     $steps += ,(S-Ps "Emit '--- Проверяю, стало ли лучше...'")

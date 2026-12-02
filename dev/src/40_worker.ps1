@@ -272,7 +272,7 @@ function Invoke-QuickDiag {
     # Принтеры
     try {
         $sp = Get-Service -Name Spooler -ErrorAction Stop
-        if ($sp.Status -ne 'Running') { Chk 'warn' 'Служба печати остановлена' 'Если нужна печать - запустите её в разделе «Принтеры».' }
+        if ($sp.Status -ne 'Running') { Chk 'warn' 'Служба печати остановлена' 'Если нужна печать - запустите её в разделе «Принтеры».' 'nav:Print' }
         else {
             $badP = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { @('Offline', 'Error', 'PaperJam', 'PaperOut', 'NotAvailable', 'ServerUnknown', 'DoorOpen', 'NoToner', 'UserIntervention') -contains [string]$_.PrinterStatus })
             if ($badP.Count -gt 0) { Chk 'warn' 'Есть принтеры с проблемами' (($badP | ForEach-Object { $_.Name + ' (' + $_.PrinterStatus + ')' }) -join '; ') 'nav:Print' }
