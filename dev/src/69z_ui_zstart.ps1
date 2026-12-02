@@ -183,7 +183,7 @@ if ($SelfTest) {
         Append-Log 'проверка журнала'; Flush-LogFile
         if (-not ((Get-Content -LiteralPath $script:LogFile -Tail 3 -Encoding UTF8) -match 'проверка журнала')) { [void]$problems.Add('журнал: строка не записалась в файл') } else { [void]$uiRes.Add('журнал в файл: ok') }
     } catch { [void]$problems.Add('ускорение 2.2: ' + $_.Exception.Message) }
-    $rep = Join-Path $env:LOCALAPPDATA 'Supernova\selftest.txt'
+    $rep = Join-Path $env:SUPERNOVA_ROOT 'Supernova\selftest.txt'
     $txt = @('Supernova ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
     try { [System.IO.File]::WriteAllLines($rep, [string[]]$txt) } catch {}
     Flush-LogFile
@@ -244,7 +244,7 @@ function Save-WindowShot([string]$path, $w = $null) {
     $fs = [System.IO.File]::Create($path); try { $enc.Save($fs) } finally { $fs.Close() }
 }
 if ($Shot) {
-    if (-not $ShotOut) { $ShotOut = Join-Path $env:LOCALAPPDATA 'Supernova\shots' }
+    if (-not $ShotOut) { $ShotOut = Join-Path $env:SUPERNOVA_ROOT 'Supernova\shots' }
     [void](New-Item -ItemType Directory -Force -Path $ShotOut)
     $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
     $script:Window.Width = 1320; $script:Window.Height = 860

@@ -14,6 +14,14 @@ param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch
 
 $ErrorActionPreference = 'Continue'
 
+# Portable (флешка): если exe называется *Portable* или рядом есть папка Supernova_Data,
+# все настройки, журналы и кэш хранятся в этой папке, а не в %LOCALAPPDATA% компьютера.
+if (-not $env:SUPERNOVA_ROOT) {
+    $env:SUPERNOVA_ROOT = $env:LOCALAPPDATA
+    try { if ($ExePath) { $pd = Join-Path (Split-Path -Parent $ExePath) 'Supernova_Data'; if (((Split-Path -Leaf $ExePath) -match 'portable') -or (Test-Path -LiteralPath $pd)) { [void](New-Item -ItemType Directory -Force -Path $pd); $env:SUPERNOVA_ROOT = $pd } } } catch {}
+}
+$script:Portable = ($env:SUPERNOVA_ROOT -ne $env:LOCALAPPDATA)
+
 # WPF требует STA-режима потока; при необходимости перезапускаемся.
 if (-not $RemoteJob -and [System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
     # conhost.exe --headless запускает PowerShell без окна консоли (в Windows 11 иначе висит окно Терминала).
@@ -37,7 +45,7 @@ $script:BootMarks = New-Object System.Collections.ArrayList
 function Mark-Boot([string]$n) { [void]$script:BootMarks.Add($n + ' ' + $script:BootSw.ElapsedMilliseconds) }
 function Write-SpeedLog([string]$line) {
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Supernova\speed.txt'
+        $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\speed.txt'
         if ((Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).Length -gt 200KB) { Remove-Item -LiteralPath $f -Force }
         [System.IO.File]::AppendAllText($f, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $script:AppVersion + ' ' + $line + "`r`n")
     } catch {}
@@ -57,7 +65,7 @@ $script:AppVersion = '3.0.5'
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'
 # Путь к Supernova.exe, если программа запущена через него (exe передаёт -ExePath).
 $script:ExePath    = $ExePath
-$script:LogDir     = Join-Path $env:LOCALAPPDATA 'WinHelper\logs'
+$script:LogDir     = Join-Path $env:SUPERNOVA_ROOT 'WinHelper\logs'
 try { [void](New-Item -ItemType Directory -Force -Path $script:LogDir -ErrorAction Stop) } catch { $script:LogDir = $env:TEMP }
 $script:LogFile    = Join-Path $script:LogDir ((Get-Date).ToString('yyyy-MM-dd') + '.log')
 $script:IsAdmin    = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -72,12 +80,12 @@ $script:Timer      = $null
 # ------------------------------------------------------------------------------------
 # Программа раньше называлась Syswell: её папка с настройками и журналами переезжает в Supernova (один раз).
 try {
-    $oldData = Join-Path $env:LOCALAPPDATA 'Syswell'; $newData = Join-Path $env:LOCALAPPDATA 'Supernova'
+    $oldData = Join-Path $env:LOCALAPPDATA 'Syswell'; $newData = Join-Path $env:SUPERNOVA_ROOT 'Supernova'
     if ((Test-Path -LiteralPath $oldData) -and -not (Test-Path -LiteralPath $newData)) {
         try { [System.IO.Directory]::Move($oldData, $newData) } catch { Copy-Item -LiteralPath $oldData -Destination $newData -Recurse -Force -ErrorAction SilentlyContinue }
     }
 } catch {}
-$script:CfgPath = Join-Path $env:LOCALAPPDATA 'Supernova\settings.json'
+$script:CfgPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\settings.json'
 function Read-CfgFile([string]$path) {
     # Файл может на миг быть занят другой копией Supernova (значок у часов) или антивирусом: пробуем несколько раз.
     for ($i = 0; $i -lt 5; $i++) {

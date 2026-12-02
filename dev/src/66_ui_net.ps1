@@ -244,7 +244,7 @@ try { Restore-NetUi } catch {}
 # ------------------------------------------------------------------------------------
 #  Сеть: удалённые команды, история, веб-панель
 # ------------------------------------------------------------------------------------
-$script:HistPath = Join-Path $env:LOCALAPPDATA 'Supernova\history.json'
+$script:HistPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\history.json'
 function Get-NetSelectedIps { return @($script:UI.GridNet.SelectedItems | ForEach-Object { [string]$_['Ip'] } | Where-Object { $_ }) }
 function Start-NetCmd([string]$kind) {
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
@@ -397,7 +397,7 @@ $script:Window.Add_Closed({ $script:Web.Run = $false })
 #  Сообщения о проблемах от ПК (кнопка «Сообщить о проблеме» в значке у часов на каждом ПК)
 # ------------------------------------------------------------------------------------
 $script:RepPort = 8766
-$script:InboxDir = Join-Path $env:LOCALAPPDATA 'Supernova\inbox'
+$script:InboxDir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\inbox'
 $script:Rep = [hashtable]::Synchronized(@{ Run = $false; Key = ''; Err = ''; Dir = $script:InboxDir; New = (New-Object System.Collections.ArrayList) })
 $script:RepCode = {
     param($W, $port)

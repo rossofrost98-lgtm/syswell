@@ -133,7 +133,7 @@ function New-Shortcut([string]$lnk, [string]$target, [string]$arguments = '') {
 #  а старая папка удаляется при следующем запуске уже новой копии.
 # ------------------------------------------------------------------------------------
 function Invoke-RenameMigration {
-    $mark = Join-Path $env:LOCALAPPDATA 'Supernova\renamed.txt'
+    $mark = Join-Path $env:SUPERNOVA_ROOT 'Supernova\renamed.txt'
     $oldInst = Join-Path $env:LOCALAPPDATA 'Programs\Syswell'
     # Старая папка установки: удаляем, когда запущена уже не она.
     if ((Test-Path -LiteralPath $oldInst) -and -not ($script:ExePath -and $script:ExePath.StartsWith($oldInst, [StringComparison]::OrdinalIgnoreCase))) {
@@ -247,7 +247,7 @@ function Invoke-RenamePcMigration {
 if (-not $Shot -and -not $SelfTest) {
     $script:RenameTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:RenameTimer.Interval = [TimeSpan]::FromSeconds(6)
-    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); try { Invoke-RenameMigration } catch {}; try { Invoke-RenamePcMigration } catch {}; try { Test-BootImproved } catch {} })
+    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); if (-not $script:Portable) { try { Invoke-RenameMigration } catch {}; try { Invoke-RenamePcMigration } catch {} }; try { Test-BootImproved } catch {} })
     $script:RenameTimer.Start()
 }
 function Install-Self {
@@ -364,7 +364,7 @@ function Show-RecoveryDialog {
     })
     $b2.Add_Click({
         try {
-            $d = Join-Path $env:LOCALAPPDATA 'Supernova\recovery'
+            $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\recovery'
             Write-RecoveryFiles $d $true
             Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c "' + (Join-Path $d 'make_usb.cmd') + '"') -Verb RunAs
             $win.Close()

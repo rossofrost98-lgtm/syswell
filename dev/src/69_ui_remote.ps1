@@ -57,7 +57,7 @@ $script:BotAwait = @{}
 $script:BotFails = @{}
 $script:BotLockUntil = @{}
 $script:BotRate = @{}
-$script:BotAuditPath = Join-Path $env:LOCALAPPDATA 'Supernova\telegram_audit.log'
+$script:BotAuditPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\telegram_audit.log'
 function Get-BotPinHash([string]$pin, [byte[]]$salt) {
     $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pin, $salt, 100000)
     try { return [Convert]::ToBase64String($kdf.GetBytes(32)) } finally { $kdf.Dispose() }

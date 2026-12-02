@@ -97,6 +97,19 @@ jobs:
           Write-Host $out
           Get-Content (Join-Path $cfgDir 'selftest.txt') -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('ST ' + $_) }
           if ($out -notmatch 'SelfTest OK') { exit 1 }
+      - name: Portable test (data next to exe)
+        if: always()
+        continue-on-error: true
+        run: |
+          $usb = Join-Path $env:RUNNER_TEMP 'usb'; New-Item -ItemType Directory -Force -Path $usb | Out-Null
+          Copy-Item dist\Supernova.exe (Join-Path $usb 'Supernova_Portable.exe') -Force
+          $la = Join-Path $env:LOCALAPPDATA 'Supernova\selftest.txt'; Remove-Item $la -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath (Join-Path $usb 'Supernova_Portable.exe') -ArgumentList '--selftest' -PassThru
+          if (-not $p.WaitForExit(300000)) { Write-Host 'PORTABLE timeout'; $p.Kill() }
+          Get-ChildItem -Recurse -Force $usb | ForEach-Object { Write-Host ('PORTABLE file ' + $_.FullName.Substring($usb.Length) + ' ' + $_.Length) }
+          Write-Host ('PORTABLE selftest on usb: ' + (Test-Path (Join-Path $usb 'Supernova_Data\Supernova\selftest.txt')))
+          Write-Host ('PORTABLE selftest in LOCALAPPDATA: ' + (Test-Path $la))
+          Get-Content (Join-Path $usb 'Supernova_Data\Supernova\selftest.txt') -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 5 | ForEach-Object { Write-Host ('PORTABLE ST ' + $_) }
       - name: Dump shots to log (JPEG, base64)
         if: always()
         run: |
