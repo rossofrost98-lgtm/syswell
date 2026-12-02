@@ -22,6 +22,7 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable for USB drives: settings and data stay in the Supernova_Data folder next to the program, nothing is left on the PC. |
+| [Previous version 3.0.7](release/3.0.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/Supernova.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/setup_supernova.exe). |
 | [Previous version 3.0.6](release/3.0.6/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.6/Supernova.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.6/setup_supernova.exe). |
 | [Previous version 3.0.5](release/3.0.5/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.5/Supernova.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.5/setup_supernova.exe). |
 | [Previous version 3.0.4](release/3.0.4/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.4/Supernova.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.4/setup_supernova.exe). |
@@ -33,6 +34,12 @@
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
 The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supernova_3.0_presentation.pdf)
+
+## What's new in 3.0.8
+
+- Check buttons say what they do (Fix DNS, Reset network, Show errors); Fix appears only where the program really repairs something.
+- If a fix did not help, a Deep repair button runs cause analysis, drivers, services and Windows file repair, each step explained.
+- Event log errors are summarised by source, harmless ones are marked. Power-button shutdowns are not counted as crashes.
 
 ## What's new in 3.0.7
 
