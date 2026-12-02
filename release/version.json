@@ -1,9 +1,9 @@
 {
-  "version": "3.0.8",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.8",
-  "sha256": "40fed0c8e98d2ebe61b7d0cae5a61d45e25d8f7a0e190b28611f101574c760cb",
-  "size": 1813504,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.8",
-  "notes": "Понятные кнопки у замечаний, глубокая починка, сводка ошибок журнала.",
-  "sig": "V1bvrOOakmCqxPwNj+uESSk2NSZMJAjns0F4DaUpyPd3L2FbRBg5o5tELGnZ+hqWV2FpNjVOX5N8yrRVpCdcGVCYwmwxXu4O6+5cAXjIQxQTF3QRIGNJ4+ym803kbj6pnhz2hbW6QRe5n5RGA2yEQ++MgOk1w4Q1MiUohoT/aZD+0/gJsLDPNcw7ZaQE+d+ELmljup0JKP/fTPq1rCmtb/YFoLFuxhBfFoYMqhk8yzUFVlkZJSkSAnnyWUAQrJhTKRm8/gwf0JUpb5d89IoEGwx0wbtYaRHdC0N0MLP0MoqidEarKVoB5JPZfTb1dp8bRy+6EcJZfVlSnpstZBJ8PUIe/feOAtJI1f1p/u75/GGus5cBK2SrTTazE6lOvmu18jJhLjX/RXdTlQzlGLpgVBCjbR6G1rLiIqH5kukShV8nrJ0R24Xm7aHr75toH8cslKAExUc4ZjozxcJkxsN/2mU2ivIYIjmWcb8TlGcwiiSdjfzNTNpPhbsTZVP1vOGW"
+  "version": "3.0.9",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.9",
+  "sha256": "0d32ad4bddbe63b67a5d3931b896d1dae27a4f937c80feb2d310531dbbb8828d",
+  "size": 1821184,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.0.9",
+  "notes": "Износ батареи в проверке, замедление включения в автозагрузке.",
+  "sig": "HIeB1AZAR3u8K5/ovFhlzBpATXIYG7gR3Fg1UlMAfq74P2ulGEuVDmZiA6FUCQ79qAxFAsK6xDC84pdShSN0aMOwv60LiHzsy+Peekly9bB6PMQDUJQnzv3pm5JniqiMnlpv2IT4q7NJ7sl7YH92c/Y3qSX09PmEyYOQ4rA2B8SkOwwRCmM80EVOgR49ssmfJaR7DoI/NNSFREgDOZareZBraqtWCqhtPm8+/n4RPWiufuuoDMxKEqNUbDc91WxB7EZRS1QSqZ/A6aSvIZP70xTZnntMTgOBwzoJReGI+tGAF7i9VG5dFuh+nkWPSH48x7Gsy3S8kv3YoZ8PpLnI7UwCUsjaWGEhzsFhRENkx4n0bPjMXGaaDTUtHikmgJlhsmjdxMJ33UCI6dxhpAoyfVqABIdNIxp4M029FppKbd9mW+Ja5K9c8BOSnIlJgHQNhnOkSeihC4eiV4EygPSOWO53WjLnifHW4C+pEvLOoNKXbIzT3giy8SbaBbVKEz7f"
 }
