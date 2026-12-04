@@ -28,6 +28,7 @@ jobs:
         continue-on-error: true
         run: |
           try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop } catch { Write-Host "pref: $_" }
+          try { Remove-MpPreference -ExclusionPath 'C:\', 'D:\' -ErrorAction Stop; Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High -ErrorAction Stop } catch { Write-Host "excl: $_" }
           try { Update-MpSignature -ErrorAction Stop } catch { Write-Host "sig: $_" }
           Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AMRunningMode,AntivirusSignatureVersion
       - name: File scan
@@ -42,6 +43,7 @@ jobs:
           Get-MpThreatDetection | Format-List ThreatID,Resources,ProcessName
           Get-MpThreat | Format-List ThreatName,Resources
           Write-Host 'RUNPS'
+          $o = powershell -NoProfile -ExecutionPolicy Bypass -File C:\scanx\old.ps1 -SelfTest 2>&1 | Select-Object -First 5 | Out-String; Write-Host "RUNOLD $o"
           $o = powershell -NoProfile -ExecutionPolicy Bypass -File C:\scanx\cur.ps1 -SelfTest 2>&1 | Select-Object -First 5 | Out-String; Write-Host "RUNCUR $o"
       - name: AMSI scan
         run: |
