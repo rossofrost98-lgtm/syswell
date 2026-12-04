@@ -1,0 +1,64 @@
+# Временная проверка: что из собранного скрипта Defender (AMSI) считает вредоносным.
+name: AMSI scan
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+jobs:
+  amsi:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+        working-directory: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build current and 3.0.9
+        run: |
+          python build/build.py
+          Copy-Item dist\Supernova.min.ps1 $env:RUNNER_TEMP\cur.ps1
+          git checkout d96c638 -- src
+          python build/build.py
+          Copy-Item dist\Supernova.min.ps1 $env:RUNNER_TEMP\old.ps1
+          git checkout HEAD -- src
+      - name: Defender on
+        continue-on-error: true
+        run: |
+          try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop } catch { Write-Host "pref: $_" }
+          try { Update-MpSignature -ErrorAction Stop } catch { Write-Host "sig: $_" }
+          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AMRunningMode,AntivirusSignatureVersion
+      - name: AMSI scan
+        run: |
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class Am {
+            [DllImport("amsi.dll", CharSet=CharSet.Unicode)] public static extern int AmsiInitialize(string app, out IntPtr ctx);
+            [DllImport("amsi.dll", CharSet=CharSet.Unicode)] public static extern int AmsiScanString(IntPtr ctx, string s, string name, IntPtr session, out int result);
+          }
+          '@
+          $ctx = [IntPtr]::Zero; Write-Host ("init " + [Am]::AmsiInitialize('PowerShell_C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe_10.0.19041.1', [ref]$ctx))
+          function Scan([string]$s, [string]$n) { $r = 0; $hr = [Am]::AmsiScanString($ctx, $s, $n, [IntPtr]::Zero, [ref]$r); return $r }
+          $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          Write-Host ("EICAR test result " + (Scan $eicar 'e'))
+          Write-Host ("Invoke-Mimikatz test result " + (Scan 'Invoke-Mimikatz' 'm'))
+          foreach ($f in 'old', 'cur') {
+            $t = [IO.File]::ReadAllText("$env:RUNNER_TEMP\$f.ps1")
+            Write-Host ("WHOLE $f " + (Scan $t $f))
+            $lines = $t -split "`n"
+            for ($i = 0; $i -lt $lines.Count; $i += 300) {
+              $c = ($lines[$i..([Math]::Min($i + 299, $lines.Count - 1))] -join "`n")
+              $r = Scan $c "$f-$i"
+              if ($r -ge 32768) {
+                Write-Host ("HIT $f lines $i +300 result $r")
+                for ($j = $i; $j -lt [Math]::Min($i + 300, $lines.Count); $j += 20) {
+                  $c2 = ($lines[$j..([Math]::Min($j + 19, $lines.Count - 1))] -join "`n"); $r2 = Scan $c2 "$f-$j"
+                  if ($r2 -ge 32768) { Write-Host ("  SUB $j result $r2"); Write-Host $c2.Substring(0, [Math]::Min(1500, $c2.Length)) }
+                }
+              }
+            }
+          }
+          Get-MpThreatDetection | Select-Object -First 10 | Format-List
+          Get-MpThreat | Format-List ThreatName,Resources
