@@ -30,6 +30,19 @@ jobs:
           try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop } catch { Write-Host "pref: $_" }
           try { Update-MpSignature -ErrorAction Stop } catch { Write-Host "sig: $_" }
           Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AMRunningMode,AntivirusSignatureVersion
+      - name: File scan
+        run: |
+          (Get-MpPreference).ExclusionPath | ForEach-Object { Write-Host "EXCL $_" }
+          New-Item -ItemType Directory C:\scanx -Force | Out-Null
+          $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          [IO.File]::WriteAllText('C:\scanx\e.txt', $eicar)
+          Copy-Item $env:RUNNER_TEMP\old.ps1 C:\scanx\old.ps1; Copy-Item $env:RUNNER_TEMP\cur.ps1 C:\scanx\cur.ps1
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          foreach ($f in 'e.txt', 'old.ps1', 'cur.ps1') { if (Test-Path "C:\scanx\$f") { $o = & $mp -Scan -ScanType 3 -File "C:\scanx\$f" -DisableRemediation 2>&1 | Out-String; Write-Host "SCAN $f exit $LASTEXITCODE :: $($o -replace '\s+', ' ')" } else { Write-Host "SCAN $f removed by realtime" } }
+          Get-MpThreatDetection | Format-List ThreatID,Resources,ProcessName
+          Get-MpThreat | Format-List ThreatName,Resources
+          Write-Host 'RUNPS'
+          $o = powershell -NoProfile -ExecutionPolicy Bypass -File C:\scanx\cur.ps1 -SelfTest 2>&1 | Select-Object -First 5 | Out-String; Write-Host "RUNCUR $o"
       - name: AMSI scan
         run: |
           Add-Type -TypeDefinition @'
