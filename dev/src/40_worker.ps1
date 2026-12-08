@@ -681,6 +681,131 @@ function Invoke-CleanSelected([string]$keys) {
 }
 
 # ------------------------------------------------------------------------------------
+#  Ярлыки удалённых программ: на Рабочем столе и в меню «Пуск» остаются ярлыки, которые
+#  ведут в никуда (программа удалена, а ярлык нет). Убираем ТОЛЬКО проверяемо мёртвые:
+#  .lnk с полным локальным путём к отсутствующему файлу; .url игр Steam, которых больше нет
+#  ни в одной библиотеке Steam; .url со ссылкой вида что-то:// , если программа для неё не
+#  установлена или её значок исчез вместе с папкой программы. Ярлыки на сайты, системные,
+#  сетевые и на отключённые диски не трогаем. Ярлыки не удаляются, а переносятся в
+#  резервную папку и возвращаются кнопкой «Отменить это действие».
+# ------------------------------------------------------------------------------------
+function Get-SteamInstalledApps {
+    # Возвращает @{ Ids = набор id }; $null = Steam не найден или часть библиотек недоступна (тогда игры Steam не судим).
+    $sp = $null
+    foreach ($k in @('HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam')) {
+        try { $v = Get-ItemProperty -LiteralPath $k -ErrorAction Stop; if ($v.SteamPath) { $sp = [string]$v.SteamPath } elseif ($v.InstallPath) { $sp = [string]$v.InstallPath } } catch {}
+        if ($sp -and (Test-Path -LiteralPath $sp)) { break } else { $sp = $null }
+    }
+    if (-not $sp) { return $null }
+    $sp = $sp.Replace('/', '\')
+    $libs = New-Object System.Collections.Generic.List[string]; $libs.Add($sp)
+    try { foreach ($m in [regex]::Matches([IO.File]::ReadAllText((Join-Path $sp 'steamapps\libraryfolders.vdf')), '"path"\s+"([^"]+)"')) { $libs.Add($m.Groups[1].Value.Replace('\\', '\')) } } catch {}
+    $ids = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($l in $libs) {
+        if (-not (Test-Path -LiteralPath $l)) { return $null }
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $l 'steamapps') -Filter 'appmanifest_*.acf' -ErrorAction SilentlyContinue)) { [void]$ids.Add(($f.BaseName -replace '^appmanifest_', '')) }
+    }
+    return @{ Ids = $ids }
+}
+function Test-LocalPathCheckable([string]$p) {
+    # Проверять можно только полный путь на подключённом локальном диске, не в папке Windows.
+    if ($p -notmatch '^[a-zA-Z]:\\') { return $false }
+    if (-not (Test-Path -LiteralPath $p.Substring(0, 3))) { return $false }
+    if ($env:windir -and $p.StartsWith($env:windir, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    return $true
+}
+function Test-ProgramPathMissing([string]$p) {
+    if (Test-Path -LiteralPath $p) { return $false }
+    # 32/64-битная подмена Program Files: проверяем оба варианта.
+    $alt = $null
+    if ($p -match '(?i)\\Program Files \(x86\)\\') { $alt = $p -replace '(?i)\\Program Files \(x86\)\\', '\Program Files\' }
+    elseif ($p -match '(?i)\\Program Files\\') { $alt = $p -replace '(?i)\\Program Files\\', '\Program Files (x86)\' }
+    if ($alt -and (Test-Path -LiteralPath $alt)) { return $false }
+    return $true
+}
+function Get-DeadShortcutReason([string]$path, $steam, $shell) {
+    $ext = [IO.Path]::GetExtension($path).ToLowerInvariant()
+    if ($ext -eq '.lnk') {
+        $t = ''
+        try { $t = [string]$shell.CreateShortcut($path).TargetPath } catch { return $null }
+        if ([string]::IsNullOrWhiteSpace($t)) { return $null }
+        try { $t = [Environment]::ExpandEnvironmentVariables($t) } catch {}
+        if (-not (Test-LocalPathCheckable $t)) { return $null }
+        if (Test-ProgramPathMissing $t) { return ('нет файла ' + $t) }
+        return $null
+    }
+    if ($ext -ne '.url') { return $null }
+    $txt = ''
+    try { $txt = [IO.File]::ReadAllText($path) } catch { return $null }
+    $url = ''; $icon = ''
+    if ($txt -match '(?im)^\s*URL\s*=\s*(.+?)\s*$') { $url = $Matches[1] }
+    if ($txt -match '(?im)^\s*IconFile\s*=\s*(.+?)\s*$') { $icon = $Matches[1] }
+    if (-not $url -or $url -notmatch '^([a-zA-Z][a-zA-Z0-9+.\-]*):') { return $null }
+    $scheme = $Matches[1].ToLowerInvariant()
+    if ($scheme -in @('http', 'https', 'ftp', 'mailto', 'file', 'ms-settings', 'shell')) { return $null }
+    if ($scheme -eq 'steam' -and $url -match '(?i)^steam://(?:rungameid|run|launch)/(\d+)') {
+        $id = $Matches[1]
+        if ($null -ne $steam -and -not $steam.Ids.Contains($id)) { return ('игра Steam ' + $id + ' удалена') }
+        if ($null -ne $steam) { return $null }
+    }
+    if (-not (Test-Path -LiteralPath ('Registry::HKEY_CLASSES_ROOT\' + $scheme))) { return ('программа для ссылок ' + $scheme + ':// не установлена') }
+    if ($scheme -ne 'steam' -and $icon) {
+        try { $icon = [Environment]::ExpandEnvironmentVariables($icon) } catch {}
+        if ((Test-LocalPathCheckable $icon) -and (Test-ProgramPathMissing $icon)) { return ('папки программы больше нет (' + (Split-Path $icon) + ')') }
+    }
+    return $null
+}
+function Get-ShortcutFolders {
+    $r = @(
+        @{ P = [Environment]::GetFolderPath('Desktop'); Deep = $false; Adm = $false },
+        @{ P = [Environment]::GetFolderPath('Programs'); Deep = $true; Adm = $false },
+        @{ P = [Environment]::GetFolderPath('CommonDesktopDirectory'); Deep = $false; Adm = $true },
+        @{ P = [Environment]::GetFolderPath('CommonPrograms'); Deep = $true; Adm = $true }
+    )
+    return @($r | Where-Object { $_.P -and (Test-Path -LiteralPath $_.P) })
+}
+function Remove-DeadShortcuts([string]$bakDir, $undo, [object[]]$folders = $null) {
+    $res = @{ Found = 0; Removed = 0 }
+    if ($null -eq $folders) { $folders = @(Get-ShortcutFolders) }
+    $steam = Get-SteamInstalledApps
+    $shell = New-Object -ComObject WScript.Shell
+    $n = 0; $skipAdm = $false
+    foreach ($fd in $folders) {
+        if ($fd.Adm -and -not $IsAdmin) { $skipAdm = $true; continue }
+        $files = if ($fd.Deep) { @(Get-ChildItem -LiteralPath $fd.P -Recurse -File -Force -ErrorAction SilentlyContinue) } else { @(Get-ChildItem -LiteralPath $fd.P -File -Force -ErrorAction SilentlyContinue) }
+        foreach ($f in $files) {
+            if ($f.Extension -notin @('.lnk', '.url')) { continue }
+            $why = Get-DeadShortcutReason $f.FullName $steam $shell
+            if (-not $why) { continue }
+            $res.Found++; $n++
+            Mark 'warn' ('Ярлык «' + $f.BaseName + '» ведёт в никуда: ' + $why)
+            try {
+                if (-not (Test-Path -LiteralPath $bakDir)) { New-Item -ItemType Directory -Path $bakDir -Force -ErrorAction Stop | Out-Null }
+                $bak = Join-Path $bakDir ([string]$n + '_' + $f.Name)
+                $dir = $f.DirectoryName
+                Move-Item -LiteralPath $f.FullName -Destination $bak -Force -ErrorAction Stop
+                $res.Removed++; Mark 'ok' ('  убран: ' + $f.FullName)
+                $undo.Add("New-Item -ItemType Directory -Force -Path '" + $dir.Replace("'", "''") + "' | Out-Null; Move-Item -LiteralPath '" + $bak.Replace("'", "''") + "' -Destination '" + $f.FullName.Replace("'", "''") + "' -Force")
+                # Пустая папка программы в «Пуске» тоже не нужна.
+                if ($fd.Deep -and $dir -ne $fd.P -and -not @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue).Count) { Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue }
+            } catch { Mark 'bad' ('  не удалось убрать: ' + $_.Exception.Message) }
+        }
+    }
+    if ($skipAdm) { Mark 'info' 'Ярлыки для всех пользователей не проверены: нужны права администратора.' }
+    return $res
+}
+function Invoke-DeadShortcutClean {
+    $global:Worst = 0
+    Emit 'Ищем ярлыки удалённых программ на Рабочем столе и в меню «Пуск». Ярлыки на сайты не трогаем.'
+    $bakDir = Join-Path $env:SUPERNOVA_ROOT ('Supernova\shortcut-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $undo = New-Object System.Collections.Generic.List[string]
+    $r = Remove-DeadShortcuts $bakDir $undo
+    if ($r.Found -eq 0) { Verdict 'ok' 'Ярлыков удалённых программ не найдено.'; return }
+    if ($undo.Count) { Undo (($undo -join "`n") + "`n'Ярлыки возвращены на место.'") }
+    Verdict 'ok' ('Готово. Убрано ярлыков удалённых программ: ' + $r.Removed + ' из ' + $r.Found + '. Вернуть: кнопка «Отменить это действие» или папка ' + $bakDir + '.')
+}
+
+# ------------------------------------------------------------------------------------
 #  Чистый реестр: удаляет ТОЛЬКО заведомо «мёртвые» записи (ссылки на несуществующие файлы),
 #  которые реально мешают (ошибки при входе, ложные ярлыки). Перед удалением каждая затронутая
 #  ветка экспортируется в .reg, и формируется Undo (reg import), поэтому всё обратимо. Записи с
@@ -819,14 +944,17 @@ function Invoke-RegistryClean {
         if ($dead -gt 0) { Mark 'ok' ('SharedDLLs: убрано ссылок на несуществующие библиотеки: ' + $dead) }
     }
 
+    # ---- 5. Ярлыки удалённых программ (Рабочий стол, меню «Пуск») ----
+    try { $sr = Remove-DeadShortcuts (Join-Path $bakDir 'ярлыки') $undo; $found += $sr.Found; $removed += $sr.Removed } catch { Mark 'bad' ('Ярлыки: ' + $_.Exception.Message) }
+
     if ($found -eq 0) {
         try { Remove-Item -LiteralPath $bakDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}
-        Verdict 'ok' 'Реестр чист: «мёртвых» записей (ссылок на несуществующие файлы) не найдено.'
+        Verdict 'ok' 'Реестр чист: «мёртвых» записей и ярлыков удалённых программ не найдено.'
         return
     }
     if (-not $IsAdmin) { Mark 'info' 'Часть веток (HKLM) не проверена: запустите программу от имени администратора, чтобы почистить и их.' }
     if ($removed -gt 0 -and $undo.Count -gt 0) {
-        Undo (($undo -join "`n") + "`n'Записи реестра восстановлены из резервной копии.'")
+        Undo (($undo -join "`n") + "`n'Записи реестра и ярлыки восстановлены из резервной копии.'")
     }
     Mark 'info' ('Резервная копия веток реестра: ' + $bakDir)
     Verdict 'ok' ('Готово. Найдено «мёртвых» записей: ' + $found + ', удалено: ' + $removed + '. Всё можно вернуть кнопкой «Отменить это действие» или из резервной копии (' + $bakDir + ').')
@@ -3665,6 +3793,31 @@ function Test-Features22 {
         if (Test-Path -LiteralPath (Join-Path $pd 'Extensions\badbadbadbadbadbadbadbadbadbadba')) { $bad += 'папка расширения не удалена' }
         if ((Get-CleanBrowserArgs '--profile-directory="Profile 1" http://ads.example.com --load-extension=C:\x') -ne '--profile-directory="Profile 1"') { $bad += 'ярлык: адрес не убран' }
         if ($bad.Count) { Emit ('STBAD|сброс браузера: ' + ($bad -join '; ')) } else { Emit ('ST|сброс браузера на тестовом профиле: ok (' + $ch.Count + ' исправлений)') }
+        # Ярлыки удалённых программ: мёртвые убираются, живые и сайты остаются, отмена возвращает.
+        try {
+            $sd = Join-Path $tmp 'sc\Игра'; [void](New-Item -ItemType Directory -Force -Path $sd)
+            $real = Join-Path $tmp 'real.exe'; [IO.File]::WriteAllText($real, 'x')
+            $wsh = New-Object -ComObject WScript.Shell
+            $l1 = $wsh.CreateShortcut((Join-Path $sd 'dead.lnk')); $l1.TargetPath = 'C:\SupernovaNoSuchDir\game.exe'; $l1.Save()
+            $l2 = $wsh.CreateShortcut((Join-Path $tmp 'sc\live.lnk')); $l2.TargetPath = $real; $l2.Save()
+            [IO.File]::WriteAllText((Join-Path $tmp 'sc\site.url'), "[InternetShortcut]`r`nURL=https://example.com/`r`n")
+            [IO.File]::WriteAllText((Join-Path $tmp 'sc\Запустить игру.url'), "[InternetShortcut]`r`nURL=swnosuchproto9://launch/1`r`nIconFile=C:\SupernovaNoSuchDir\game.ico`r`n")
+            $fs = New-Object 'System.Collections.Generic.HashSet[string]'; [void]$fs.Add('10')
+            [IO.File]::WriteAllText((Join-Path $tmp 'sc\steamgame.url'), "[InternetShortcut]`r`nURL=steam://rungameid/999999999`r`n")
+            $bad = @()
+            if (-not (Get-DeadShortcutReason (Join-Path $tmp 'sc\steamgame.url') @{ Ids = $fs } $wsh)) { $bad += 'удалённая игра Steam не найдена' }
+            [void]$fs.Add('999999999')
+            if (Get-DeadShortcutReason (Join-Path $tmp 'sc\steamgame.url') @{ Ids = $fs } $wsh) { $bad += 'установленная игра Steam считается удалённой' }
+            Remove-Item -LiteralPath (Join-Path $tmp 'sc\steamgame.url') -Force
+            $u = New-Object System.Collections.Generic.List[string]
+            $r = Remove-DeadShortcuts (Join-Path $tmp 'scbak') $u @(@{ P = (Join-Path $tmp 'sc'); Deep = $true; Adm = $false })
+            if ($r.Removed -ne 2) { $bad += 'убрано ' + $r.Removed + ' из 2' }
+            if (-not (Test-Path -LiteralPath (Join-Path $tmp 'sc\live.lnk')) -or -not (Test-Path -LiteralPath (Join-Path $tmp 'sc\site.url'))) { $bad += 'убран живой ярлык' }
+            if (Test-Path -LiteralPath $sd) { $bad += 'пустая папка в «Пуске» осталась' }
+            & ([scriptblock]::Create($u -join "`n"))
+            if (-not (Test-Path -LiteralPath (Join-Path $sd 'dead.lnk')) -or -not (Test-Path -LiteralPath (Join-Path $tmp 'sc\Запустить игру.url'))) { $bad += 'отмена не вернула ярлыки' }
+            if ($bad.Count) { Emit ('STBAD|ярлыки удалённых программ: ' + ($bad -join '; ')) } else { Emit 'ST|ярлыки удалённых программ: ok' }
+        } catch { Emit ('STBAD|ярлыки удалённых программ: ' + $_.Exception.Message) }
         # Отмена значений реестра: на тестовом разделе HKCU.
         $rk = 'HKCU:\Software\Supernova\selftest22'
         [void](New-Item -Path $rk -Force); New-ItemProperty -LiteralPath $rk -Name 'Was' -Value 5 -PropertyType DWord -Force | Out-Null
