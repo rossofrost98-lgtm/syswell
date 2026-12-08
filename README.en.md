@@ -22,6 +22,7 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable for USB drives: settings and data stay in the Supernova_Data folder next to the program, nothing is left on the PC. |
+| [Previous version 3.1.0](release/3.1.0/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/setup_supernova.exe). |
 | [Previous version 3.0.9](release/3.0.9/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/setup_supernova.exe). |
 | [Previous version 3.0.8](release/3.0.8/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/Supernova.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/setup_supernova.exe). |
 | [Previous version 3.0.7](release/3.0.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/Supernova.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/setup_supernova.exe). |
@@ -37,9 +38,16 @@
 
 The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supernova_3.0_presentation.pdf)
 
+## What's new in 3.1.1
+
+- Removed the Mica background: it was almost indistinguishable from "Strict". Two backgrounds remain — "Nebula" and "Strict".
+- One or two unexpected reboots in a week now show as a grey "for your information" note, not an orange warning. Orange only from three and up.
+- Fixed parsing of the winget available-updates list: on newer winget the list is no longer empty.
+- Faster startup: the database parse runs in the background earlier, and the category and group lists fill in faster.
+
 ## What's new in 3.1.0
 
-- New design. On Windows 11 the background is Mica, like system windows, and icons are plain, one colour.
+- New design with two backgrounds to choose from — a living "Nebula" and a "Strict" one. Tile icons are plain, one colour, by default.
 - The home page shows a "What to fix" list and an animated score ring.
 - "Simple | Pro" switch in the header, Pro tools in groups, the Network page in cards.
 - High contrast mode, keyboard focus frame, labels for Narrator.

@@ -1,9 +1,9 @@
 {
-  "version": "3.1.0",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.0",
-  "sha256": "18fd360033604895ac8a47de0c697bc463681902faddf17c05c9c336276ffa51",
-  "size": 1831936,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.0",
-  "notes": "Новый дизайн: фон Mica, обычные значки, список «Что исправить», режим высокой контрастности.",
-  "sig": "F9338oEe0jm3+oA7pbPwoN7pTdQLyfQslZ/W70hJl6oQMZuMKOjOk38XvBz6zRX+ulJhZj9EwBzErJv0+SJBPOmLOS40WBPUfRKIYSfAhdnnJksaX13uaKq7t2daKbYN1VdXnm8XWzNsCKtjgXyzciJXhbwgQkhVaWP8SJSVKXeHZZMga4bNtDxUbWBwwgZ1Rrd0e5nf1Cw+/KAIik5DBuy6fxSLnU9l2SZRxA+jEKkNgjyFWboGNXh2isXM9c3I7qGllx2Pm3io74uTjj+sI6yVcuf3/VrWZtblLsZOQi22Jj7AIkfU3FGZ7fRbbFH8DBeI3pANRvZz1s/M4OQ3eM909mNPN34he8xkao82Gn3Iv4hJ7FBAHp0hWT2TwYRssHEkrRvdv/FuD7T6dhxL1USDrpo6HnxDHbUwJYMYlmZLdEMH6e0GqPDuJuIXzhKDL7lb+NMo6EHdLSlX0nCtlg9sRmq8pW/EbguRQR3izw5Eo0HF10jnZgFYM3Fpv772"
+  "version": "3.1.1",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.1",
+  "sha256": "5cd1462a7c4c37e3973feb9eff9e14a00dbb46f8e7b4d8be5f14bcacc751e7d3",
+  "size": 1832448,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.1",
+  "notes": "Убрали фон Mica (остались «Туманность» и «Строгий»). Одна-две внезапные перезагрузки за неделю показываются серым «к сведению», а не предупреждением. Исправлен разбор списка обновлений winget — список больше не пустой.",
+  "sig": "Atzjp9exRS2W0Ezc5aEhafFG9T0GycHG7q0ccTpdKmz4AyOnKV1UOiPLQps9aw9qSUYB8T1m3iNUeQ+TSnKhfLTohQmeHPRYpkCRzQlcXhZ/I6orY1jBUgSHOUe6qS92ZT3qEruxJ7mwsYd8lMfui5zKYLm5yWxXwhS6ifRnd2CYEdxnJsSxYL/tFtWn65y4sgiuiP5FyEZN4pSjPdKT7KLSxof4RTmB2tApDnBZXmlikE8p916cKd1nTxqkR+2jfCxm7Yh8oCXUilNfLRS67Hvrfx8PG+Bg5Il06MUMiOglKuF0K+285SZkP6ioSZet5F/mIoUA61f6vwT2fWrLtk15HMuTaHSIXL0XoCrk9NvLNQckwcIyKe0Ijx1nCsJgJK5hZ503hvEiQ9CmKfC1Vo6VTvBKXGbAI8enmROhNEhc+R7UhHWd3aBCvSkZUgMnpeaz7ArgipPm41Ey/JGYaSMDRbBOokFEin4F754NnaU+Y+VCcQ2SOEELVy67nbSc"
 }

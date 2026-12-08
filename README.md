@@ -22,6 +22,7 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable для флешки: настройки и данные хранятся в папке Supernova_Data рядом с программой, на компьютере ничего не остаётся. |
+| [Прошлая версия 3.1.0](release/3.1.0/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/setup_supernova.exe). |
 | [Прошлая версия 3.0.9](release/3.0.9/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/setup_supernova.exe). |
 | [Прошлая версия 3.0.8](release/3.0.8/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/setup_supernova.exe). |
 | [Прошлая версия 3.0.7](release/3.0.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.7/setup_supernova.exe). |
@@ -37,9 +38,16 @@
 
 Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
 
+## Что нового в 3.1.1
+
+- Убрали фон Mica: разница со «Строгим» была почти незаметна. Остались два фона — «Туманность» и «Строгий».
+- Одна-две внезапные перезагрузки за неделю теперь показываются серым «к сведению», а не оранжевым предупреждением. Оранжевым — только если их три и больше.
+- Исправлен разбор списка доступных обновлений winget: на новых версиях winget список больше не выходит пустым.
+- Ускорили запуск: разбор баз идёт в фоне раньше, списки категорий и групп заполняются быстрее.
+
 ## Что нового в 3.1.0
 
-- Новый дизайн. На Windows 11 фон Mica, как у системных окон, значки обычные, одного цвета.
+- Новый дизайн, два фона на выбор — живая «Туманность» и «Строгий». Значки плиток по умолчанию обычные, одного цвета.
 - На главной список «Что исправить» и анимированное кольцо оценки.
 - Переключатель «Простой | Pro» в шапке, инструменты Pro по группам, страница «Сеть» по карточкам.
 - Режим высокой контрастности, рамка фокуса для клавиатуры, подписи для экранного диктора.
