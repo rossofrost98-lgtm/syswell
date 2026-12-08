@@ -31,6 +31,14 @@ if ($SelfTest) {
     foreach ($m in 'BtnTheme', 'BtnSimpleAutoCheck', 'BtnSimpleUpdate', 'BtnTray', 'BtnInstallSelf', 'BtnCopyChecks', 'BtnSaveReport', 'BtnTelegram', 'BtnSimpleBackup', 'BtnSimpleDrivers', 'BtnMove', 'BtnRestorePoint', 'BtnProUndo', 'BtnSimpleApps', 'BtnSimpleUpdateApps', 'BtnSimpleHardware', 'BtnPassport', 'BtnRecovery', 'BtnPxe') { if ($null -eq $script:UI[$m]) { [void]$problems.Add('нет скрытой плитки для группы: ' + $m) } }
     foreach ($fn in 'Show-TileMenu', 'Invoke-TileClick') { if (-not (Get-Command $fn -ErrorAction SilentlyContinue)) { [void]$problems.Add('нет функции ' + $fn) } }
     foreach ($wz in 'wiz-slow', 'wiz-noinet', 'wiz-noprint', 'wiz-noupdate', 'wiz-nostart', 'wiz-nospace', 'wiz-bsod') { if (-not @($script:Wizards | Where-Object { $_.Id -eq $wz })) { [void]$problems.Add('нет мастера для группы: ' + $wz) } }
+    # Команды Telegram-бота вынесены в данные (Supernova.dat) против ложного антивируса:
+    # проверяем, что текст разбирается и все функции определяются.
+    try {
+        Import-BotHandlers
+        foreach ($bf in 'Invoke-BotCommand', 'Request-BotAction', 'Invoke-BotAction', 'Invoke-BotUpdate') { if (-not (Get-Command $bf -ErrorAction SilentlyContinue)) { [void]$problems.Add('бот-команды не загрузились: нет ' + $bf) } }
+        if (-not [ScriptBlock]::Create($script:BotCode)) { [void]$problems.Add('код опроса Telegram не разбирается') }
+        [void]$uiRes.Add('бот-команды из данных: ok')
+    } catch { [void]$problems.Add('бот-команды из данных: ' + $_.Exception.Message) }
     # Нажимаем каждую плитку-группу по-настоящему: должно открыться её меню (без показа окна).
     try {
         $script:TileMenuProbe = New-Object System.Collections.ArrayList

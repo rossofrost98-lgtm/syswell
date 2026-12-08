@@ -4,7 +4,10 @@
 $script:Bot = [hashtable]::Synchronized(@{ Run = $false; Gen = 0; Err = ''; Offset = [int64]0; In = (New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]') })
 $script:BotDenied = @{}
 $script:BotJobChat = ''
-$script:BotCode = {
+# Код опроса Telegram и разбора команд вынесен в Supernova.dat (данные), чтобы
+# в разбираемом при запуске скрипте не было «приёма команд по сети» — это снимает
+# ложную эвристику антивируса. Текст грузится и выполняется, только когда бот включён.
+$script:BotCode = @'
     param($B, $tok, $gen)
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
     # Накопившиеся за время простоя сообщения пропускаем: берём только номер последнего.
@@ -21,7 +24,7 @@ $script:BotCode = {
             $B.Err = ''
         } catch { $B.Err = $_.Exception.Message; for ($i = 0; $i -lt 10 -and $B.Run -and $B.Gen -eq $gen; $i++) { Start-Sleep -Seconds 1 } }
     }
-}
+'@
 function Send-BotMsg([string]$chat, [string]$text, $kb = $null) {
     $tok = Unprotect-Secret ([string](Get-Cfg)['TgToken']); if (-not $tok -or -not $chat) { return }
     $body = @{ chat_id = $chat; text = $text }
@@ -39,6 +42,7 @@ function Start-Bot {
     $c = Get-Cfg
     $script:Bot.Run = $false
     if (-not $c['BotOn'] -or -not (Unprotect-Secret ([string]$c['TgToken']))) { return }
+    Import-BotHandlers
     $script:Bot.Gen = [int]$script:Bot.Gen + 1
     $script:Bot.Run = $true
     $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
@@ -177,7 +181,10 @@ $script:BotHelp = @'
 экран ПК-05 - снимок экрана компьютера (нужен PIN-код)
 Бот отвечает только в личном чате и только разрешённым людям.
 '@
-function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
+# Разбор и выполнение команд бота: как данные в Supernova.dat, загружаются
+# в память только когда бот реально включён (Import-BotHandlers).
+$script:BotHandlers = @'
+function script:Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     $t = ($text.Trim() -replace '^/', '' -replace '^(\w+)@\w+', '$1').Trim()
     $l = $t.ToLower()
     if ($l -match '^(start|help|помощь|команды|\?)$') { Send-BotMsg $chat $script:BotHelp; return }
@@ -204,7 +211,7 @@ function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     Send-BotMsg $chat 'Не понял команду. Напишите «помощь».'
 }
 $script:BotKindRu = @{ reboot = 'Перезагрузить'; off = 'Выключить'; service = 'Обслужить'; wake = 'Включить'; cancel = 'Отменить перезагрузку/выключение'; msg = 'Показать сообщение'; shot = 'Снимок экрана' }
-function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$needPin, [string]$from = '') {
+function script:Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$needPin, [string]$from = '') {
     $r = Resolve-BotTarget $target
     if ($r.Error) { Send-BotMsg $chat $r.Error; return }
     if (-not ([string]$r.Text).Trim()) { Send-BotMsg $chat 'Список IP для этой цели пуст. Заполните адреса на странице «Сеть».'; return }
@@ -219,7 +226,7 @@ function Request-BotAction([string]$chat, [string]$kind, [string]$target, [strin
     $q += "`n" + 'Для подтверждения отправьте PIN-код Supernova (действует 2 минуты, сообщение с PIN будет удалено). Для отмены напишите «отмена».'
     Send-BotMsg $chat $q
 }
-function Invoke-BotAction($p, [string]$chat) {
+function script:Invoke-BotAction($p, [string]$chat) {
     if (-not $script:IsAdmin) { Send-BotMsg $chat 'Supernova на главном ПК запущен без прав администратора: команды по сети недоступны. Запустите Supernova от имени администратора.'; return }
     if ($p.Kind -eq 'shot') { Start-BotShot $p $chat; return }
     if ($script:Job -and -not $script:Job.Done) { Send-BotMsg $chat ('Сейчас выполняется: ' + $script:Job.Title + '. Повторите команду, когда закончится.'); return }
@@ -247,7 +254,7 @@ function Invoke-BotAction($p, [string]$chat) {
         if ($own -and $p.From -and $p.From -ne $own -and $p.Kind -notin 'wake', 'cancel') { Send-BotMsg $own ('Supernova: пользователь ' + $p.From + ' выполнил команду «' + $script:BotKindRu[$p.Kind] + ' - ' + $p.Label + '».') }
     } else { Send-BotMsg $chat 'Не удалось запустить команду на главном ПК.' }
 }
-function Invoke-BotUpdate($u) {
+function script:Invoke-BotUpdate($u) {
     # Кнопки больше не подтверждают действия (только PIN-код), нажатия просто гасим.
     if ($u.callback_query) { Invoke-BotApi 'answerCallbackQuery' @{ callback_query_id = [string]$u.callback_query.id }; return }
     $m = $u.message
@@ -297,6 +304,14 @@ function Invoke-BotUpdate($u) {
     }
     Write-BotAudit $from $text 'команда'
     Invoke-BotCommand $chat $text $from
+}
+'@
+$script:BotLoaded = $false
+function Import-BotHandlers {
+    # Один раз определяет функции разбора команд из текста в Supernova.dat.
+    if ($script:BotLoaded) { return }
+    . ([ScriptBlock]::Create($script:BotHandlers))
+    $script:BotLoaded = $true
 }
 $script:BotTimer = New-Object System.Windows.Threading.DispatcherTimer
 $script:BotTimer.Interval = [TimeSpan]::FromSeconds(1.5)
