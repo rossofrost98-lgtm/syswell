@@ -191,6 +191,7 @@ if ($SelfTest) {
     Write-Host ('Supernova ' + $script:AppVersion + ' SelfTest')
     Write-Host ('Actions: ' + $script:Actions.Count + ', wizards: ' + $script:Wizards.Count + ', error-db rows: ' + $script:ErrorDb.Count + ', WinR commands: ' + $script:WinRDb.Count + ', catalog apps: ' + $script:AppDb.Count)
     Write-Host ('Admin: ' + $script:IsAdmin + '; winget: ' + [bool](Get-Command winget -ErrorAction SilentlyContinue) + '; Windows build: ' + $script:OsBuild)
+    Write-Host ('BootMarks: ' + ($script:BootMarks -join ', '))
     foreach ($pr in $problems) { Write-Host ('PROBLEM: ' + $pr) }
     if ($problems.Count -eq 0) { Write-Host 'SelfTest OK'; exit 0 }
     Write-Host ('SelfTest FAILED: ' + $problems.Count + ' problem(s)')
