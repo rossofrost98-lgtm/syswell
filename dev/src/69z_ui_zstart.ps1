@@ -74,6 +74,23 @@ if ($SelfTest) {
             [void]$uiRes.Add('что ломается чаще всего: ok')
         } finally { Remove-Item -LiteralPath $script:ProbStatsPath -Force -ErrorAction SilentlyContinue; $script:ProbStatsPath = $ps0 }
     } catch { [void]$problems.Add('статистика проблем: ' + $_.Exception.Message) }
+    # Выбор программ по каталогам: отмеченные из строки, свои id сохраняются, «Готово» собирает строку.
+    try {
+        Wait-SwData
+        $aw0 = New-AppPickWindow 'Google.Chrome My.Own.App'
+        $p0 = $script:AppPick
+        $on0 = @($p0.Boxes | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag.Id })
+        if ($on0.Count -ne 2 -or $on0 -notcontains 'My.Own.App' -or $p0.Cats.Items.Count -lt 5) { [void]$problems.Add('выбор программ: отмечено ' + $on0.Count + ', разделов ' + $p0.Cats.Items.Count) }
+        foreach ($cb0 in $p0.Boxes) { if ($cb0.Tag.Id -eq '7zip.7zip') { $cb0.IsChecked = $true } }
+        $p0.Search.Text = '7zip'; Update-AppPick
+        if (-not @($p0.Boxes | Where-Object { $_.Visibility -eq 'Visible' }).Count) { [void]$problems.Add('выбор программ: поиск ничего не нашёл') }
+        $bOk0 = $null; foreach ($c0 in $aw0.Content.Children) { if ($c0 -is [System.Windows.Controls.DockPanel]) { foreach ($b0 in $c0.Children) { if ($b0 -is [System.Windows.Controls.Button] -and [string]$b0.Content -eq (T 'Готово')) { $bOk0 = $b0 } } } }
+        $bOk0.RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+        if ([string]$p0.Result -ne 'Google.Chrome My.Own.App 7zip.7zip') { [void]$problems.Add('выбор программ: результат «' + $p0.Result + '»') }
+        $script:AppPick = $null
+        if (-not $script:UI['BtnNetAppPick']) { [void]$problems.Add('выбор программ: нет кнопки на странице «Сеть»') }
+        [void]$uiRes.Add('выбор программ: ok')
+    } catch { [void]$problems.Add('выбор программ: ' + $_.Exception.Message) }
     # Нажимаем каждую плитку-группу по-настоящему: должно открыться её меню (без показа окна).
     try {
         $script:TileMenuProbe = New-Object System.Collections.ArrayList
@@ -380,6 +397,11 @@ if ($Shot) {
                         'DNS отвечает медленно' = @{ n = 1; first = '2026-11-15'; last = '2026-11-15'; lvl = 'bad'; a = '' }
                     } }
                 $script:ShotWin = New-ProblemStatsWindow $st1; $script:ShotWin.Show()
+            }
+            elseif ($sp0[0] -eq 'pickdemo') {
+                Wait-SwData
+                $script:ShotWin = New-AppPickWindow 'Google.Chrome 7zip.7zip VideoLAN.VLC Adobe.Acrobat.Reader.64-bit'
+                $script:AppPick.Cats.SelectedIndex = 1; $script:ShotWin.Show()
             }
             elseif ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
             elseif ($sp0[0] -eq 'ui') {

@@ -68,7 +68,7 @@ jobs:
           foreach ($combo in @('dark|ru', 'light|ru', 'dark|en|plain', 'light|ru|plain', 'dark|ru|hd', 'light|ru|hd')) {
             $t, $l, $ico = $combo.Split('|')
             $pg = $pages; $env:SUPERNOVA_SHOT_SCALE = ''
-            if ($ico -eq 'hd') { $env:SUPERNOVA_SHOT_SCALE = '2'; $pg = 'simple+Overview,simple+Tools,pro+Overview,pro+Net,fixsum,diagdemo,wgdemo,fleetdemo,statsdemo' }
+            if ($ico -eq 'hd') { $env:SUPERNOVA_SHOT_SCALE = '2'; $pg = 'simple+Overview,simple+Tools,pro+Overview,pro+Net,fixsum,diagdemo,wgdemo,fleetdemo,statsdemo,pickdemo' }
             $demo = ''
             if ($ico -eq 'plain') { $demo = ',"Icons":"plain"' }
             Remove-Item (Join-Path $cfgDir 'recent.json') -ErrorAction SilentlyContinue
