@@ -635,7 +635,10 @@ function Fill-WingetGrid([string]$text, $dt, [string]$mode) {
         [void]$dt.Rows.Add($r)
         $count++
     }
-    if ($count -eq 0) { Show-Verdict 'warn' 'Список пуст или не удалось разобрать вывод winget. Смотрите журнал ниже.' '' }
+    if ($count -eq 0) {
+        if ($mode -eq 'upgrade') { Show-Verdict 'ok' 'Доступных обновлений нет — все программы актуальны.' '' }
+        else { Show-Verdict 'warn' 'Список пуст или не удалось разобрать вывод winget. Смотрите журнал ниже.' '' }
+    }
     else { Show-Verdict 'ok' ('Найдено: ' + $count + '. Отметьте нужные галочкой.') '' }
 }
 

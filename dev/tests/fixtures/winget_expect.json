@@ -60,5 +60,33 @@
   "mode": "search",
   "ids": [],
   "last": []
+ },
+ {
+  "file": "winget_upgrade_nosep_en.txt",
+  "mode": "upgrade",
+  "ids": [
+   "Microsoft.AppInstaller",
+   "ArtCraft.EffectCraft",
+   "ArtCraft.FilmCraft",
+   "Git.Git",
+   "GitHub.cli",
+   "GitHub.CopilotApp",
+   "Microsoft.VisualStudioCode",
+   "Microsoft.DotNet.DesktopRuntime.8",
+   "ViGEm.ViGEmBus",
+   "Microsoft.Outlook"
+  ],
+  "last": [
+   "winget",
+   "winget",
+   "winget",
+   "winget",
+   "winget",
+   "winget",
+   "winget",
+   "winget",
+   "winget",
+   "winget"
+  ]
  }
 ]

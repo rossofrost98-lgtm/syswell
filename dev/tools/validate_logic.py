@@ -50,25 +50,41 @@ for c in cases:
 print('verdict cases:', len(cases), '| rule blocks parsed:', len(blocks))
 
 # ---------- ConvertFrom-WingetTable + Fill-WingetGrid ----------
+def is_winget_id(s):
+    return bool(re.match(r'^[\w\-+]+(\.[\w\-+]+)+$', s) or re.match(r'^9[A-Z0-9]{11}$', s))
+def split_line(ln, starts):
+    cells = []
+    for c, s in enumerate(starts):
+        if s >= len(ln): cells.append(''); continue
+        if c < len(starts) - 1:
+            e = min(starts[c + 1], len(ln)); cells.append(ln[s:e].strip())
+        else: cells.append(ln[s:].strip())
+    return cells
 def parse_table(text):
-    lines = re.split(r'\r?\n', text)
+    lines = [re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', l.lstrip('﻿'))
+             for l in re.split(r'\n', text.replace('\r', '\n'))]
+    lines = [l for l in lines if l.strip() and not re.match(r'^[-\\/|]$', l.strip())]
+    if len(lines) < 2: return []
     sep = -1
     for i in range(1, len(lines)):
-        if re.match(r'^-{8,}\s*$', lines[i]): sep = i; break
-    if sep < 1: return []
-    hdr = lines[sep - 1]
-    starts = [m.start() for m in re.finditer(r'\S+(?:\s\S+)*', hdr)]
+        if re.match(r'^[-─]{8,}\s*$', lines[i]): sep = i; break
+    if sep >= 1:
+        hdr_idx, data_start = sep - 1, sep + 1
+    else:
+        hdr_idx = -1
+        for i in range(len(lines) - 1):
+            st = [m.start() for m in re.finditer(r'\S+(?:\s\S+)*', lines[i])]
+            if len(st) < 3: continue
+            probe = split_line(lines[i + 1], st)
+            if len(probe) >= 2 and is_winget_id(probe[1]): hdr_idx = i; break
+        if hdr_idx < 0: return []
+        data_start = hdr_idx + 1
+    starts = [m.start() for m in re.finditer(r'\S+(?:\s\S+)*', lines[hdr_idx])]
     if len(starts) < 3: return []
     rows = []
-    for ln in lines[sep + 1:]:
-        if not ln.strip(): continue
-        cells = []
-        for c, s in enumerate(starts):
-            if s >= len(ln): cells.append(''); continue
-            if c < len(starts) - 1:
-                e = min(starts[c + 1], len(ln)); cells.append(ln[s:e].strip())
-            else: cells.append(ln[s:].strip())
-        if re.match(r'^[\w.\-+]+$', cells[1]): rows.append(cells)
+    for ln in lines[data_start:]:
+        cells = split_line(ln, starts)
+        if is_winget_id(cells[1]): rows.append(cells)
     return rows
 def fill(text, mode):
     out = []

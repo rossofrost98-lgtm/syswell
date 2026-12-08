@@ -126,28 +126,55 @@ function Get-Verdict([string]$id, [string]$text, $exits, [bool]$IsAdmin = $true)
     return @{ Level = 'ok'; Text = 'Выполнено.' }
 }
 
+# Похоже ли значение на Id пакета winget: Publisher.App (точка с символами после)
+# или 12-символьный код магазина. Так строка-итог («10 upgrades available.») не
+# принимается за пакет, а заголовок находится по первой строке данных.
+function Test-WingetId([string]$id) {
+    return ($id -match '^[\w\-+]+(\.[\w\-+]+)+$' -or $id -match '^9[A-Z0-9]{11}$')
+}
+# Разбивает строку winget на ячейки по позициям столбцов заголовка.
+function Split-WingetLine([string]$ln, $starts) {
+    $cells = @()
+    for ($c = 0; $c -lt $starts.Count; $c++) {
+        $s = $starts[$c]
+        if ($s -ge $ln.Length) { $cells += ''; continue }
+        if ($c -lt $starts.Count - 1) {
+            $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
+            $cells += $ln.Substring($s, $e - $s).Trim()
+        } else { $cells += $ln.Substring($s).Trim() }
+    }
+    return [string[]]$cells
+}
 function ConvertFrom-WingetTable([string]$text) {
-    $lines = $text -split "`r?`n"
+    # Чистим вывод: BOM, управляющие символы и строки-спиннеры прогресса (- \ | /).
+    $clean = $text.TrimStart([char]0xFEFF)
+    $lines = @(($clean -replace "`r", "`n") -split "`n" | ForEach-Object {
+            ($_ -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
+        } | Where-Object { $_.Trim().Length -gt 0 -and $_.Trim() -notmatch '^[-\\/|]$' })
+    if ($lines.Count -lt 2) { return @() }
+    # Разделитель из дефисов есть не всегда: новый winget при выводе в трубу его не печатает.
     $sep = -1
-    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^-{8,}\s*$') { $sep = $i; break } }
-    if ($sep -lt 1) { return @() }
-    $hdr = $lines[$sep - 1]
-    $starts = @([regex]::Matches($hdr, '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^[-─]{8,}\s*$') { $sep = $i; break } }
+    if ($sep -ge 1) {
+        $hdrIdx = $sep - 1; $dataStart = $sep + 1
+    } else {
+        # Без разделителя: заголовок - первая строка, за которой следующая разбирается как данные.
+        $hdrIdx = -1
+        for ($i = 0; $i -lt $lines.Count - 1; $i++) {
+            $st = @([regex]::Matches($lines[$i], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+            if ($st.Count -lt 3) { continue }
+            $probe = Split-WingetLine $lines[$i + 1] $st
+            if ($probe.Count -ge 2 -and (Test-WingetId ([string]$probe[1]))) { $hdrIdx = $i; break }
+        }
+        if ($hdrIdx -lt 0) { return @() }
+        $dataStart = $hdrIdx + 1
+    }
+    $starts = @([regex]::Matches($lines[$hdrIdx], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
     if ($starts.Count -lt 3) { return @() }
     $rows = New-Object System.Collections.ArrayList
-    for ($i = $sep + 1; $i -lt $lines.Count; $i++) {
-        $ln = $lines[$i]
-        if ($ln.Trim().Length -eq 0) { continue }
-        $cells = @()
-        for ($c = 0; $c -lt $starts.Count; $c++) {
-            $s = $starts[$c]
-            if ($s -ge $ln.Length) { $cells += ''; continue }
-            if ($c -lt $starts.Count - 1) {
-                $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
-                $cells += $ln.Substring($s, $e - $s).Trim()
-            } else { $cells += $ln.Substring($s).Trim() }
-        }
-        if ($cells[1] -match '^[\w.\-+]+$') { [void]$rows.Add($cells) }
+    for ($i = $dataStart; $i -lt $lines.Count; $i++) {
+        $cells = Split-WingetLine $lines[$i] $starts
+        if (Test-WingetId ([string]$cells[1])) { [void]$rows.Add($cells) }
     }
     return $rows.ToArray()
 }
