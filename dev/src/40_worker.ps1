@@ -3795,7 +3795,7 @@ function Test-Features22 {
         if ($bad.Count) { Emit ('STBAD|сброс браузера: ' + ($bad -join '; ')) } else { Emit ('ST|сброс браузера на тестовом профиле: ok (' + $ch.Count + ' исправлений)') }
         # Ярлыки удалённых программ: мёртвые убираются, живые и сайты остаются, отмена возвращает.
         try {
-            $sd = Join-Path $tmp 'sc\Игра'; [void](New-Item -ItemType Directory -Force -Path $sd)
+            $sd = Join-Path $tmp 'sc\Game'; [void](New-Item -ItemType Directory -Force -Path $sd)
             $real = Join-Path $tmp 'real.exe'; [IO.File]::WriteAllText($real, 'x')
             $wsh = New-Object -ComObject WScript.Shell
             $l1 = $wsh.CreateShortcut((Join-Path $sd 'dead.lnk')); $l1.TargetPath = 'C:\SupernovaNoSuchDir\game.exe'; $l1.Save()
