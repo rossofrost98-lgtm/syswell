@@ -1,6 +1,6 @@
 ﻿<#
 =====================================================================================
-  SYSWELL 2.0 beta (файл WinHelper.ps1)
+  SUPERNOVA 2.0 beta (файл WinHelper.ps1)
   Исправление ошибок Windows 10/11, диагностика дисков, принтеры, установка
   программ через winget. Интерфейс: WPF (встроен в Windows, ничего ставить не нужно).
 
@@ -9,10 +9,18 @@
 =====================================================================================
 #>
 
-param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch]$StartPro, [switch]$RemoteJob, [string]$Opts = 'dpr', [switch]$RemoteView, [switch]$NetAuto, [switch]$Tray, [switch]$Uninstall, [string]$Then = '')
+param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch]$StartPro, [switch]$RemoteJob, [string]$Opts = 'dpr', [switch]$RemoteView, [switch]$NetAuto, [switch]$Tray, [switch]$Uninstall, [string]$Then = '', [string]$Shot = '', [string]$ShotOut = '')
 
 
 $ErrorActionPreference = 'Continue'
+
+# Portable (флешка): если exe называется *Portable* или рядом есть папка Supernova_Data,
+# все настройки, журналы и кэш хранятся в этой папке, а не в %LOCALAPPDATA% компьютера.
+if (-not $env:SUPERNOVA_ROOT) {
+    $env:SUPERNOVA_ROOT = $env:LOCALAPPDATA
+    try { if ($ExePath) { $pd = Join-Path (Split-Path -Parent $ExePath) 'Supernova_Data'; if (((Split-Path -Leaf $ExePath) -match 'portable') -or (Test-Path -LiteralPath $pd)) { [void](New-Item -ItemType Directory -Force -Path $pd); $env:SUPERNOVA_ROOT = $pd } } } catch {}
+}
+$script:Portable = ($env:SUPERNOVA_ROOT -ne $env:LOCALAPPDATA)
 
 # WPF требует STA-режима потока; при необходимости перезапускаемся.
 if (-not $RemoteJob -and [System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
@@ -30,32 +38,34 @@ if (-not $RemoteJob -and [System.Threading.Thread]::CurrentThread.GetApartmentSt
     exit
 }
 
-# Замер скорости запуска: этапы пишутся в %LOCALAPPDATA%\Syswell\speed.txt.
+# Замер скорости запуска: этапы пишутся в %LOCALAPPDATA%\Supernova\speed.txt.
 $script:BootSw = [System.Diagnostics.Stopwatch]::StartNew()
 $script:BootPre = -1; try { $script:BootPre = [int]((Get-Date) - [System.Diagnostics.Process]::GetCurrentProcess().StartTime).TotalMilliseconds } catch {}
 $script:BootMarks = New-Object System.Collections.ArrayList
 function Mark-Boot([string]$n) { [void]$script:BootMarks.Add($n + ' ' + $script:BootSw.ElapsedMilliseconds) }
 function Write-SpeedLog([string]$line) {
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Syswell\speed.txt'
+        $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\speed.txt'
         if ((Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).Length -gt 200KB) { Remove-Item -LiteralPath $f -Force }
         [System.IO.File]::AppendAllText($f, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $script:AppVersion + ' ' + $line + "`r`n")
     } catch {}
 }
+# WPF должен сам пересчитывать размеры при переходе окна на монитор с другим масштабом (иначе шрифт размыт).
+try { [System.AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChanges', $false) } catch {}
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Data, System.Drawing
 Mark-Boot 'wpf'
 
 # ------------------------------------------------------------------------------------
 #  Глобальные значения
 # ------------------------------------------------------------------------------------
-$script:AppTitle   = 'Syswell'
-$script:AppVersion = '2.2.2'
+$script:AppTitle   = 'Supernova'
+$script:AppVersion = '3.1.1'
 # Адрес файла с описанием последней версии (JSON: {"version":"2.1","url":"https://...","notes":"..."}).
 # Пусто, пока у программы нет страницы для скачивания (например, на GitHub).
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'
-# Путь к Syswell.exe, если программа запущена через него (exe передаёт -ExePath).
+# Путь к Supernova.exe, если программа запущена через него (exe передаёт -ExePath).
 $script:ExePath    = $ExePath
-$script:LogDir     = Join-Path $env:LOCALAPPDATA 'WinHelper\logs'
+$script:LogDir     = Join-Path $env:SUPERNOVA_ROOT 'WinHelper\logs'
 try { [void](New-Item -ItemType Directory -Force -Path $script:LogDir -ErrorAction Stop) } catch { $script:LogDir = $env:TEMP }
 $script:LogFile    = Join-Path $script:LogDir ((Get-Date).ToString('yyyy-MM-dd') + '.log')
 $script:IsAdmin    = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -65,29 +75,49 @@ $script:Job        = $null
 $script:Timer      = $null
 
 # ------------------------------------------------------------------------------------
-#  Настройки программы (%LOCALAPPDATA%\Syswell\settings.json): тема, язык, сеть, Telegram.
+#  Настройки программы (%LOCALAPPDATA%\Supernova\settings.json): тема, язык, сеть, Telegram.
 #  Пароль хранится зашифрованным средствами Windows (DPAPI): расшифровать его может только этот пользователь на этом ПК.
 # ------------------------------------------------------------------------------------
-$script:CfgPath = Join-Path $env:LOCALAPPDATA 'Syswell\settings.json'
+# Программа раньше называлась Syswell: её папка с настройками и журналами переезжает в Supernova (один раз).
+try {
+    $oldData = Join-Path $env:LOCALAPPDATA 'Syswell'; $newData = Join-Path $env:SUPERNOVA_ROOT 'Supernova'
+    if ((Test-Path -LiteralPath $oldData) -and -not (Test-Path -LiteralPath $newData)) {
+        try { [System.IO.Directory]::Move($oldData, $newData) } catch { Copy-Item -LiteralPath $oldData -Destination $newData -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+} catch {}
+$script:CfgPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\settings.json'
+function Read-CfgFile([string]$path) {
+    # Файл может на миг быть занят другой копией Supernova (значок у часов) или антивирусом: пробуем несколько раз.
+    for ($i = 0; $i -lt 5; $i++) {
+        try {
+            $o = [System.IO.File]::ReadAllText($path) | ConvertFrom-Json
+            $h = @{}; if ($o) { foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value } }
+            return $h
+        } catch { Start-Sleep -Milliseconds 120 }
+    }
+    return $null
+}
 function Get-Cfg {
-    $h = @{}
-    try {
-        if (Test-Path -LiteralPath $script:CfgPath) {
-            $o = [System.IO.File]::ReadAllText($script:CfgPath) | ConvertFrom-Json
-            foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value }
-        }
-    } catch {}
+    $h = $null
+    if (Test-Path -LiteralPath $script:CfgPath) { $h = Read-CfgFile $script:CfgPath }
+    # Основной файл не прочитался: берём запасную копию, чтобы не потерять тему, язык и остальное.
+    if ($null -eq $h -and (Test-Path -LiteralPath ($script:CfgPath + '.bak'))) { $h = Read-CfgFile ($script:CfgPath + '.bak') }
+    if ($null -eq $h) { $h = @{} }
     return $h
 }
 function Save-Cfg($h) {
     try {
         [void](New-Item -ItemType Directory -Force -Path (Split-Path $script:CfgPath))
-        [System.IO.File]::WriteAllText($script:CfgPath, ($h | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+        # Сначала во временный файл, потом подмена: настройки не обрежутся, даже если программу закрыть в этот момент.
+        $tmp = $script:CfgPath + '.tmp'
+        [System.IO.File]::WriteAllText($tmp, ($h | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+        if (Test-Path -LiteralPath $script:CfgPath) { [System.IO.File]::Replace($tmp, $script:CfgPath, $script:CfgPath + '.bak') }
+        else { [System.IO.File]::Move($tmp, $script:CfgPath) }
     } catch {}
 }
 function Set-CfgValue([string]$k, $v) { $c = Get-Cfg; $c[$k] = $v; Save-Cfg $c }
 # Срок ЭЦП (Казахстан): сертификаты НУЦ в хранилище Windows (ключи на токенах) и дата, которую человек указал сам.
-# Файл ключа .p12 без пароля не прочитать, поэтому его срок Syswell один раз спрашивает в окне «ЭЦП».
+# Файл ключа .p12 без пароля не прочитать, поэтому его срок Supernova один раз спрашивает в окне «ЭЦП».
 function Get-EdsExpiry {
     $r = New-Object System.Collections.ArrayList
     $rx = '(?i)ҰЛТТЫҚ КУӘЛАНДЫРУШЫ|НАЦИОНАЛЬНЫЙ УДОСТОВЕРЯЮЩИЙ|NATIONAL CERTIFICATION AUTHORITY|KISC|\bNCA\b'
@@ -123,19 +153,19 @@ function Unprotect-Secret([string]$t) {
 }
 
 # ------------------------------------------------------------------------------------
-#  Загрузка крупных данных из файла Syswell.dat (рядом со скриптом)
+#  Загрузка крупных данных из файла Supernova.dat (рядом со скриптом)
 # ------------------------------------------------------------------------------------
 #  Иконка, базы (ошибки/команды/программы) и recovery-помощники (.cmd/.hta) хранятся
-#  НЕ внутри этого скрипта, а в отдельном файле Syswell.dat. Иначе антивирус (AMSI)
+#  НЕ внутри этого скрипта, а в отдельном файле Supernova.dat. Иначе антивирус (AMSI)
 #  видит в скрипте большие base64/JSON-блоки и принимает его за вредоносный, блокируя
-#  запуск ещё до разбора (ScriptContainedMaliciousContent). Файл Syswell.dat просто
+#  запуск ещё до разбора (ScriptContainedMaliciousContent). Файл Supernova.dat просто
 #  читается как данные и не разбирается как код, поэтому ложного срабатывания нет.
 function Get-SwData {
     if ($null -ne $script:SwData) { return }
     $script:SwData = @{}
     $swBase = if ($PSCommandPath) { Split-Path -LiteralPath $PSCommandPath } else { $PSScriptRoot }
     if (-not $swBase) { return }
-    $swFile = Join-Path $swBase 'Syswell.dat'
+    $swFile = Join-Path $swBase 'Supernova.dat'
     if (-not (Test-Path -LiteralPath $swFile)) { return }
     try {
         $cur = $null
@@ -160,7 +190,7 @@ function Get-SwAsset([string]$swName) {
     return $swV
 }
 # Get-SwText: для данных, где важны точные байты и переводы строк (CRLF в .cmd для WinPE).
-# Такие активы хранятся в Syswell.dat как base64 и распаковываются байт-в-байт.
+# Такие активы хранятся в Supernova.dat как base64 и распаковываются байт-в-байт.
 function Get-SwText([string]$swName) {
     $swB = Get-SwAsset $swName
     if (-not $swB) { return '' }
@@ -172,6 +202,54 @@ function Get-SwText([string]$swName) {
 #  Зависимости: переменные $script:IsAdmin и $script:ErrorDb/$script:ErrHex/$script:ErrDec
 #  (их задаёт вызывающий код или функция Initialize-ErrorIndex).
 # =====================================================================================
+
+# Разбор баз (ошибки/Win+R/каталог) запускаем в фоне КАК МОЖНО РАНЬШЕ, чтобы он
+# успел закончиться к первому использованию (Wait-SwData в 63_ui_tabs). Забирает
+# результат там же. Ускоряет запуск: разбор идёт параллельно построению интерфейса.
+$script:SwDataLoad = {
+    param($jErr, $jWinR, $jApp)
+    $o = @{ ErrorDb = @(); WinRDb = @(); AppDb = @() }
+    # Без @(...): в Windows PowerShell 5.1 ConvertFrom-Json отдаёт массив одним объектом.
+    if ($jErr) { $o.ErrorDb = $jErr | ConvertFrom-Json }
+    if ($jWinR) { $o.WinRDb = $jWinR | ConvertFrom-Json }
+    if ($jApp) { $o.AppDb = $jApp | ConvertFrom-Json }
+    # Строки добавляются массивом значений (порядок колонок как ниже) - это в разы быстрее, чем NewRow по полям.
+    $t = New-Object System.Data.DataTable
+    foreach ($n in 'Group', 'Code', 'Meaning', 'Action') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.ErrorDb) { [void]$t.Rows.Add([object[]]@([string]$r.g, [string]$r.c, [string]$r.m, [string]$r.a)) }
+    $t.EndLoadData(); $o.dtErr = $t
+
+    $t = New-Object System.Data.DataTable
+    foreach ($n in 'Group', 'Command', 'Description', 'Can') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.WinRDb) {
+        $cmd = [string]$r.c
+        $can = 'Y'
+        if ($cmd -match '<' -or $cmd -match ',\s' -or $cmd -match '^verifier' -or $cmd -match '\$') { $can = 'N' }
+        if ($cmd -match '^(calc|msdt)' -and $cmd -match ',') { $can = 'N' }
+        [void]$t.Rows.Add([object[]]@([string]$r.g, $cmd, [string]$r.d, $can))
+    }
+    $t.EndLoadData(); $o.dtWinR = $t
+
+    $t = New-Object System.Data.DataTable
+    [void]$t.Columns.Add('Sel', [bool])
+    foreach ($n in 'Category', 'Id', 'Name') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.AppDb) { [void]$t.Rows.Add([object[]]@($false, [string]$r.k, [string]$r.i, [string]$r.n)) }
+    $t.EndLoadData(); $o.dtCatalog = $t
+    return $o
+}
+$script:ErrorDb = @(); $script:WinRDb = @(); $script:AppDb = @()
+$script:SwDataPs = $null; $script:SwDataH = $null; $script:SwDataReady = $false
+# Фоновые режимы (сетевое задание, значок у часов, проверка по расписанию, удаление) окна не строят: им поток не нужен.
+if (-not ($RemoteJob -or $ScheduledCheck -or $Tray -or $Uninstall)) {
+    try {
+        $script:SwDataPs = [powershell]::Create()
+        [void]$script:SwDataPs.AddScript([string]$script:SwDataLoad).AddArgument((Get-SwAsset 'ErrorDb')).AddArgument((Get-SwAsset 'WinRDb')).AddArgument((Get-SwAsset 'AppDb'))
+        $script:SwDataH = $script:SwDataPs.BeginInvoke()
+    } catch { $script:SwDataPs = $null }
+}
 
 function New-DT {
     param([string[]]$Names, [string[]]$Bools = @())
@@ -295,33 +373,69 @@ function Get-Verdict([string]$id, [string]$text, $exits, [bool]$IsAdmin = $true)
     return @{ Level = 'ok'; Text = 'Выполнено.' }
 }
 
+# Похоже ли значение на Id пакета winget: Publisher.App (точка с символами после)
+# или 12-символьный код магазина. Так строка-итог («10 upgrades available.») не
+# принимается за пакет, а заголовок находится по первой строке данных.
+function Test-WingetId([string]$id) {
+    return ($id -match '^[\w\-+]+(\.[\w\-+]+)+$' -or $id -match '^9[A-Z0-9]{11}$')
+}
+# Разбивает строку winget на ячейки по позициям столбцов заголовка.
+function Split-WingetLine([string]$ln, $starts) {
+    $cells = @()
+    for ($c = 0; $c -lt $starts.Count; $c++) {
+        $s = $starts[$c]
+        if ($s -ge $ln.Length) { $cells += ''; continue }
+        if ($c -lt $starts.Count - 1) {
+            $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
+            $cells += $ln.Substring($s, $e - $s).Trim()
+        } else { $cells += $ln.Substring($s).Trim() }
+    }
+    return [string[]]$cells
+}
 function ConvertFrom-WingetTable([string]$text) {
-    $lines = $text -split "`r?`n"
+    # Чистим вывод: BOM, управляющие символы и строки-спиннеры прогресса (- \ | /).
+    $clean = $text.TrimStart([char]0xFEFF)
+    $lines = @(($clean -replace "`r", "`n") -split "`n" | ForEach-Object {
+            ($_ -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
+        } | Where-Object { $_.Trim().Length -gt 0 -and $_.Trim() -notmatch '^[-\\/|]$' })
+    if ($lines.Count -lt 2) { return @() }
+    # Разделитель из дефисов есть не всегда: новый winget при выводе в трубу его не печатает.
     $sep = -1
-    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^-{8,}\s*$') { $sep = $i; break } }
-    if ($sep -lt 1) { return @() }
-    $hdr = $lines[$sep - 1]
-    $starts = @([regex]::Matches($hdr, '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^[-─]{8,}\s*$') { $sep = $i; break } }
+    if ($sep -ge 1) {
+        $hdrIdx = $sep - 1; $dataStart = $sep + 1
+    } else {
+        # Без разделителя: заголовок - первая строка, за которой следующая разбирается как данные.
+        $hdrIdx = -1
+        for ($i = 0; $i -lt $lines.Count - 1; $i++) {
+            $st = @([regex]::Matches($lines[$i], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+            if ($st.Count -lt 3) { continue }
+            $probe = Split-WingetLine $lines[$i + 1] $st
+            if ($probe.Count -ge 2 -and (Test-WingetId ([string]$probe[1]))) { $hdrIdx = $i; break }
+        }
+        if ($hdrIdx -lt 0) { return @() }
+        $dataStart = $hdrIdx + 1
+    }
+    $starts = @([regex]::Matches($lines[$hdrIdx], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
     if ($starts.Count -lt 3) { return @() }
     $rows = New-Object System.Collections.ArrayList
-    for ($i = $sep + 1; $i -lt $lines.Count; $i++) {
-        $ln = $lines[$i]
-        if ($ln.Trim().Length -eq 0) { continue }
-        $cells = @()
-        for ($c = 0; $c -lt $starts.Count; $c++) {
-            $s = $starts[$c]
-            if ($s -ge $ln.Length) { $cells += ''; continue }
-            if ($c -lt $starts.Count - 1) {
-                $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
-                $cells += $ln.Substring($s, $e - $s).Trim()
-            } else { $cells += $ln.Substring($s).Trim() }
-        }
-        if ($cells[1] -match '^[\w.\-+]+$') { [void]$rows.Add($cells) }
+    for ($i = $dataStart; $i -lt $lines.Count; $i++) {
+        $cells = Split-WingetLine $lines[$i] $starts
+        if (Test-WingetId ([string]$cells[1])) { [void]$rows.Add($cells) }
     }
     return $rows.ToArray()
 }
 
 function Test-IsStoreId([string]$id) { return ($id -match '^9[A-Z0-9]{11}$') }
+
+# Быстрое заполнение выпадающего списка уникальными значениями поля (без медленного
+# конвейера ForEach-Object | Select-Object -Unique: заметно экономит время запуска).
+function Add-UniqueItems($combo, $rows, [string]$field, [string]$allLabel) {
+    [void]$combo.Items.Add($allLabel)
+    $set = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($r in @($rows)) { $v = [string]$r.$field; if ($v -and $set.Add($v)) { [void]$combo.Items.Add($v) } }
+    $combo.SelectedIndex = 0
+}
 
 function PsWith([hashtable]$Vars, [string]$Body) {
     $pre = ''
@@ -565,7 +679,7 @@ function ConvertTo-ReportHtml {
     $html = @"
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<title>Отчёт Syswell</title>
+<title>Отчёт Supernova</title>
 <style>
 body { font-family: Segoe UI, Arial, sans-serif; background:#F3F5F9; color:#1F2A44; margin:0; padding:24px; }
 .card { background:#fff; border:1px solid #DDE3EE; border-radius:8px; padding:18px 22px; max-width:900px; margin:0 auto 16px auto; }
@@ -578,7 +692,7 @@ td.mk { color:#6B7488; width:220px; }
 </style></head>
 <body>
 <div class="card">
-<h1>Отчёт Syswell</h1>
+<h1>Отчёт Supernova</h1>
 <div class="sub">Этот файл можно открыть в любом браузере, сохранить или отправить.</div>
 <table>$($metaText)</table>
 </div>
@@ -590,61 +704,17 @@ td.mk { color:#6B7488; width:220px; }
 "@
     return $html
 }
-Mark-Boot '10'
+if (Get-Command Mark-Boot -ErrorAction SilentlyContinue) { Mark-Boot '10' }
 
-# Иконка программы (PNG 256x256, base64 в Syswell.dat)
+# Иконка программы (PNG 256x256, base64 в Supernova.dat)
 $script:IconB64 = (Get-SwAsset 'IconB64')
 
 # ------------------------------------------------------------------------------------
 #  Данные из документа (справочник ошибок, команды Win+R, каталог winget)
 # ------------------------------------------------------------------------------------
-# Базы берём из Syswell.dat (см. 00b_loader.ps1), а не из встроенного текста - чтобы антивирус не блокировал скрипт.
+# Базы берём из Supernova.dat (см. 00b_loader.ps1), а не из встроенного текста - чтобы антивирус не блокировал скрипт.
 # Ускорение запуска: разбор JSON и таблицы готовятся в отдельном потоке, пока строится окно (XAML).
 # Результат забирает Wait-SwData перед первым использованием (начало 63_ui_tabs.ps1).
-$script:SwDataLoad = {
-    param($jErr, $jWinR, $jApp)
-    $o = @{ ErrorDb = @(); WinRDb = @(); AppDb = @() }
-    # Без @(...): в Windows PowerShell 5.1 ConvertFrom-Json отдаёт массив одним объектом.
-    if ($jErr) { $o.ErrorDb = $jErr | ConvertFrom-Json }
-    if ($jWinR) { $o.WinRDb = $jWinR | ConvertFrom-Json }
-    if ($jApp) { $o.AppDb = $jApp | ConvertFrom-Json }
-    # Строки добавляются массивом значений (порядок колонок как ниже) - это в разы быстрее, чем NewRow по полям.
-    $t = New-Object System.Data.DataTable
-    foreach ($n in 'Group', 'Code', 'Meaning', 'Action') { [void]$t.Columns.Add($n, [string]) }
-    $t.BeginLoadData()
-    foreach ($r in $o.ErrorDb) { [void]$t.Rows.Add([object[]]@([string]$r.g, [string]$r.c, [string]$r.m, [string]$r.a)) }
-    $t.EndLoadData(); $o.dtErr = $t
-
-    $t = New-Object System.Data.DataTable
-    foreach ($n in 'Group', 'Command', 'Description', 'Can') { [void]$t.Columns.Add($n, [string]) }
-    $t.BeginLoadData()
-    foreach ($r in $o.WinRDb) {
-        $cmd = [string]$r.c
-        $can = 'Y'
-        if ($cmd -match '<' -or $cmd -match ',\s' -or $cmd -match '^verifier' -or $cmd -match '\$') { $can = 'N' }
-        if ($cmd -match '^(calc|msdt)' -and $cmd -match ',') { $can = 'N' }
-        [void]$t.Rows.Add([object[]]@([string]$r.g, $cmd, [string]$r.d, $can))
-    }
-    $t.EndLoadData(); $o.dtWinR = $t
-
-    $t = New-Object System.Data.DataTable
-    [void]$t.Columns.Add('Sel', [bool])
-    foreach ($n in 'Category', 'Id', 'Name') { [void]$t.Columns.Add($n, [string]) }
-    $t.BeginLoadData()
-    foreach ($r in $o.AppDb) { [void]$t.Rows.Add([object[]]@($false, [string]$r.k, [string]$r.i, [string]$r.n)) }
-    $t.EndLoadData(); $o.dtCatalog = $t
-    return $o
-}
-$script:ErrorDb = @(); $script:WinRDb = @(); $script:AppDb = @()
-$script:SwDataPs = $null; $script:SwDataH = $null; $script:SwDataReady = $false
-# Фоновые режимы (сетевое задание, значок у часов, проверка по расписанию, удаление) окна не строят: им поток не нужен.
-if (-not ($RemoteJob -or $ScheduledCheck -or $Tray -or $Uninstall)) {
-    try {
-        $script:SwDataPs = [powershell]::Create()
-        [void]$script:SwDataPs.AddScript([string]$script:SwDataLoad).AddArgument((Get-SwAsset 'ErrorDb')).AddArgument((Get-SwAsset 'WinRDb')).AddArgument((Get-SwAsset 'AppDb'))
-        $script:SwDataH = $script:SwDataPs.BeginInvoke()
-    } catch { $script:SwDataPs = $null }
-}
 function Wait-SwData {
     if ($script:SwDataReady) { return }
     $script:SwDataReady = $true
@@ -665,6 +735,33 @@ Mark-Boot '20'
 $script:LangJson = @'
 {
  "en": {
+  "Значки": "Icons",
+  "цветные по смыслу или обычные, одного цвета": "coloured by meaning or plain, one colour",
+  "Цветные": "Coloured",
+  "Обычные": "Plain",
+  "Что исправить": "What to fix",
+  "Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.": "The app is running without administrator rights: checks work, but many repairs (SFC, DISM, update and network reset) do not. Press the button on the right.",
+  "Администратор: доступны все функции": "Administrator: all functions are available",
+  "Обычный пользователь: часть функций недоступна": "Standard user: some functions are unavailable",
+   "Проверка": "Check",
+  "Ремонт": "Repair",
+  "Система и другое": "System and more",
+  "Поиск инструментов": "Search tools",
+  "Компьютеры": "Computers",
+  "Обслужить": "Service",
+  "Логин": "Login",
+  "Пароль": "Password",
+  "Установить программы": "Install apps",
+  "Учётные записи учеников": "Student accounts",
+  "Обслуживать одновременно": "Serve at once",
+  "Сообщение на экран": "On-screen message",
+  "День недели": "Day of week",
+  "Время": "Time",
+  "Текст ошибки": "Error text",
+  "Поиск": "Search",
+  "Для кого": "For whom",
+  "Каталог": "Catalog",
+  "Драйверы": "Drivers",
   "Режим: простой": "Mode: simple",
   "Перейти в режим Pro": "Switch to Pro mode",
   "Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы.": "Simple mode: big buttons and only safe actions. Pro mode: all tools of the program.",
@@ -707,11 +804,11 @@ $script:LangJson = @'
   "Отчёт для мастера": "Report for a technician",
   "всё о компьютере в одном файле": "everything about the PC in one file",
   "Отменить изменения": "Undo changes",
-  "всё, что Syswell сделал сегодня": "everything Syswell did today",
+  "всё, что Supernova сделала сегодня": "everything Supernova did today",
   "Перезагрузить": "Restart",
   "решает много мелких проблем": "solves many small problems",
   "Режим Pro": "Pro mode",
-  "Все инструменты Syswell. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже.": "All Syswell tools. Press «Quick diagnostics» to check the system: results will appear below.",
+  "Все инструменты Supernova. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже.": "All Supernova tools. Press «Quick diagnostics» to check the system: results will appear below.",
   "Система": "System",
   "Процессор и память": "CPU and memory",
   "Системный диск": "System disk",
@@ -753,7 +850,7 @@ $script:LangJson = @'
   "все через winget": "all via winget",
   "Проверка раз в неделю": "Weekly check",
   "включить или выключить": "turn on or off",
-  "Обновление Syswell": "Syswell update",
+  "Обновление Supernova": "Supernova update",
   "есть ли новая версия": "is there a new version",
   "Копировать отчёт": "Copy report",
   "результаты в буфер обмена": "results to the clipboard",
@@ -888,7 +985,7 @@ $script:LangJson = @'
   "Что делать": "What to do",
   "Вставьте сюда текст ошибки или вывод команды:": "Paste the error text or command output here:",
   "Найти коды и подсказки": "Find codes and hints",
-  "Этот компьютер становится главным. На каждом ПК Syswell установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями).": "This computer becomes the main one. On every PC Syswell installs itself, checks the system, fixes what it finds, installs drivers and programs, repairs printing, checks disks and sends the report here. Suits a classroom, an office or a whole school (hundreds of PCs, in batches).",
+  "Этот компьютер становится главным. На каждом ПК Supernova установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями).": "This computer becomes the main one. On every PC Supernova installs itself, checks the system, fixes what it finds, installs drivers and programs, repairs printing, checks disks and sends the report here. Suits a classroom, an office or a whole school (hundreds of PCs, in batches).",
   "1. Компьютеры находятся автоматически при открытии раздела. Чтобы разделить их по кабинетам, напишите в начале строки название группы с двоеточием, например: «Кабинет 12: 192.168.1.10-40».": "1. Computers are found automatically when the section opens. To split them by rooms, write a group name with a colon at the start of a line, for example: «Room 12: 192.168.1.10-40».",
   "Обслужить:": "Service:",
   "Искать снова": "Search again",
@@ -909,12 +1006,12 @@ $script:LangJson = @'
   "Обслуживать одновременно не больше": "Service at the same time no more than",
   "ПК (остальные ждут своей очереди)": "PCs (the rest wait in the queue)",
   "Запустить обслуживание": "Start maintenance",
-  "Установить / обновить Syswell на всех ПК": "Install / update Syswell on all PCs",
-  "Копирует этот Syswell.exe в C:\\Program Files\\Syswell на каждом ПК и добавляет ярлык в меню «Пуск».": "Copies this Syswell.exe to C:\\Program Files\\Syswell on each PC and adds a Start menu shortcut.",
+  "Установить / обновить Supernova на всех ПК": "Install / update Supernova on all PCs",
+  "Копирует этот Supernova.exe в C:\\Program Files\\Supernova на каждом ПК и добавляет ярлык в меню «Пуск».": "Copies this Supernova.exe to C:\\Program Files\\Supernova on each PC and adds a Start menu shortcut.",
   "Папка с отчётами": "Reports folder",
   "Сводка": "Summary",
   "Инвентаризация (Excel)": "Inventory (Excel)",
-  "4. Расписание: Syswell сам откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен).": "4. Schedule: Syswell opens on this PC by itself and services the computers with these settings (this PC must be on and signed in to Windows).",
+  "4. Расписание: Supernova сама откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен).": "4. Schedule: Supernova opens on this PC by itself and services the computers with these settings (this PC must be on and signed in to Windows).",
   "Понедельник": "Monday",
   "Вторник": "Tuesday",
   "Среда": "Wednesday",
@@ -930,7 +1027,7 @@ $script:LangJson = @'
   "Закончит": "Finishes",
   "Оценка": "Score",
   "Отчёт": "Report",
-  "Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Syswell с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут.": "Double-click a row to open that PC's report. On each serviced PC a Syswell window in the screen corner shows the stage and the time left, and the user can keep working. Full maintenance of one PC takes 20-60 minutes.",
+  "Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Supernova с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут.": "Double-click a row to open that PC's report. On each serviced PC a Supernova window in the screen corner shows the stage and the time left, and the user can keep working. Full maintenance of one PC takes 20-60 minutes.",
   "Выберите команду в списке и нажмите «Запустить» - она откроется так же, как из окна «Выполнить». Команды со значками &lt;...&gt; требуют подстановки своих значений: их можно только скопировать.": "Choose a command in the list and press «Run»: it opens the same way as from the «Run» window. Commands with &lt;...&gt; need your own values: they can only be copied.",
   "Команда или описание": "Command or description",
   "Команда": "Command",
@@ -969,7 +1066,7 @@ $script:LangJson = @'
   "ярлыки и автообновление": "shortcuts and auto-update",
   "Ученический режим: убрать с рабочего стола и из загрузок учётных записей": "Student mode: clear the desktop and downloads of accounts",
   "ученик*, student*": "ученик*, student*",
-  "Имена учётных записей через запятую, можно со звёздочкой. Файлы не удаляются сразу: 14 дней они хранятся в C:\\ProgramData\\Syswell\\cleaned на каждом ПК.": "Account names separated by commas, wildcards allowed. Files are not deleted at once: they are kept for 14 days in C:\\ProgramData\\Syswell\\cleaned on each PC.",
+  "Имена учётных записей через запятую, можно со звёздочкой. Файлы не удаляются сразу: 14 дней они хранятся в C:\\ProgramData\\Supernova\\cleaned на каждом ПК.": "Account names separated by commas, wildcards allowed. Files are not deleted at once: they are kept for 14 days in C:\\ProgramData\\Supernova\\cleaned on each PC.",
   "Поставить принтер своего кабинета (строки «Группа = IP принтера» или «Группа = \\\\сервер\\принтер», «* = ...» для всех)": "Install the room's printer (lines «Group = printer IP» or «Group = \\\\server\\printer», «* = ...» for all)",
   "Кабинет 12 = 192.168.1.200": "Room 12 = 192.168.1.200",
   "Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):": "Quick commands (PCs selected in the table, otherwise the chosen group):",
@@ -982,7 +1079,7 @@ $script:LangJson = @'
   "Отчёт для руководства (PDF)": "Management report (PDF)",
   "Одна страница для директора: сколько ПК в порядке, что сломано и что нужно купить или заменить.": "One page for the principal: how many PCs are fine, what is broken and what to buy or replace.",
   "Принимать сообщения о проблемах от ПК": "Receive problem reports from PCs",
-  "На каждом ПК в значке Syswell у часов появится «Сообщить о проблеме». Сообщение со снимком экрана придёт сюда и в Telegram.": "Each PC gets “Report a problem” in the Syswell tray icon. The report with a screenshot arrives here and in Telegram.",
+  "На каждом ПК в значке Supernova у часов появится «Сообщить о проблеме». Сообщение со снимком экрана придёт сюда и в Telegram.": "Each PC gets “Report a problem” in the Supernova tray icon. The report with a screenshot arrives here and in Telegram.",
   "Сообщения о проблемах": "Problem reports",
   "Восстановление при загрузке": "Boot recovery",
   "если Windows не запускается": "when Windows won't start",
@@ -994,7 +1091,7 @@ $script:LangJson = @'
   "тормозит, нет интернета, принтер...": "slow, no internet, printer...",
   "Настройки": "Settings",
   "тема, язык, стресс-тест, подпись": "theme, language, stress test, signing",
-  "Выберите, что случилось. Syswell пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "Pick what happened. Syswell goes step by step from simple to complex and asks after each step whether it helped.",
+  "Выберите, что случилось. Supernova пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "Pick what happened. Supernova goes step by step from simple to complex and asks after each step whether it helped.",
   "Просто перезагрузить компьютер": "Just restart the computer",
   "Дополнительно": "More",
   "Не работает «Пуск» или Магазин": "Start menu or Store not working",
@@ -1005,7 +1102,7 @@ $script:LangJson = @'
   "Отмена": "Cancel",
   "Тема, язык, анимация, крупный шрифт": "Theme, language, animation, large text",
   "Что нового": "What's new",
-  "Syswell обновлён": "Syswell updated",
+  "Supernova обновлена": "Supernova updated",
   "Очистить диск": "Clean up disk",
   "Проверить диск": "Check disk",
   "Проверить память": "Check memory",
@@ -1025,16 +1122,16 @@ $script:LangJson = @'
   "Проверено повторно: исправлено": "Re-checked: fixed",
   "из": "of",
   "Не исправилось:": "Not fixed:",
-  "Новая версия Syswell": "New Syswell version",
+  "Новая версия Supernova": "New Supernova version",
   "не запустилась, поэтому возвращена прошлая версия": "did not start, so the previous version was restored:",
-  "Эту версию Syswell больше предлагать не будет, дождитесь следующей.": "Syswell will not offer this version again; wait for the next one.",
+  "Эту версию Supernova больше предлагать не будет, дождитесь следующей.": "Supernova will not offer this version again; wait for the next one.",
   "Обновление отменено": "Update rolled back",
   "1. Сохранить перед переустановкой": "1. Save before reinstalling",
   "2. Вернуть после переустановки": "2. Restore after reinstalling",
   "Будут добавлены драйверы и сети Wi-Fi, файлы вернутся в папки пользователя (более новые файлы не перезаписываются).": "Drivers and Wi-Fi networks will be added, files will return to the user folders (newer files are not overwritten).",
-  "В этой папке нет копии Syswell. Выберите папку Syswell-Переезд-...": "This folder has no Syswell copy. Choose a Syswell-Переезд-... folder.",
+  "В этой папке нет копии Supernova. Выберите папку Supernova-Переезд-...": "This folder has no Supernova copy. Choose a Supernova-Переезд-... folder.",
   "Вернуть всё": "Restore everything",
-  "Выберите папку с копией Syswell (Syswell-Переезд-...).": "Choose the folder with the Syswell copy (Syswell-Переезд-...).",
+  "Выберите папку с копией Supernova (Supernova-Переезд-...).": "Choose the folder with the Supernova copy (Supernova-Переезд-...).",
   "Выберите, куда сохранить копию.": "Choose where to save the copy.",
   "Выбрать...": "Choose...",
   "ГБ": "GB",
@@ -1043,17 +1140,17 @@ $script:LangJson = @'
   "Дублировать такие предупреждения в Telegram (если он настроен)": "Also send these warnings to Telegram (if configured)",
   "Ключ Windows из копии будет показан в журнале.": "The Windows key from the copy will be shown in the log.",
   "Копия будет на системном диске C:. При переустановке Windows его обычно очищают, и копия пропадёт. Сохранить всё равно?": "The copy will be on the system drive C:. It is usually wiped when Windows is reinstalled, and the copy will be lost. Save anyway?",
-  "Копия не найдена. Подключите флешку или диск с папкой Syswell-Переезд-... и нажмите «Другая папка...».": "No copy found. Connect the flash drive or disk with the Syswell-Переезд-... folder and click «Other folder...».",
+  "Копия не найдена. Подключите флешку или диск с папкой Supernova-Переезд-... и нажмите «Другая папка...».": "No copy found. Connect the flash drive or disk with the Supernova-Переезд-... folder and click «Other folder...».",
   "Куда сохранить копию": "Where to save the copy",
   "Куда сохранить:": "Save to:",
   "Один файл со всем о ПК: модель и серийный номер, процессор, память по слотам, диски и их износ, мониторы, Windows и ключ, сеть и MAC, батарея, принтеры, сертификаты ЭЦП. Файл появится на Рабочем столе, его можно распечатать.": "One file with everything about the PC: model and serial number, CPU, memory by slot, disks and their wear, monitors, Windows and key, network and MAC, battery, printers, digital signature certificates. The file appears on the Desktop and can be printed.",
   "Отметьте хотя бы один пункт.": "Select at least one item.",
   "Отмеченные папки занимают": "Selected folders take",
   "Ошибка:": "Error:",
-  "Папка с копией Syswell-Переезд-...": "Folder with the Syswell-Переезд-... copy",
+  "Папка с копией Supernova-Переезд-...": "Folder with the Supernova-Переезд-... copy",
   "Папки пользователя:": "User folders:",
   "Паспорт компьютера": "PC passport",
-  "Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Syswell и верните всё одной кнопкой.": "Before reinstalling, save everything important to a flash drive or another disk. After reinstalling, run Syswell and restore everything with one button.",
+  "Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Supernova и верните всё одной кнопкой.": "Before reinstalling, save everything important to a flash drive or another disk. After reinstalling, run Supernova and restore everything with one button.",
   "Переезд": "Move",
   "Переезд на новую Windows": "Move to a new Windows",
   "Переезд: возврат": "Move: restore",
@@ -1090,26 +1187,26 @@ $script:LangJson = @'
   "Помощь и FAQ": "Help and FAQ",
   "О программе": "About",
   "С чего начать?": "Where do I start?",
-  "Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Syswell проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.": "Press the big green «Check computer» button. In a minute Syswell checks disks, memory, internet, updates and services and shows a score out of 100. The check changes nothing.",
+  "Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Supernova проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.": "Press the big green «Check computer» button. In a minute Supernova checks disks, memory, internet, updates and services and shows a score out of 100. The check changes nothing.",
   "Что значат цвета?": "What do the colors mean?",
   "Зелёный - всё в порядке. Оранжевый - замечание, стоит посмотреть. Красный - проблема. Рядом с проблемой есть кнопка, которая её исправляет, а «Исправить всё» исправит всё по очереди.": "Green means all is fine. Orange is a remark worth a look. Red is a problem. Next to a problem there is a button that fixes it, and «Fix all» fixes everything in turn.",
   "Это безопасно? Можно ли отменить?": "Is it safe? Can I undo it?",
-  "Перед изменениями Syswell создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Syswell сначала спрашивает.": "Before changes Syswell creates a Windows restore point. The last action can be undone with «Undo this action», and all of today's changes with the «Undo changes» tile. Syswell always asks before risky actions (removing programs, restarting).",
+  "Перед изменениями Supernova создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Supernova сначала спрашивает.": "Before changes Supernova creates a Windows restore point. The last action can be undone with «Undo this action», and all of today's changes with the «Undo changes» tile. Supernova always asks before risky actions (removing programs, restarting).",
   "Что делать, если что-то не работает?": "What if something doesn't work?",
-  "Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Syswell пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "Press «Something doesn't work» and choose what happened: slow, no internet, can't print, blue screen. Syswell goes step by step from simple to complex and asks after each step whether it helped.",
+  "Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Supernova пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "Press «Something doesn't work» and choose what happened: slow, no internet, can't print, blue screen. Supernova goes step by step from simple to complex and asks after each step whether it helped.",
   "Чем простой режим отличается от Pro?": "How is simple mode different from Pro?",
   "В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть и обслуживание ПК, программы, реестр, «Переезд», паспорт компьютера. Переключаются они кнопкой внизу меню.": "Simple mode has only big buttons and safe actions. Pro opens every tool: disks, printers, network and PC maintenance, programs, registry, «Move», the computer passport. Switch with the button at the bottom of the menu.",
   "Зачем права администратора?": "Why administrator rights?",
-  "Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Syswell сам попросит их, когда они понадобятся.": "You can check the computer without them. Windows repairs (SFC, DISM, network and update resets) need administrator rights: Syswell asks for them itself when needed.",
+  "Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Supernova сама попросит их, когда они понадобятся.": "You can check the computer without them. Windows repairs (SFC, DISM, network and update resets) need administrator rights: Supernova asks for them itself when needed.",
   "Как обновляется программа?": "How does the program update?",
-  "Syswell проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Syswell вернёт прошлую.": "Syswell checks for updates at startup and installs them itself. Every update is signed, so it can't be tampered with. If a new version fails to start, Syswell brings back the previous one.",
+  "Supernova проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Supernova вернёт прошлую.": "Supernova checks for updates at startup and installs them itself. Every update is signed, so it can't be tampered with. If a new version fails to start, Supernova brings back the previous one.",
   "Как переустановить Windows и ничего не потерять?": "How do I reinstall Windows without losing anything?",
-  "В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Syswell и нажмите «Вернуть всё».": "In Pro mode open «Move», press «Save» and pick a USB stick or another drive. After reinstalling, run Syswell and press «Restore everything».",
+  "В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Supernova и нажмите «Вернуть всё».": "In Pro mode open «Move», press «Save» and pick a USB stick or another drive. After reinstalling, run Supernova and press «Restore everything».",
   "Где журнал и как сообщить об ошибке?": "Where is the log and how do I report a bug?",
   "Внизу окна - журнал. Кнопка «Сообщить об ошибке» соберёт сведения для мастера, «Папка журналов» откроет все журналы.": "The log is at the bottom of the window. «Report a bug» collects details for a technician, «Logs folder» opens all logs.",
   "Кто сделал эту программу?": "Who made this program?",
-  "Syswell создал Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.": "Syswell was made by Albert Krasnov: a program to check and repair Windows 10 and 11, so that an ordinary person can fix common problems alone and a technician can service many computers at once.",
-  "Сбросить все настройки Syswell (тема, уведомления, Telegram, сеть)? Программа перезапустится.": "Reset all Syswell settings (theme, notifications, Telegram, network)? The program will restart.",
+  "Supernova создала Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.": "Supernova was made by Albert Krasnov: a program to check and repair Windows 10 and 11, so that an ordinary person can fix common problems alone and a technician can service many computers at once.",
+  "Сбросить все настройки Supernova (тема, уведомления, Telegram, сеть)? Программа перезапустится.": "Reset all Supernova settings (theme, notifications, Telegram, network)? The program will restart.",
   "Сброс настроек": "Reset settings",
   "Дождитесь окончания текущей задачи, потом перезапустите программу.": "Wait for the current task to finish, then restart the program.",
   "Тема": "Theme",
@@ -1120,7 +1217,7 @@ $script:LangJson = @'
   "Анимация «паутина»": "«Web» animation",
   "журнал и окна-вопросы с живым фоном": "log and dialogs with a live background",
   "Озвучивать результаты": "Read results aloud",
-  "Syswell прочитает итог вслух": "Syswell reads the summary aloud",
+  "Supernova прочитает итог вслух": "Supernova reads the summary aloud",
   "При запуске открывать": "Open at startup",
   "простой режим, Pro или как в прошлый раз": "simple mode, Pro or as last time",
   "Простой": "Simple",
@@ -1136,31 +1233,31 @@ $script:LangJson = @'
   "Настроить...": "Set up...",
   "Ставить обновления автоматически": "Install updates automatically",
   "проверка при запуске, каждое обновление подписано": "checked at startup, every update is signed",
-  "если новая версия не запустится, Syswell вернёт прошлую": "if a new version fails to start, Syswell brings back the previous one",
+  "если новая версия не запустится, Supernova вернёт прошлую": "if a new version fails to start, Supernova brings back the previous one",
   "Проверить сейчас": "Check now",
   "Что нового в этой версии": "What's new in this version",
   "Показать": "Show",
   "Точка восстановления перед изменениями": "Restore point before changes",
   "в простом режиме создаётся всегда": "always created in simple mode",
-  "Отменить все изменения Syswell за сегодня": "Undo all of today's Syswell changes",
+  "Отменить все изменения Supernova за сегодня": "Undo all of today's Supernova changes",
   "вернёт настройки, которые программа меняла сегодня": "restores the settings the program changed today",
   "Отменить": "Undo",
-  "Опасные действия (удаление программ, перезагрузка) Syswell всегда сначала спрашивает.": "Syswell always asks first before risky actions (removing programs, restarting).",
+  "Опасные действия (удаление программ, перезагрузка) Supernova всегда сначала спрашивает.": "Supernova always asks first before risky actions (removing programs, restarting).",
   "Резервные копии реестра": "Registry backups",
-  "Папка настроек Syswell": "Syswell settings folder",
+  "Папка настроек Supernova": "Supernova settings folder",
   "Сбросить все настройки": "Reset all settings",
   "тема, уведомления, Telegram и сеть вернутся к начальным": "theme, notifications, Telegram and network go back to defaults",
   "Сбросить...": "Reset...",
   "нагрузка на процессор, память, видеокарту и диск с наблюдением за температурой": "load on CPU, memory, GPU and disk while watching temperatures",
-  "чтобы Windows и антивирусы доверяли Syswell в вашей сети": "so Windows and antivirus programs trust Syswell on your network",
+  "чтобы Windows и антивирусы доверяли Supernova в вашей сети": "so Windows and antivirus programs trust Supernova on your network",
   "Пройти обучение снова": "Take the tour again",
   "Проверка и ремонт Windows 10 и 11: для обычных пользователей и для мастеров, которые обслуживают много компьютеров.": "Check and repair for Windows 10 and 11: for ordinary users and for technicians who service many computers.",
   "Автор: Альберт Краснов": "Author: Albert Krasnov",
   "Страница программы": "Program page",
   "Перезапустить сейчас": "Restart now",
   "Тема, шрифт и анимация применятся после перезапуска программы.": "Theme, font and animation apply after the program restarts.",
-  "Главная кнопка. За минуту Syswell проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.": "The main button. In a minute Syswell checks disks, memory, internet and updates and shows a score out of 100. The check changes nothing.",
-  "Выберите, что случилось: тормозит, нет интернета, не печатает. Syswell пойдёт по шагам от простого к сложному и спросит, помогло ли.": "Choose what happened: slow, no internet, can't print. Syswell goes step by step from simple to complex and asks whether it helped.",
+  "Главная кнопка. За минуту Supernova проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.": "The main button. In a minute Supernova checks disks, memory, internet and updates and shows a score out of 100. The check changes nothing.",
+  "Выберите, что случилось: тормозит, нет интернета, не печатает. Supernova пойдёт по шагам от простого к сложному и спросит, помогло ли.": "Choose what happened: slow, no internet, can't print. Supernova goes step by step from simple to complex and asks whether it helped.",
   "Журнал": "Log",
   "Здесь видно, что программа делает прямо сейчас. Если что-то пошло не так, кнопка «Сообщить об ошибке» соберёт сведения для мастера.": "Here you see what the program is doing right now. If something goes wrong, «Report a bug» collects details for a technician.",
   "Простой режим и Pro": "Simple mode and Pro",
@@ -1168,7 +1265,7 @@ $script:LangJson = @'
   "Язык программы": "Program language",
   "Тема, уведомления, обновления и безопасность. Значки «?» и «⚙» справа вверху открывают помощь и настройки с любой страницы.": "Theme, notifications, updates and security. The «?» and «⚙» icons at the top right open help and settings from any page.",
   "Версия и обновления": "Version and updates",
-  "Syswell обновляется сам при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Syswell updates itself at startup. What's new is in settings under «Updates». You can take the tour again in «Help and FAQ».",
+  "Supernova обновляется сама при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Supernova updates itself at startup. What's new is in settings under «Updates». You can take the tour again in «Help and FAQ».",
   "Пропустить": "Skip",
   "Далее": "Next",
   "Назад": "Back",
@@ -1189,16 +1286,16 @@ $script:LangJson = @'
   "Значок «⚙» справа вверху открывает настройки: тема, уведомления, обновления и безопасность. Значок «?» рядом - помощь и ответы на частые вопросы.": "The «⚙» icon at the top right opens settings: theme, notifications, updates and security. The «?» icon next to it is help and answers to common questions.",
   "Здесь можно переключить язык: русский, казахский или английский. Язык меняется сразу.": "Switch the language here: Russian, Kazakh or English. The language changes instantly.",
   "Казахский и английский языки снова работают, а переключаются теперь сразу, без перезапуска программы.": "Kazakh and English work again, and switching languages is now instant, without restarting the program.",
-  "«Что-то не работает»: Syswell выполняет все исправления подряд, без вопросов после каждого шага, и в конце показывает, стало ли лучше.": "«Something doesn't work»: Syswell runs all fixes in a row, without asking after each step, and shows at the end whether things improved.",
+  "«Что-то не работает»: Supernova выполняет все исправления подряд, без вопросов после каждого шага, и в конце показывает, стало ли лучше.": "«Something doesn't work»: Supernova runs all fixes in a row, without asking after each step, and shows at the end whether things improved.",
   "Обучение при первом запуске предлагает выбрать режим и показывает сетевое обслуживание.": "The first-run tour lets you choose the mode and shows network maintenance.",
   "Настройки и помощь - значками справа вверху. Все окна в едином стиле: чёрный фон и «паутина».": "Settings and help are icons at the top right. All windows share one style: black background and the «web».",
   "Исправлены кракозябры в журнале у команд Windows (время, сеть, диски) и съехавшая вёрстка в отчёте.": "Fixed garbled text from Windows commands in the log (time, network, disks) and the broken layout in the report.",
   "Настройки и помощь (FAQ) в одном окне: тема, уведомления, обновления, безопасность и режим при запуске.": "Settings and help (FAQ) in one window: theme, notifications, updates, security and startup mode.",
   "Переключение между простым режимом и Pro теперь мгновенное, без перезапуска программы.": "Switching between simple mode and Pro is now instant, without restarting the program.",
   "Права администратора запрашиваются только когда действие действительно их требует.": "Administrator rights are requested only when an action really needs them.",
-  "Syswell запускается быстрее: служебные части больше не собираются заново при каждом запуске.": "Syswell starts faster: internal parts are no longer rebuilt at every launch.",
-  "Если новая версия не запустится, Syswell сам вернёт прошлую.": "If a new version fails to start, Syswell brings back the previous one by itself.",
-  "После исправления Syswell сам проверяет ещё раз, помогло ли.": "After a fix Syswell checks again by itself whether it helped.",
+  "Supernova запускается быстрее: служебные части больше не собираются заново при каждом запуске.": "Supernova starts faster: internal parts are no longer rebuilt at every launch.",
+  "Если новая версия не запустится, Supernova сама вернёт прошлую.": "If a new version fails to start, Supernova brings back the previous one by itself.",
+  "После исправления Supernova сама проверяет ещё раз, помогло ли.": "After a fix Supernova checks again by itself whether it helped.",
   "Рядом с найденной проблемой - кнопка, которая её исправляет.": "Next to a found problem there is a button that fixes it.",
   "Pro: редактор реестра с резервной копией перед каждым изменением.": "Pro: a registry editor with a backup before every change.",
   "Окно «Что нового» после каждого обновления.": "A «What's new» window after every update.",
@@ -1234,15 +1331,15 @@ $script:LangJson = @'
   "Срок действия ЭЦП": "Signature validity",
   "Ставить на все ПК при обслуживании сети": "Install on all PCs during network maintenance",
   "Убрать": "Remove",
-  "Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Syswell предупредит за 30 дней значком у часов и при проверке.": "The key file (.p12) is password-protected, so its expiry cannot be read without you. Look up the “valid until” date in NCALayer or on pki.gov.kz and enter it once: Syswell will warn you 30 days ahead with the tray icon and during checks.",
+  "Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Supernova предупредит за 30 дней значком у часов и при проверке.": "The key file (.p12) is password-protected, so its expiry cannot be read without you. Look up the “valid until” date in NCALayer or on pki.gov.kz and enter it once: Supernova will warn you 30 days ahead with the tray icon and during checks.",
   "Чей ключ (необязательно)": "Whose key (optional)",
   "Чей ключ:": "Whose key:",
   "ЭЦП, NCALayer и eGov": "Digital signature, NCALayer and eGov",
   "действует до": "valid until",
   "дн.": "days",
-  "Срок ЭЦП: Syswell предупредит за 30 дней, что ключ скоро истечёт (значок у часов и быстрая проверка).": "Signature expiry: Syswell warns 30 days before your key expires (tray icon and quick check).",
+  "Срок ЭЦП: Supernova предупредит за 30 дней, что ключ скоро истечёт (значок у часов и быстрая проверка).": "Signature expiry: Supernova warns 30 days before your key expires (tray icon and quick check).",
   "Часовой пояс Казахстана UTC+5: проверка и исправление одной кнопкой, в том числе при починке ЭЦП.": "Kazakhstan time zone UTC+5: check and fix with one button, also during signature repair.",
-  "Если NCALayer не работает, Syswell подскажет запасной способ: подпись через QR-код в eGov Mobile. В справочнике ошибок новый раздел «Казахстан».": "If NCALayer does not work, Syswell suggests a fallback: signing with a QR code in eGov Mobile. The error lookup has a new “Kazakhstan” group.",
+  "Если NCALayer не работает, Supernova подскажет запасной способ: подпись через QR-код в eGov Mobile. В справочнике ошибок новый раздел «Казахстан».": "If NCALayer does not work, Supernova suggests a fallback: signing with a QR code in eGov Mobile. The error lookup has a new “Kazakhstan” group.",
   "Квадратики вместо казахских букв: проверка и исправление раскладки и шрифтов.": "Squares instead of Kazakh letters: check and fix the keyboard layout and fonts.",
   "BitLocker": "BitLocker",
   "шифрование дисков и ключ восстановления": "disk encryption and recovery key",
@@ -1267,7 +1364,7 @@ $script:LangJson = @'
   "Снять ещё раз": "Take again",
   "Сохранить на Рабочий стол": "Save to Desktop",
   "Убрать рекламу и мусор Windows": "Remove Windows ads and bloat",
-  "Syswell удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».": "Syswell will remove preinstalled games and ad apps and turn off ads and tips. A restore point is created first, and everything can be reverted with «Undo today's changes».",
+  "Supernova удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».": "Supernova will remove preinstalled games and ad apps and turn off ads and tips. A restore point is created first, and everything can be reverted with «Undo today's changes».",
   "Игры и рекламные приложения, реклама в «Пуске», Проводнике и на экране блокировки": "Games and ad apps, ads in Start, File Explorer and on the lock screen",
   "Советы, подсказки и «Давайте завершим настройку»": "Tips, suggestions and «Let's finish setting up»",
   "Copilot (помощник Microsoft с ИИ)": "Copilot (Microsoft AI assistant)",
@@ -1285,9 +1382,205 @@ $script:LangJson = @'
   "список всех программ, отметить и удалить": "full list of programs, tick and uninstall",
   "Чистый реестр": "Clean registry",
   "убрать записи уже удалённых программ, с копией": "remove leftovers of uninstalled programs, with a backup",
-  "Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.": "Temporary files were deleted, but space is still low: press «Clean disk» and remove large files or unneeded programs."
+  "Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.": "Temporary files were deleted, but space is still low: press «Clean disk» and remove large files or unneeded programs.",
+  "Большие кнопки и только безопасные действия.": "Big buttons and only safe actions.",
+  "Все инструменты и расширенная защита системы": "All tools and advanced system protection",
+  "Все разделы Supernova. Нажмите на плитку, чтобы открыть.": "All Supernova sections. Click a tile to open it.",
+  "Всё работает отлично": "Everything works great",
+  "Вчера": "Yesterday",
+  "Сегодня": "Today",
+  "Диагностика": "Diagnostics",
+  "Диагностика и все инструменты Pro": "Diagnostics and all Pro tools",
+  "Диск C:": "Disk C:",
+  "Добрый день": "Good afternoon",
+  "Доброе утро": "Good morning",
+  "Добрый вечер": "Good evening",
+  "Доброй ночи": "Good night",
+  "Есть что улучшить": "Some things can be improved",
+  "Журнал →": "Log →",
+  "Идёт проверка...": "Checking...",
+  "Инструмент": "Tool",
+  "Медленно": "Slow",
+  "Нет сети": "No network",
+  "Ничего не найдено": "Nothing found",
+  "Нужно исправить": "Needs fixing",
+  "Обзор": "Overview",
+  "Откройте результаты, там есть кнопки «Исправить».": "Open the results, they have \"Fix\" buttons.",
+  "Память": "Memory",
+  "Подробнее →": "Learn more →",
+  "Поиск инструментов...": "Search tools...",
+  "Пока пусто. Здесь появятся проверки и исправления.": "Nothing yet. Checks and fixes will appear here.",
+  "Показать результаты": "Show results",
+  "Последние действия": "Recent actions",
+  "Последняя проверка:": "Last check:",
+  "Проблем:": "Problems:",
+  "замечаний:": "warnings:",
+  "Проверим компьютер?": "Shall we check the PC?",
+  "Проверка сети": "Network check",
+  "Проверка системы завершена": "System check finished",
+  "Простой режим": "Simple mode",
+  "Процессор": "Processor",
+  "Расширенная защита системы": "Advanced system protection",
+  "Система в порядке. Есть мелкие замечания:": "System is fine. Minor warnings:",
+  "Система в порядке. Можете продолжать работу.": "System is fine. You can keep working.",
+  "Состояние системы": "System health",
+  "Стабильно": "Stable",
+  "Центр управления системой": "System control center",
+  "Что программа делает прямо сейчас и что сделала раньше.": "What the program is doing now and what it did before.",
+  "Это займёт около минуты. Программа только смотрит и ничего не меняет.": "It takes about a minute. The program only looks and changes nothing.",
+  "быстрый запуск настроек Windows": "quick access to Windows settings",
+  "готовые исправления по разделам": "ready-made fixes by section",
+  "другие компьютеры по IP": "other computers by IP",
+  "здоровье, место, проверка": "health, space, check",
+  "коды ошибок и что делать": "error codes and what to do",
+  "идёт проверка": "checking",
+  "нет проверки": "not checked yet",
+  "очередь печати, драйверы": "print queue, drivers",
+  "проверка, оценка, обслуживание": "check, score, maintenance",
+  "установка и обновление": "install and update",
+  "Готово, всё в порядке": "Done, all good",
+  "Готово, есть замечания": "Done, with warnings",
+  "Есть ошибки, смотрите журнал": "Errors, see the log",
+  "Остановлено": "Stopped",
+  "Выполнено": "Completed",
+  "Восстановление": "Recovery",
+  "Перейти": "Switch",
+  "Подробнее": "Learn more",
+  "Показать все": "Show all",
+  "Свернуть": "Collapse",
+  "Скрыть": "Hide",
+  "Проверено:": "Checked:",
+  "Всё в порядке: проверок": "All good, checks:",
+  "Проверок": "Checks",
+  "тема оформления и прочее": "theme and more",
+  "автопроверка по расписанию": "scheduled automatic check",
+  "проверить новую версию": "check for a new version",
+  "сворачивать в область уведомлений": "minimize to the notification area",
+  "добавить в меню «Пуск»": "add to the Start menu",
+  "результаты проверки в буфер обмена": "check results to the clipboard",
+  "в файл на рабочий стол": "to a file on the desktop",
+  "присылать оценку ПК в чат": "send the PC score to a chat",
+  "документы, фото, рабочий стол": "documents, photos, desktop",
+  "сохранить драйверы этого ПК": "save this PC’s drivers",
+  "перенос данных на другой ПК": "move data to another PC",
+  "сохранить текущее состояние системы": "save the current system state",
+  "установить нужный набор": "install a basic set",
+  "обновить всё установленное": "update everything installed",
+  "характеристики компьютера": "computer specifications",
+  "карточка ПК для учёта": "PC card for records",
+  "меню восстановления Windows": "Windows recovery menu",
+  "переустановка Windows по сети": "reinstall Windows over the network",
+  "Отчёты": "Reports",
+  "Резервные копии": "Backups",
+  "Откат изменений": "Undo changes",
+  "Программы": "Apps",
+  "Мастера: решение проблем": "Wizards: fixing problems",
+  "Выберите действие:": "Choose an action:",
+  "Развернуть": "Maximize",
+  "Закрыть": "Close",
+  "Уменьшить": "Restore",
+  "Убрать окно вниз, на панель задач": "Move the window down to the taskbar",
+  "Развернуть окно на весь экран": "Expand the window to full screen",
+  "Закрыть окно": "Close the window",
+  "Фон": "Background",
+  "Туманность": "Nebula",
+  "Строгий": "Plain",
+  "Windows сейчас загружается за": "Windows currently starts in",
+  "с.": "s.",
+  "замедляет включение на": "slows startup by",
+  "Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.": "Programs that noticeably slow down startup are listed first, with how many seconds they add.",
+  "Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.": "Windows shows how much each program slows startup only with administrator rights.",
+  "Windows не замечала программ, которые заметно замедляют включение.": "Windows has not noticed programs that noticeably slow down startup.",
+  "Отчёт о батарее": "Battery report",
+  "Батарея сильно изношена": "Battery is badly worn",
+  "Батарея заметно изношена": "Battery is noticeably worn",
+  "Батарея в порядке": "Battery is fine",
+  "Обновить базы": "Update databases",
+  "Исправить DNS": "Fix DNS",
+  "Сбросить сеть": "Reset network",
+  "Включить службы": "Enable services",
+  "Исправить пояс": "Fix time zone",
+  "Установить winget": "Install winget",
+  "Глубокая починка": "Deep repair",
+  "Пошагово: разбор причин, драйверы, службы и восстановление файлов Windows. Каждый шаг объяснён в журнале.": "Step by step: cause analysis, drivers, services and Windows file repair. Each step is explained in the log.",
+  "Показать ошибки": "Show errors",
+  "Были синие экраны": "There were blue screens",
+  "ПК выключали кнопкой питания": "The PC was turned off with the power button",
+  "Выполняется:": "Running:",
+  "без изменений": "no change for",
+  "мин.": "min",
+  "это нормально, не останавливайте": "this is normal, do not stop it",
+  "Пауза в журнале:": "Pause in the log:",
+  "Не останавливайте задачу, она продолжится сама.": "Do not stop the task, it will continue on its own.",
+  "Задача работает, просто давно не писала в журнал.": "The task is working, it just has not written to the log for a while.",
+  "DISM проверяет файлы Windows. На 55-65 % он часто думает 10-20 минут, это нормально.": "DISM is checking Windows files. At 55-65 % it often thinks for 10-20 minutes, this is normal.",
+  "SFC проверяет системные файлы, это может занять 10-20 минут.": "SFC is checking system files, this can take 10-20 minutes.",
+  "Проверка диска идёт долго на больших дисках, это нормально.": "Disk check takes long on large disks, this is normal.",
+  "Идёт загрузка или установка программ, скорость зависит от интернета.": "Programs are downloading or installing, speed depends on the internet.",
+  "Защитник Windows проверяет файлы, это может занять несколько минут.": "Windows Defender is scanning files, this can take a few minutes.",
+  "Свернуть результаты проверки. Снова открыть: кнопка «Результаты» на главной или новая проверка.": "Collapse the check results. To open them again: the “Results” button on the Overview or a new check.",
+  "Итог исправлений": "Repair summary",
+  "Итог": "Summary",
+  "Что было, что исправлено и что осталось.": "What was wrong, what was fixed and what is left.",
+  "Оценка компьютера": "Computer score",
+  "освободилось": "freed",
+  "свободно сейчас": "free now",
+  "Свободно на диске": "Free on disk",
+  "Запуск Windows сейчас занимает": "Windows currently takes",
+  "с. После перезагрузки Supernova покажет, стал ли он быстрее.": "s to start. After a restart Supernova will show whether it got faster.",
+  "Запуск Windows": "Windows startup",
+  "с": "s",
+  "Исправлено": "Fixed",
+  "Осталось": "Left",
+  "Замечаний не было.": "There were no issues.",
+  "Что делать дальше: перезагрузите компьютер и проверьте ещё раз. Если не помогло, откройте «Что-то не работает» или отправьте этот отчёт мастеру.": "What next: restart the computer and check again. If that does not help, open “Something is wrong” or send this report to a technician.",
+  "Всё, что Supernova умеет исправлять сама, исправлено. Перезагрузите компьютер, чтобы изменения вступили в силу.": "Everything Supernova can fix by itself is fixed. Restart the computer for the changes to take effect.",
+  "Сохранено на рабочий стол": "Saved to the desktop",
+  "Windows запускается быстрее:": "Windows starts faster:",
+  "Как в Windows": "Same as Windows",
+  "меняется сразу, Supernova перезапустится за пару секунд": "changes at once, Supernova restarts in a couple of seconds",
+  "В меню «Пуск» Supernova ещё называется Syswell. Переименовать ярлыки? Windows попросит разрешение.": "In the Start menu Supernova is still called Syswell. Rename the shortcuts? Windows will ask for permission.",
+  "Новое имя Supernova": "New name: Supernova",
+  "Добро пожаловать в Supernova": "Welcome to Supernova",
+  "Supernova проверяет и чинит Windows простыми кнопками. Сначала выберите режим. Простой: большие кнопки и только безопасные действия. Pro: все инструменты для мастера. Режим можно поменять в любой момент.": "Supernova checks and repairs Windows with simple buttons. First choose a mode. Simple: big buttons and only safe actions. Pro: every tool for a technician. You can switch the mode at any time.",
+  "Главное меню": "Main menu",
+  "Слева четыре раздела: Обзор, Диагностика, Инструменты и Журнал. Если открыть Журнал и нажать на него ещё раз, вы вернётесь туда, где были.": "On the left there are four sections: Overview, Diagnostics, Tools and Log. If you open the Log and click it again, you return to where you were.",
+  "Быстрые действия": "Quick actions",
+  "Частые дела в один клик: очистка диска, проверка сети, обновления и восстановление. Перед изменениями Supernova сохраняет копию, чтобы всё можно было вернуть.": "Common tasks in one click: disk cleanup, network check, updates and restore. Before any change Supernova saves a copy so everything can be undone.",
+  "Не знаете, где нужная кнопка? Напишите слово, например «принтер» или «интернет». Поиск открывается и сочетанием Ctrl+K.": "Not sure where a button is? Type a word such as “printer” or “internet”. Search also opens with Ctrl+K.",
+  "Шестерёнка справа вверху открывает настройки: тема, фон, цветные или обычные значки, уведомления, обновления и безопасность.": "The gear at the top right opens settings: theme, background, coloured or plain icons, notifications, updates and security.",
+  "Что происходит сейчас": "What is happening now",
+  "Внизу видно, что Supernova делает прямо сейчас. Программа обновляется сама, а обучение можно пройти снова в «Помощь и FAQ».": "The bottom bar shows what Supernova is doing right now. The app updates itself, and you can take this tour again in “Help and FAQ”.",
+  "живая туманность или строгий неподвижный фон": "live nebula or a plain still background"
  },
  "kk": {
+  "Значки": "Белгілер",
+  "цветные по смыслу или обычные, одного цвета": "мағынасы бойынша түрлі түсті немесе қарапайым, бір түсті",
+  "Цветные": "Түрлі түсті",
+  "Обычные": "Қарапайым",
+  "Что исправить": "Нені түзету керек",
+  "Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.": "Бағдарлама әкімші құқығынсыз іске қосылған: тексерулер қолжетімді, ал көптеген түзетулер (SFC, DISM, жаңартулар мен желіні қалпына келтіру) қолжетімсіз. Оң жақтағы батырманы басыңыз.",
+  "Администратор: доступны все функции": "Әкімші: барлық мүмкіндік қолжетімді",
+  "Обычный пользователь: часть функций недоступна": "Қарапайым пайдаланушы: кейбір мүмкіндіктер қолжетімсіз",
+   "Проверка": "Тексеру",
+  "Ремонт": "Жөндеу",
+  "Система и другое": "Жүйе және басқа",
+  "Поиск инструментов": "Құралдарды іздеу",
+  "Компьютеры": "Компьютерлер",
+  "Обслужить": "Қызмет көрсету",
+  "Логин": "Логин",
+  "Пароль": "Құпиясөз",
+  "Установить программы": "Бағдарламаларды орнату",
+  "Учётные записи учеников": "Оқушылардың тіркелгілері",
+  "Обслуживать одновременно": "Бір уақытта қызмет көрсету",
+  "Сообщение на экран": "Экранға хабарлама",
+  "День недели": "Апта күні",
+  "Время": "Уақыт",
+  "Текст ошибки": "Қате мәтіні",
+  "Поиск": "Іздеу",
+  "Для кого": "Кімге",
+  "Каталог": "Каталог",
+  "Драйверы": "Драйверлер",
   "Режим: простой": "Режим: қарапайым",
   "Перейти в режим Pro": "Pro режиміне өту",
   "Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы.": "Қарапайым режим: үлкен түймелер және тек қауіпсіз әрекеттер. Pro режимі: бағдарламаның барлық құралдары.",
@@ -1330,11 +1623,11 @@ $script:LangJson = @'
   "Отчёт для мастера": "Шеберге арналған есеп",
   "всё о компьютере в одном файле": "компьютер туралы бәрі бір файлда",
   "Отменить изменения": "Өзгерістерді болдырмау",
-  "всё, что Syswell сделал сегодня": "Syswell бүгін жасағанның бәрі",
+  "всё, что Supernova сделала сегодня": "Supernova бүгін жасағанның бәрі",
   "Перезагрузить": "Қайта жүктеу",
   "решает много мелких проблем": "көптеген ұсақ мәселелерді шешеді",
   "Режим Pro": "Pro режимі",
-  "Все инструменты Syswell. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже.": "Syswell-дің барлық құралдары. Жүйені тексеру үшін «Жылдам диагностика» түймесін басыңыз: нәтижелер төменде шығады.",
+  "Все инструменты Supernova. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже.": "Supernova-дің барлық құралдары. Жүйені тексеру үшін «Жылдам диагностика» түймесін басыңыз: нәтижелер төменде шығады.",
   "Система": "Жүйе",
   "Процессор и память": "Процессор және жад",
   "Системный диск": "Жүйелік диск",
@@ -1376,7 +1669,7 @@ $script:LangJson = @'
   "все через winget": "барлығы winget арқылы",
   "Проверка раз в неделю": "Аптасына бір рет тексеру",
   "включить или выключить": "қосу немесе өшіру",
-  "Обновление Syswell": "Syswell жаңартуы",
+  "Обновление Supernova": "Supernova жаңартуы",
   "есть ли новая версия": "жаңа нұсқа бар ма",
   "Копировать отчёт": "Есепті көшіру",
   "результаты в буфер обмена": "нәтижелер алмасу буферіне",
@@ -1511,7 +1804,7 @@ $script:LangJson = @'
   "Что делать": "Не істеу керек",
   "Вставьте сюда текст ошибки или вывод команды:": "Қате мәтінін немесе команда нәтижесін осында қойыңыз:",
   "Найти коды и подсказки": "Кодтар мен кеңестерді табу",
-  "Этот компьютер становится главным. На каждом ПК Syswell установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями).": "Бұл компьютер басты болады. Әр ДК-да Syswell өзі орнатылып, жүйені тексереді, табылғанды түзетеді, драйверлер мен бағдарламаларды орнатады, басып шығаруды жөндейді, дискілерді тексеріп, есепті осында жібереді. Сыныпқа, кеңсеге немесе бүкіл мектепке (жүздеген ДК, топтап кезекпен) жарайды.",
+  "Этот компьютер становится главным. На каждом ПК Supernova установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями).": "Бұл компьютер басты болады. Әр ДК-да Supernova өзі орнатылып, жүйені тексереді, табылғанды түзетеді, драйверлер мен бағдарламаларды орнатады, басып шығаруды жөндейді, дискілерді тексеріп, есепті осында жібереді. Сыныпқа, кеңсеге немесе бүкіл мектепке (жүздеген ДК, топтап кезекпен) жарайды.",
   "1. Компьютеры находятся автоматически при открытии раздела. Чтобы разделить их по кабинетам, напишите в начале строки название группы с двоеточием, например: «Кабинет 12: 192.168.1.10-40».": "1. Бөлім ашылғанда компьютерлер өздігінен табылады. Оларды кабинеттерге бөлу үшін жол басына топ атауын қос нүктемен жазыңыз, мысалы: «Кабинет 12: 192.168.1.10-40».",
   "Обслужить:": "Қызмет көрсету:",
   "Искать снова": "Қайта іздеу",
@@ -1532,12 +1825,12 @@ $script:LangJson = @'
   "Обслуживать одновременно не больше": "Бір уақытта ең көбі",
   "ПК (остальные ждут своей очереди)": "ДК қызмет көрсету (қалғандары кезек күтеді)",
   "Запустить обслуживание": "Қызмет көрсетуді бастау",
-  "Установить / обновить Syswell на всех ПК": "Барлық ДК-ға Syswell орнату / жаңарту",
-  "Копирует этот Syswell.exe в C:\\Program Files\\Syswell на каждом ПК и добавляет ярлык в меню «Пуск».": "Осы Syswell.exe файлын әр ДК-дағы C:\\Program Files\\Syswell қалтасына көшіріп, «Бастау» мәзіріне белгіше қосады.",
+  "Установить / обновить Supernova на всех ПК": "Барлық ДК-ға Supernova орнату / жаңарту",
+  "Копирует этот Supernova.exe в C:\\Program Files\\Supernova на каждом ПК и добавляет ярлык в меню «Пуск».": "Осы Supernova.exe файлын әр ДК-дағы C:\\Program Files\\Supernova қалтасына көшіріп, «Бастау» мәзіріне белгіше қосады.",
   "Папка с отчётами": "Есептер қалтасы",
   "Сводка": "Жиынтық",
   "Инвентаризация (Excel)": "Түгендеу (Excel)",
-  "4. Расписание: Syswell сам откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен).": "4. Кесте: Syswell осы ДК-да өзі ашылып, компьютерлерге осы баптаулармен қызмет көрсетеді (бұл ДК қосулы және Windows-қа кіру орындалған болуы керек).",
+  "4. Расписание: Supernova сама откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен).": "4. Кесте: Supernova осы ДК-да өзі ашылып, компьютерлерге осы баптаулармен қызмет көрсетеді (бұл ДК қосулы және Windows-қа кіру орындалған болуы керек).",
   "Понедельник": "Дүйсенбі",
   "Вторник": "Сейсенбі",
   "Среда": "Сәрсенбі",
@@ -1553,7 +1846,7 @@ $script:LangJson = @'
   "Закончит": "Аяқталады",
   "Оценка": "Баға",
   "Отчёт": "Есеп",
-  "Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Syswell с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут.": "Жолды екі рет басу сол ДК есебін ашады. Әр ДК-да экран бұрышында Syswell терезесі кезең мен қалған уақытты көрсетеді, пайдаланушы жұмысын жалғастыра алады. Бір ДК-ға толық қызмет көрсету 20-60 минут алады.",
+  "Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Supernova с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут.": "Жолды екі рет басу сол ДК есебін ашады. Әр ДК-да экран бұрышында Supernova терезесі кезең мен қалған уақытты көрсетеді, пайдаланушы жұмысын жалғастыра алады. Бір ДК-ға толық қызмет көрсету 20-60 минут алады.",
   "Выберите команду в списке и нажмите «Запустить» - она откроется так же, как из окна «Выполнить». Команды со значками &lt;...&gt; требуют подстановки своих значений: их можно только скопировать.": "Тізімнен команданы таңдап, «Іске қосу» түймесін басыңыз - ол «Орындау» терезесіндегідей ашылады. &lt;...&gt; белгілері бар командаларға өз мәндеріңізді қою керек: оларды тек көшіруге болады.",
   "Команда или описание": "Команда немесе сипаттама",
   "Команда": "Команда",
@@ -1592,7 +1885,7 @@ $script:LangJson = @'
   "ярлыки и автообновление": "белгішелер және автожаңарту",
   "Ученический режим: убрать с рабочего стола и из загрузок учётных записей": "Оқушы режимі: тіркелгілердің жұмыс үстелі мен жүктеулерін тазалау",
   "ученик*, student*": "ученик*, student*",
-  "Имена учётных записей через запятую, можно со звёздочкой. Файлы не удаляются сразу: 14 дней они хранятся в C:\\ProgramData\\Syswell\\cleaned на каждом ПК.": "Тіркелгі атаулары үтір арқылы, жұлдызшамен болады. Файлдар бірден жойылмайды: әр ДК-да 14 күн C:\\ProgramData\\Syswell\\cleaned қалтасында сақталады.",
+  "Имена учётных записей через запятую, можно со звёздочкой. Файлы не удаляются сразу: 14 дней они хранятся в C:\\ProgramData\\Supernova\\cleaned на каждом ПК.": "Тіркелгі атаулары үтір арқылы, жұлдызшамен болады. Файлдар бірден жойылмайды: әр ДК-да 14 күн C:\\ProgramData\\Supernova\\cleaned қалтасында сақталады.",
   "Поставить принтер своего кабинета (строки «Группа = IP принтера» или «Группа = \\\\сервер\\принтер», «* = ...» для всех)": "Өз кабинетінің принтерін орнату (жолдар «Топ = принтер IP» немесе «Топ = \\\\сервер\\принтер», барлығына «* = ...»)",
   "Кабинет 12 = 192.168.1.200": "Кабинет 12 = 192.168.1.200",
   "Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):": "Жылдам командалар (кестеде белгіленген ДК, әйтпесе таңдалған топ):",
@@ -1605,7 +1898,7 @@ $script:LangJson = @'
   "Отчёт для руководства (PDF)": "Басшылыққа есеп (PDF)",
   "Одна страница для директора: сколько ПК в порядке, что сломано и что нужно купить или заменить.": "Директорға бір бет: қанша ДК жақсы, не бұзылған және нені сатып алу не ауыстыру керек.",
   "Принимать сообщения о проблемах от ПК": "ДК-дан ақаулар туралы хабарларды қабылдау",
-  "На каждом ПК в значке Syswell у часов появится «Сообщить о проблеме». Сообщение со снимком экрана придёт сюда и в Telegram.": "Әр ДК-да сағат жанындағы Syswell белгісінде «Ақау туралы хабарлау» пайда болады. Скриншоты бар хабар осында және Telegram-ға келеді.",
+  "На каждом ПК в значке Supernova у часов появится «Сообщить о проблеме». Сообщение со снимком экрана придёт сюда и в Telegram.": "Әр ДК-да сағат жанындағы Supernova белгісінде «Ақау туралы хабарлау» пайда болады. Скриншоты бар хабар осында және Telegram-ға келеді.",
   "Сообщения о проблемах": "Ақаулар туралы хабарлар",
   "Восстановление при загрузке": "Жүктелу кезінде қалпына келтіру",
   "если Windows не запускается": "Windows іске қосылмаса",
@@ -1617,7 +1910,7 @@ $script:LangJson = @'
   "тормозит, нет интернета, принтер...": "баяу, интернет жоқ, принтер...",
   "Настройки": "Баптаулар",
   "тема, язык, стресс-тест, подпись": "тақырып, тіл, стресс-тест, қолтаңба",
-  "Выберите, что случилось. Syswell пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "Не болғанын таңдаңыз. Syswell қарапайымнан күрделіге қарай қадаммен жүріп, әр қадамнан кейін көмектесті ме деп сұрайды.",
+  "Выберите, что случилось. Supernova пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "Не болғанын таңдаңыз. Supernova қарапайымнан күрделіге қарай қадаммен жүріп, әр қадамнан кейін көмектесті ме деп сұрайды.",
   "Просто перезагрузить компьютер": "Компьютерді қайта іске қосу",
   "Дополнительно": "Қосымша",
   "Не работает «Пуск» или Магазин": "«Бастау» немесе Дүкен істемейді",
@@ -1628,7 +1921,7 @@ $script:LangJson = @'
   "Отмена": "Болдырмау",
   "Тема, язык, анимация, крупный шрифт": "Тақырып, тіл, анимация, ірі қаріп",
   "Что нового": "Не жаңа",
-  "Syswell обновлён": "Syswell жаңартылды",
+  "Supernova обновлена": "Supernova жаңартылды",
   "Очистить диск": "Дискіні тазалау",
   "Проверить диск": "Дискіні тексеру",
   "Проверить память": "Жадты тексеру",
@@ -1648,16 +1941,16 @@ $script:LangJson = @'
   "Проверено повторно: исправлено": "Қайта тексерілді: түзетілді",
   "из": "/",
   "Не исправилось:": "Түзетілмеді:",
-  "Новая версия Syswell": "Syswell жаңа нұсқасы",
+  "Новая версия Supernova": "Supernova жаңа нұсқасы",
   "не запустилась, поэтому возвращена прошлая версия": "іске қосылмады, сондықтан алдыңғы нұсқа қайтарылды:",
-  "Эту версию Syswell больше предлагать не будет, дождитесь следующей.": "Syswell бұл нұсқаны енді ұсынбайды, келесісін күтіңіз.",
+  "Эту версию Supernova больше предлагать не будет, дождитесь следующей.": "Supernova бұл нұсқаны енді ұсынбайды, келесісін күтіңіз.",
   "Обновление отменено": "Жаңарту болдырылмады",
   "1. Сохранить перед переустановкой": "1. Қайта орнату алдында сақтау",
   "2. Вернуть после переустановки": "2. Қайта орнатудан кейін қайтару",
   "Будут добавлены драйверы и сети Wi-Fi, файлы вернутся в папки пользователя (более новые файлы не перезаписываются).": "Драйверлер мен Wi-Fi желілері қосылады, файлдар пайдаланушы қалталарына қайтады (жаңарақ файлдар қайта жазылмайды).",
-  "В этой папке нет копии Syswell. Выберите папку Syswell-Переезд-...": "Бұл қалтада Syswell көшірмесі жоқ. Syswell-Переезд-... қалтасын таңдаңыз.",
+  "В этой папке нет копии Supernova. Выберите папку Supernova-Переезд-...": "Бұл қалтада Supernova көшірмесі жоқ. Supernova-Переезд-... қалтасын таңдаңыз.",
   "Вернуть всё": "Барлығын қайтару",
-  "Выберите папку с копией Syswell (Syswell-Переезд-...).": "Syswell көшірмесі бар қалтаны таңдаңыз (Syswell-Переезд-...).",
+  "Выберите папку с копией Supernova (Supernova-Переезд-...).": "Supernova көшірмесі бар қалтаны таңдаңыз (Supernova-Переезд-...).",
   "Выберите, куда сохранить копию.": "Көшірмені қайда сақтау керектігін таңдаңыз.",
   "Выбрать...": "Таңдау...",
   "ГБ": "ГБ",
@@ -1666,17 +1959,17 @@ $script:LangJson = @'
   "Дублировать такие предупреждения в Telegram (если он настроен)": "Бұл ескертулерді Telegram-ға да жіберу (бапталған болса)",
   "Ключ Windows из копии будет показан в журнале.": "Көшірмедегі Windows кілті журналда көрсетіледі.",
   "Копия будет на системном диске C:. При переустановке Windows его обычно очищают, и копия пропадёт. Сохранить всё равно?": "Көшірме C: жүйелік дискісінде болады. Windows қайта орнатылғанда ол әдетте тазаланады, көшірме жоғалады. Бәрібір сақтау керек пе?",
-  "Копия не найдена. Подключите флешку или диск с папкой Syswell-Переезд-... и нажмите «Другая папка...».": "Көшірме табылмады. Syswell-Переезд-... қалтасы бар флешканы немесе дискіні қосып, «Басқа қалта...» батырмасын басыңыз.",
+  "Копия не найдена. Подключите флешку или диск с папкой Supernova-Переезд-... и нажмите «Другая папка...».": "Көшірме табылмады. Supernova-Переезд-... қалтасы бар флешканы немесе дискіні қосып, «Басқа қалта...» батырмасын басыңыз.",
   "Куда сохранить копию": "Көшірмені қайда сақтау",
   "Куда сохранить:": "Қайда сақтау:",
   "Один файл со всем о ПК: модель и серийный номер, процессор, память по слотам, диски и их износ, мониторы, Windows и ключ, сеть и MAC, батарея, принтеры, сертификаты ЭЦП. Файл появится на Рабочем столе, его можно распечатать.": "ДК туралы бәрі бір файлда: модель мен сериялық нөмір, процессор, слоттар бойынша жад, дискілер мен олардың тозуы, мониторлар, Windows пен кілт, желі мен MAC, батарея, принтерлер, ЭЦҚ сертификаттары. Файл Жұмыс үстелінде пайда болады, оны басып шығаруға болады.",
   "Отметьте хотя бы один пункт.": "Кемінде бір тармақты белгілеңіз.",
   "Отмеченные папки занимают": "Белгіленген қалталардың көлемі",
   "Ошибка:": "Қате:",
-  "Папка с копией Syswell-Переезд-...": "Syswell-Переезд-... көшірмесі бар қалта",
+  "Папка с копией Supernova-Переезд-...": "Supernova-Переезд-... көшірмесі бар қалта",
   "Папки пользователя:": "Пайдаланушы қалталары:",
   "Паспорт компьютера": "Компьютер паспорты",
-  "Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Syswell и верните всё одной кнопкой.": "Қайта орнату алдында маңыздының бәрін флешкаға немесе басқа дискіге сақтаңыз. Қайта орнатқаннан кейін Syswell-ді іске қосып, бәрін бір батырмамен қайтарыңыз.",
+  "Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Supernova и верните всё одной кнопкой.": "Қайта орнату алдында маңыздының бәрін флешкаға немесе басқа дискіге сақтаңыз. Қайта орнатқаннан кейін Supernova-ді іске қосып, бәрін бір батырмамен қайтарыңыз.",
   "Переезд": "Көшу",
   "Переезд на новую Windows": "Жаңа Windows-қа көшу",
   "Переезд: возврат": "Көшу: қайтару",
@@ -1713,26 +2006,26 @@ $script:LangJson = @'
   "Помощь и FAQ": "Көмек және FAQ",
   "О программе": "Бағдарлама туралы",
   "С чего начать?": "Неден бастау керек?",
-  "Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Syswell проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.": "Үлкен жасыл «Компьютерді тексеру» батырмасын басыңыз. Бір минутта Syswell дискілерді, жадты, интернетті, жаңартулар мен қызметтерді тексеріп, 100-ден баға көрсетеді. Тексеру ештеңені өзгертпейді.",
+  "Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Supernova проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.": "Үлкен жасыл «Компьютерді тексеру» батырмасын басыңыз. Бір минутта Supernova дискілерді, жадты, интернетті, жаңартулар мен қызметтерді тексеріп, 100-ден баға көрсетеді. Тексеру ештеңені өзгертпейді.",
   "Что значат цвета?": "Түстер нені білдіреді?",
   "Зелёный - всё в порядке. Оранжевый - замечание, стоит посмотреть. Красный - проблема. Рядом с проблемой есть кнопка, которая её исправляет, а «Исправить всё» исправит всё по очереди.": "Жасыл - бәрі дұрыс. Қызғылт сары - ескерту, қарап шыққан жөн. Қызыл - мәселе. Мәселенің жанында оны түзететін батырма бар, ал «Барлығын түзету» бәрін кезекпен түзетеді.",
   "Это безопасно? Можно ли отменить?": "Бұл қауіпсіз бе? Болдырмауға бола ма?",
-  "Перед изменениями Syswell создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Syswell сначала спрашивает.": "Өзгерістер алдында Syswell Windows қалпына келтіру нүктесін жасайды. Соңғы әрекетті «Бұл әрекетті болдырмау» батырмасымен, ал күндегі барлық өзгерістерді «Өзгерістерді болдырмау» тақтасымен қайтаруға болады. Қауіпті әрекеттер алдында (бағдарламаларды жою, қайта іске қосу) Syswell әрқашан сұрайды.",
+  "Перед изменениями Supernova создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Supernova сначала спрашивает.": "Өзгерістер алдында Supernova Windows қалпына келтіру нүктесін жасайды. Соңғы әрекетті «Бұл әрекетті болдырмау» батырмасымен, ал күндегі барлық өзгерістерді «Өзгерістерді болдырмау» тақтасымен қайтаруға болады. Қауіпті әрекеттер алдында (бағдарламаларды жою, қайта іске қосу) Supernova әрқашан сұрайды.",
   "Что делать, если что-то не работает?": "Бір нәрсе жұмыс істемесе не істеу керек?",
-  "Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Syswell пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "«Бір нәрсе жұмыс істемейді» батырмасын басып, не болғанын таңдаңыз: баяулайды, интернет жоқ, басып шығармайды, көк экран. Syswell қарапайымнан күрделіге қарай қадаммен жүріп, әр қадамнан кейін көмектесті ме деп сұрайды.",
+  "Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Supernova пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.": "«Бір нәрсе жұмыс істемейді» батырмасын басып, не болғанын таңдаңыз: баяулайды, интернет жоқ, басып шығармайды, көк экран. Supernova қарапайымнан күрделіге қарай қадаммен жүріп, әр қадамнан кейін көмектесті ме деп сұрайды.",
   "Чем простой режим отличается от Pro?": "Қарапайым режимнің Pro-дан айырмашылығы неде?",
   "В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть и обслуживание ПК, программы, реестр, «Переезд», паспорт компьютера. Переключаются они кнопкой внизу меню.": "Қарапайым режимде тек үлкен батырмалар мен қауіпсіз әрекеттер бар. Pro барлық құралдарды ашады: дискілер, принтерлер, желі және ДК қызметі, бағдарламалар, тізілім, «Көшу», компьютер паспорты. Мәзірдің төменгі жағындағы батырмамен ауыстырылады.",
   "Зачем права администратора?": "Әкімші құқықтары не үшін керек?",
-  "Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Syswell сам попросит их, когда они понадобятся.": "Компьютерді оларсыз тексеруге болады. Windows түзетулері (SFC, DISM, желі мен жаңартуларды қалпына келтіру) әкімші құқықтарын талап етеді: қажет болғанда Syswell оларды өзі сұрайды.",
+  "Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Supernova сама попросит их, когда они понадобятся.": "Компьютерді оларсыз тексеруге болады. Windows түзетулері (SFC, DISM, желі мен жаңартуларды қалпына келтіру) әкімші құқықтарын талап етеді: қажет болғанда Supernova оларды өзі сұрайды.",
   "Как обновляется программа?": "Бағдарлама қалай жаңартылады?",
-  "Syswell проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Syswell вернёт прошлую.": "Syswell іске қосылғанда жаңартуларды тексеріп, оларды өзі орнатады. Әр жаңарту қолтаңбаланған, сондықтан оны ауыстыру мүмкін емес. Жаңа нұсқа іске қосылмаса, Syswell алдыңғысын қайтарады.",
+  "Supernova проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Supernova вернёт прошлую.": "Supernova іске қосылғанда жаңартуларды тексеріп, оларды өзі орнатады. Әр жаңарту қолтаңбаланған, сондықтан оны ауыстыру мүмкін емес. Жаңа нұсқа іске қосылмаса, Supernova алдыңғысын қайтарады.",
   "Как переустановить Windows и ничего не потерять?": "Windows-ты ештеңе жоғалтпай қалай қайта орнатуға болады?",
-  "В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Syswell и нажмите «Вернуть всё».": "Pro режимінде «Көшу» бөлімін ашып, «Сақтау» батырмасын басыңыз және флешканы немесе басқа дискіні таңдаңыз. Қайта орнатқаннан кейін Syswell-ді іске қосып, «Барлығын қайтару» батырмасын басыңыз.",
+  "В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Supernova и нажмите «Вернуть всё».": "Pro режимінде «Көшу» бөлімін ашып, «Сақтау» батырмасын басыңыз және флешканы немесе басқа дискіні таңдаңыз. Қайта орнатқаннан кейін Supernova-ді іске қосып, «Барлығын қайтару» батырмасын басыңыз.",
   "Где журнал и как сообщить об ошибке?": "Журнал қайда және қатені қалай хабарлауға болады?",
   "Внизу окна - журнал. Кнопка «Сообщить об ошибке» соберёт сведения для мастера, «Папка журналов» откроет все журналы.": "Терезенің төменгі жағында - журнал. «Қате туралы хабарлау» батырмасы шебер үшін мәліметтер жинайды, «Журналдар қалтасы» барлық журналдарды ашады.",
   "Кто сделал эту программу?": "Бұл бағдарламаны кім жасады?",
-  "Syswell создал Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.": "Syswell-ді Альберт Краснов жасады: Windows 10 және 11-ді тексеру мен жөндеуге арналған бағдарлама, қарапайым адам жиі кездесетін мәселелерді өзі шеше алсын, ал шебер көп компьютерге бірден қызмет көрсете алсын деп.",
-  "Сбросить все настройки Syswell (тема, уведомления, Telegram, сеть)? Программа перезапустится.": "Syswell-дің барлық баптауларын (тақырып, хабарламалар, Telegram, желі) қалпына келтіру керек пе? Бағдарлама қайта іске қосылады.",
+  "Supernova создала Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.": "Supernova-ді Альберт Краснов жасады: Windows 10 және 11-ді тексеру мен жөндеуге арналған бағдарлама, қарапайым адам жиі кездесетін мәселелерді өзі шеше алсын, ал шебер көп компьютерге бірден қызмет көрсете алсын деп.",
+  "Сбросить все настройки Supernova (тема, уведомления, Telegram, сеть)? Программа перезапустится.": "Supernova-дің барлық баптауларын (тақырып, хабарламалар, Telegram, желі) қалпына келтіру керек пе? Бағдарлама қайта іске қосылады.",
   "Сброс настроек": "Баптауларды қалпына келтіру",
   "Дождитесь окончания текущей задачи, потом перезапустите программу.": "Ағымдағы тапсырманың аяқталуын күтіп, содан кейін бағдарламаны қайта іске қосыңыз.",
   "Тема": "Тақырып",
@@ -1743,7 +2036,7 @@ $script:LangJson = @'
   "Анимация «паутина»": "«Өрмек» анимациясы",
   "журнал и окна-вопросы с живым фоном": "журнал мен сұрақ терезелері тірі фонмен",
   "Озвучивать результаты": "Нәтижелерді дауыстап оқу",
-  "Syswell прочитает итог вслух": "Syswell қорытындыны дауыстап оқиды",
+  "Supernova прочитает итог вслух": "Supernova қорытындыны дауыстап оқиды",
   "При запуске открывать": "Іске қосылғанда ашу",
   "простой режим, Pro или как в прошлый раз": "қарапайым режим, Pro немесе өткен жолғыдай",
   "Простой": "Қарапайым",
@@ -1759,31 +2052,31 @@ $script:LangJson = @'
   "Настроить...": "Баптау...",
   "Ставить обновления автоматически": "Жаңартуларды автоматты түрде орнату",
   "проверка при запуске, каждое обновление подписано": "іске қосылғанда тексеріледі, әр жаңарту қолтаңбаланған",
-  "если новая версия не запустится, Syswell вернёт прошлую": "жаңа нұсқа іске қосылмаса, Syswell алдыңғысын қайтарады",
+  "если новая версия не запустится, Supernova вернёт прошлую": "жаңа нұсқа іске қосылмаса, Supernova алдыңғысын қайтарады",
   "Проверить сейчас": "Қазір тексеру",
   "Что нового в этой версии": "Бұл нұсқада не жаңа",
   "Показать": "Көрсету",
   "Точка восстановления перед изменениями": "Өзгерістер алдында қалпына келтіру нүктесі",
   "в простом режиме создаётся всегда": "қарапайым режимде әрқашан жасалады",
-  "Отменить все изменения Syswell за сегодня": "Syswell-дің бүгінгі барлық өзгерістерін болдырмау",
+  "Отменить все изменения Supernova за сегодня": "Supernova-дің бүгінгі барлық өзгерістерін болдырмау",
   "вернёт настройки, которые программа меняла сегодня": "бағдарлама бүгін өзгерткен баптауларды қайтарады",
   "Отменить": "Болдырмау",
-  "Опасные действия (удаление программ, перезагрузка) Syswell всегда сначала спрашивает.": "Қауіпті әрекеттер алдында (бағдарламаларды жою, қайта іске қосу) Syswell әрқашан алдымен сұрайды.",
+  "Опасные действия (удаление программ, перезагрузка) Supernova всегда сначала спрашивает.": "Қауіпті әрекеттер алдында (бағдарламаларды жою, қайта іске қосу) Supernova әрқашан алдымен сұрайды.",
   "Резервные копии реестра": "Тізілімнің сақтық көшірмелері",
-  "Папка настроек Syswell": "Syswell баптаулар қалтасы",
+  "Папка настроек Supernova": "Supernova баптаулар қалтасы",
   "Сбросить все настройки": "Барлық баптауларды қалпына келтіру",
   "тема, уведомления, Telegram и сеть вернутся к начальным": "тақырып, хабарламалар, Telegram және желі бастапқы күйге оралады",
   "Сбросить...": "Қалпына келтіру...",
   "нагрузка на процессор, память, видеокарту и диск с наблюдением за температурой": "температураны бақылай отырып процессорға, жадқа, бейнекартаға және дискіге жүктеме",
-  "чтобы Windows и антивирусы доверяли Syswell в вашей сети": "Windows пен антивирустар сіздің желіңізде Syswell-ге сенуі үшін",
+  "чтобы Windows и антивирусы доверяли Supernova в вашей сети": "Windows пен антивирустар сіздің желіңізде Supernova-ге сенуі үшін",
   "Пройти обучение снова": "Оқытуды қайта өту",
   "Проверка и ремонт Windows 10 и 11: для обычных пользователей и для мастеров, которые обслуживают много компьютеров.": "Windows 10 және 11-ді тексеру және жөндеу: қарапайым пайдаланушылар мен көп компьютерге қызмет көрсететін шеберлер үшін.",
   "Автор: Альберт Краснов": "Авторы: Альберт Краснов",
   "Страница программы": "Бағдарлама беті",
   "Перезапустить сейчас": "Қазір қайта іске қосу",
   "Тема, шрифт и анимация применятся после перезапуска программы.": "Тақырып, қаріп және анимация бағдарлама қайта іске қосылғаннан кейін қолданылады.",
-  "Главная кнопка. За минуту Syswell проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.": "Басты батырма. Бір минутта Syswell дискілерді, жадты, интернет пен жаңартуларды тексеріп, 100-ден баға көрсетеді. Тексеру ештеңені өзгертпейді.",
-  "Выберите, что случилось: тормозит, нет интернета, не печатает. Syswell пойдёт по шагам от простого к сложному и спросит, помогло ли.": "Не болғанын таңдаңыз: баяулайды, интернет жоқ, басып шығармайды. Syswell қарапайымнан күрделіге қарай қадаммен жүріп, көмектесті ме деп сұрайды.",
+  "Главная кнопка. За минуту Supernova проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.": "Басты батырма. Бір минутта Supernova дискілерді, жадты, интернет пен жаңартуларды тексеріп, 100-ден баға көрсетеді. Тексеру ештеңені өзгертпейді.",
+  "Выберите, что случилось: тормозит, нет интернета, не печатает. Supernova пойдёт по шагам от простого к сложному и спросит, помогло ли.": "Не болғанын таңдаңыз: баяулайды, интернет жоқ, басып шығармайды. Supernova қарапайымнан күрделіге қарай қадаммен жүріп, көмектесті ме деп сұрайды.",
   "Журнал": "Журнал",
   "Здесь видно, что программа делает прямо сейчас. Если что-то пошло не так, кнопка «Сообщить об ошибке» соберёт сведения для мастера.": "Мұнда бағдарламаның дәл қазір не істеп жатқаны көрінеді. Бір нәрсе дұрыс болмаса, «Қате туралы хабарлау» батырмасы шебер үшін мәліметтер жинайды.",
   "Простой режим и Pro": "Қарапайым режим және Pro",
@@ -1791,7 +2084,7 @@ $script:LangJson = @'
   "Язык программы": "Бағдарлама тілі",
   "Тема, уведомления, обновления и безопасность. Значки «?» и «⚙» справа вверху открывают помощь и настройки с любой страницы.": "Тақырып, хабарламалар, жаңартулар және қауіпсіздік. Оң жақ жоғарғы «?» және «⚙» белгілері кез келген беттен көмек пен баптауларды ашады.",
   "Версия и обновления": "Нұсқа және жаңартулар",
-  "Syswell обновляется сам при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Syswell іске қосылғанда өзі жаңартылады. Нұсқадағы жаңалықтар баптауларда, «Жаңартулар» бөлімінде. Оқытуды «Көмек және FAQ» бөлімінде қайта өтуге болады.",
+  "Supernova обновляется сама при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Supernova іске қосылғанда өзі жаңартылады. Нұсқадағы жаңалықтар баптауларда, «Жаңартулар» бөлімінде. Оқытуды «Көмек және FAQ» бөлімінде қайта өтуге болады.",
   "Пропустить": "Өткізіп жіберу",
   "Далее": "Келесі",
   "Назад": "Артқа",
@@ -1812,16 +2105,16 @@ $script:LangJson = @'
   "Значок «⚙» справа вверху открывает настройки: тема, уведомления, обновления и безопасность. Значок «?» рядом - помощь и ответы на частые вопросы.": "Оң жақ жоғарғы «⚙» белгісі баптауларды ашады: тақырып, хабарламалар, жаңартулар және қауіпсіздік. Жанындағы «?» белгісі - көмек және жиі қойылатын сұрақтарға жауаптар.",
   "Здесь можно переключить язык: русский, казахский или английский. Язык меняется сразу.": "Мұнда тілді ауыстыруға болады: орыс, қазақ немесе ағылшын. Тіл бірден ауысады.",
   "Казахский и английский языки снова работают, а переключаются теперь сразу, без перезапуска программы.": "Қазақ және ағылшын тілдері қайта жұмыс істейді, енді тіл бағдарламаны қайта іске қоспай бірден ауысады.",
-  "«Что-то не работает»: Syswell выполняет все исправления подряд, без вопросов после каждого шага, и в конце показывает, стало ли лучше.": "«Бір нәрсе жұмыс істемейді»: Syswell барлық түзетулерді әр қадамнан кейін сұрамай қатарынан орындап, соңында жақсарды ма, соны көрсетеді.",
+  "«Что-то не работает»: Supernova выполняет все исправления подряд, без вопросов после каждого шага, и в конце показывает, стало ли лучше.": "«Бір нәрсе жұмыс істемейді»: Supernova барлық түзетулерді әр қадамнан кейін сұрамай қатарынан орындап, соңында жақсарды ма, соны көрсетеді.",
   "Обучение при первом запуске предлагает выбрать режим и показывает сетевое обслуживание.": "Алғашқы іске қосылғандағы оқыту режимді таңдауды ұсынады және желілік қызмет көрсетуді көрсетеді.",
   "Настройки и помощь - значками справа вверху. Все окна в едином стиле: чёрный фон и «паутина».": "Баптаулар мен көмек - оң жақ жоғарғы белгілерде. Барлық терезелер бір стильде: қара фон және «өрмек».",
   "Исправлены кракозябры в журнале у команд Windows (время, сеть, диски) и съехавшая вёрстка в отчёте.": "Журналдағы Windows командаларының (уақыт, желі, дискілер) бұзылған мәтіні және есептегі бұзылған беттеу түзетілді.",
   "Настройки и помощь (FAQ) в одном окне: тема, уведомления, обновления, безопасность и режим при запуске.": "Баптаулар мен көмек (FAQ) бір терезеде: тақырып, хабарламалар, жаңартулар, қауіпсіздік және іске қосу режимі.",
   "Переключение между простым режимом и Pro теперь мгновенное, без перезапуска программы.": "Қарапайым режим мен Pro арасында ауысу енді бағдарламаны қайта іске қоспай бірден орындалады.",
   "Права администратора запрашиваются только когда действие действительно их требует.": "Әкімші құқықтары тек әрекетке шынымен қажет болғанда сұралады.",
-  "Syswell запускается быстрее: служебные части больше не собираются заново при каждом запуске.": "Syswell жылдамырақ іске қосылады: қызметтік бөліктер әр іске қосылғанда қайта жиналмайды.",
-  "Если новая версия не запустится, Syswell сам вернёт прошлую.": "Жаңа нұсқа іске қосылмаса, Syswell алдыңғысын өзі қайтарады.",
-  "После исправления Syswell сам проверяет ещё раз, помогло ли.": "Түзетуден кейін Syswell көмектесті ме, соны өзі қайта тексереді.",
+  "Supernova запускается быстрее: служебные части больше не собираются заново при каждом запуске.": "Supernova жылдамырақ іске қосылады: қызметтік бөліктер әр іске қосылғанда қайта жиналмайды.",
+  "Если новая версия не запустится, Supernova сама вернёт прошлую.": "Жаңа нұсқа іске қосылмаса, Supernova алдыңғысын өзі қайтарады.",
+  "После исправления Supernova сама проверяет ещё раз, помогло ли.": "Түзетуден кейін Supernova көмектесті ме, соны өзі қайта тексереді.",
   "Рядом с найденной проблемой - кнопка, которая её исправляет.": "Табылған мәселенің жанында оны түзететін батырма бар.",
   "Pro: редактор реестра с резервной копией перед каждым изменением.": "Pro: әр өзгеріс алдында сақтық көшірме жасайтын тізілім редакторы.",
   "Окно «Что нового» после каждого обновления.": "Әр жаңартудан кейін «Не жаңа» терезесі.",
@@ -1857,15 +2150,15 @@ $script:LangJson = @'
   "Срок действия ЭЦП": "ЭЦҚ жарамдылық мерзімі",
   "Ставить на все ПК при обслуживании сети": "Желіге қызмет көрсеткенде барлық ДК-ге орнату",
   "Убрать": "Алып тастау",
-  "Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Syswell предупредит за 30 дней значком у часов и при проверке.": "Кілт файлы (.p12) құпия сөзбен қорғалған, сондықтан оның мерзімін сізсіз білу мүмкін емес. «Жарамды мерзімі» күнін NCALayer-ден немесе pki.gov.kz сайтынан қарап, бір рет енгізіңіз: Syswell 30 күн бұрын сағат жанындағы белгішемен және тексеру кезінде ескертеді.",
+  "Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Supernova предупредит за 30 дней значком у часов и при проверке.": "Кілт файлы (.p12) құпия сөзбен қорғалған, сондықтан оның мерзімін сізсіз білу мүмкін емес. «Жарамды мерзімі» күнін NCALayer-ден немесе pki.gov.kz сайтынан қарап, бір рет енгізіңіз: Supernova 30 күн бұрын сағат жанындағы белгішемен және тексеру кезінде ескертеді.",
   "Чей ключ (необязательно)": "Кімнің кілті (міндетті емес)",
   "Чей ключ:": "Кімнің кілті:",
   "ЭЦП, NCALayer и eGov": "ЭЦҚ, NCALayer және eGov",
   "действует до": "жарамды мерзімі",
   "дн.": "күн",
-  "Срок ЭЦП: Syswell предупредит за 30 дней, что ключ скоро истечёт (значок у часов и быстрая проверка).": "ЭЦҚ мерзімі: Syswell кілттің мерзімі бітетінін 30 күн бұрын ескертеді (сағат жанындағы белгіше және жылдам тексеру).",
+  "Срок ЭЦП: Supernova предупредит за 30 дней, что ключ скоро истечёт (значок у часов и быстрая проверка).": "ЭЦҚ мерзімі: Supernova кілттің мерзімі бітетінін 30 күн бұрын ескертеді (сағат жанындағы белгіше және жылдам тексеру).",
   "Часовой пояс Казахстана UTC+5: проверка и исправление одной кнопкой, в том числе при починке ЭЦП.": "Қазақстанның UTC+5 уақыт белдеуі: бір батырмамен тексеру және түзету, ЭЦҚ жөндеу кезінде де.",
-  "Если NCALayer не работает, Syswell подскажет запасной способ: подпись через QR-код в eGov Mobile. В справочнике ошибок новый раздел «Казахстан».": "NCALayer жұмыс істемесе, Syswell қосалқы тәсілді ұсынады: eGov Mobile-дағы QR-код арқылы қол қою. Қателер анықтамалығында жаңа «Қазақстан» бөлімі.",
+  "Если NCALayer не работает, Supernova подскажет запасной способ: подпись через QR-код в eGov Mobile. В справочнике ошибок новый раздел «Казахстан».": "NCALayer жұмыс істемесе, Supernova қосалқы тәсілді ұсынады: eGov Mobile-дағы QR-код арқылы қол қою. Қателер анықтамалығында жаңа «Қазақстан» бөлімі.",
   "Квадратики вместо казахских букв: проверка и исправление раскладки и шрифтов.": "Қазақ әріптерінің орнына шаршылар: пернетақта орналасуы мен қаріптерді тексеру және түзету.",
   "BitLocker": "BitLocker",
   "шифрование дисков и ключ восстановления": "дискілерді шифрлау және қалпына келтіру кілті",
@@ -1890,7 +2183,7 @@ $script:LangJson = @'
   "Снять ещё раз": "Қайта түсіру",
   "Сохранить на Рабочий стол": "Жұмыс үстеліне сақтау",
   "Убрать рекламу и мусор Windows": "Windows жарнамасы мен қоқысын алып тастау",
-  "Syswell удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».": "Syswell алдын ала орнатылған ойындар мен жарнамалық қолданбаларды жояды, жарнама мен кеңестерді өшіреді. Алдымен қалпына келтіру нүктесі жасалады, барлығын «Бүгінгі өзгерістерді болдырмау» батырмасымен қайтаруға болады.",
+  "Supernova удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».": "Supernova алдын ала орнатылған ойындар мен жарнамалық қолданбаларды жояды, жарнама мен кеңестерді өшіреді. Алдымен қалпына келтіру нүктесі жасалады, барлығын «Бүгінгі өзгерістерді болдырмау» батырмасымен қайтаруға болады.",
   "Игры и рекламные приложения, реклама в «Пуске», Проводнике и на экране блокировки": "Ойындар мен жарнамалық қолданбалар, «Іске қосу», Explorer және құлыптау экранындағы жарнама",
   "Советы, подсказки и «Давайте завершим настройку»": "Кеңестер, ескертулер және «Баптауды аяқтайық»",
   "Copilot (помощник Microsoft с ИИ)": "Copilot (Microsoft-тың ЖИ көмекшісі)",
@@ -1908,7 +2201,176 @@ $script:LangJson = @'
   "список всех программ, отметить и удалить": "барлық бағдарламалар тізімі, белгілеп жою",
   "Чистый реестр": "Тізілімді тазалау",
   "убрать записи уже удалённых программ, с копией": "жойылған бағдарламалардың жазбаларын көшірмемен алып тастау",
-  "Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.": "Уақытша файлдар жойылды, бірақ орын әлі де аз: «Дискіні тазалау» батырмасын басып, үлкен файлдарды немесе керек емес бағдарламаларды жойыңыз."
+  "Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.": "Уақытша файлдар жойылды, бірақ орын әлі де аз: «Дискіні тазалау» батырмасын басып, үлкен файлдарды немесе керек емес бағдарламаларды жойыңыз.",
+  "Большие кнопки и только безопасные действия.": "Үлкен батырмалар және тек қауіпсіз әрекеттер.",
+  "Все инструменты и расширенная защита системы": "Барлық құралдар және жүйені кеңейтілген қорғау",
+  "Все разделы Supernova. Нажмите на плитку, чтобы открыть.": "Supernova-дің барлық бөлімдері. Ашу үшін тақтаны басыңыз.",
+  "Всё работает отлично": "Бәрі керемет жұмыс істейді",
+  "Вчера": "Кеше",
+  "Сегодня": "Бүгін",
+  "Диагностика": "Диагностика",
+  "Диагностика и все инструменты Pro": "Диагностика және барлық Pro құралдары",
+  "Диск C:": "C: дискі",
+  "Добрый день": "Қайырлы күн",
+  "Доброе утро": "Қайырлы таң",
+  "Добрый вечер": "Қайырлы кеш",
+  "Доброй ночи": "Қайырлы түн",
+  "Есть что улучшить": "Жақсартатын нәрселер бар",
+  "Журнал →": "Журнал →",
+  "Идёт проверка...": "Тексеру жүріп жатыр...",
+  "Инструмент": "Құрал",
+  "Медленно": "Баяу",
+  "Нет сети": "Желі жоқ",
+  "Ничего не найдено": "Ештеңе табылмады",
+  "Нужно исправить": "Түзету керек",
+  "Обзор": "Шолу",
+  "Откройте результаты, там есть кнопки «Исправить».": "Нәтижелерді ашыңыз, онда «Түзету» батырмалары бар.",
+  "Память": "Жад",
+  "Подробнее →": "Толығырақ →",
+  "Поиск инструментов...": "Құралдарды іздеу...",
+  "Пока пусто. Здесь появятся проверки и исправления.": "Әзірге бос. Мұнда тексерулер мен түзетулер шығады.",
+  "Показать результаты": "Нәтижелерді көрсету",
+  "Последние действия": "Соңғы әрекеттер",
+  "Последняя проверка:": "Соңғы тексеру:",
+  "Проблем:": "Мәселелер:",
+  "замечаний:": "ескертулер:",
+  "Проверим компьютер?": "Компьютерді тексерейік пе?",
+  "Проверка сети": "Желіні тексеру",
+  "Проверка системы завершена": "Жүйені тексеру аяқталды",
+  "Простой режим": "Қарапайым режим",
+  "Процессор": "Процессор",
+  "Расширенная защита системы": "Жүйені кеңейтілген қорғау",
+  "Система в порядке. Есть мелкие замечания:": "Жүйе жақсы. Ұсақ ескертулер:",
+  "Система в порядке. Можете продолжать работу.": "Жүйе жақсы. Жұмысты жалғастыра беріңіз.",
+  "Состояние системы": "Жүйе күйі",
+  "Стабильно": "Тұрақты",
+  "Центр управления системой": "Жүйені басқару орталығы",
+  "Что программа делает прямо сейчас и что сделала раньше.": "Бағдарлама қазір не істеп жатыр және бұрын не істеді.",
+  "Это займёт около минуты. Программа только смотрит и ничего не меняет.": "Бұл шамамен бір минут алады. Бағдарлама тек қарайды, ештеңені өзгертпейді.",
+  "быстрый запуск настроек Windows": "Windows баптауларын жылдам ашу",
+  "готовые исправления по разделам": "бөлімдер бойынша дайын түзетулер",
+  "другие компьютеры по IP": "IP бойынша басқа компьютерлер",
+  "здоровье, место, проверка": "күйі, орын, тексеру",
+  "коды ошибок и что делать": "қате кодтары және не істеу керек",
+  "идёт проверка": "тексерілуде",
+  "нет проверки": "тексерілмеген",
+  "очередь печати, драйверы": "басып шығару кезегі, драйверлер",
+  "проверка, оценка, обслуживание": "тексеру, баға, қызмет көрсету",
+  "установка и обновление": "орнату және жаңарту",
+  "Готово, всё в порядке": "Дайын, бәрі жақсы",
+  "Готово, есть замечания": "Дайын, ескертулер бар",
+  "Есть ошибки, смотрите журнал": "Қателер бар, журналды қараңыз",
+  "Остановлено": "Тоқтатылды",
+  "Выполнено": "Орындалды",
+  "Восстановление": "Қалпына келтіру",
+  "Перейти": "Ауысу",
+  "Подробнее": "Толығырақ",
+  "Показать все": "Барлығын көрсету",
+  "Свернуть": "Жию",
+  "Скрыть": "Жасыру",
+  "Проверено:": "Тексерілді:",
+  "Всё в порядке: проверок": "Бәрі дұрыс, тексеріс:",
+  "Проверок": "Тексеріс",
+  "тема оформления и прочее": "тақырып және басқалар",
+  "автопроверка по расписанию": "кесте бойынша автотексеру",
+  "проверить новую версию": "жаңа нұсқаны тексеру",
+  "сворачивать в область уведомлений": "хабарландыру аймағына жию",
+  "добавить в меню «Пуск»": "«Бастау» мәзіріне қосу",
+  "результаты проверки в буфер обмена": "тексеру нәтижелерін алмасу буферіне",
+  "в файл на рабочий стол": "жұмыс үстеліндегі файлға",
+  "присылать оценку ПК в чат": "ДК бағасын чатқа жіберу",
+  "документы, фото, рабочий стол": "құжаттар, фото, жұмыс үстелі",
+  "сохранить драйверы этого ПК": "осы ДК драйверлерін сақтау",
+  "перенос данных на другой ПК": "деректерді басқа ДК-ға көшіру",
+  "сохранить текущее состояние системы": "жүйенің қазіргі күйін сақтау",
+  "установить нужный набор": "қажетті жиынтықты орнату",
+  "обновить всё установленное": "орнатылғанның бәрін жаңарту",
+  "характеристики компьютера": "компьютер сипаттамалары",
+  "карточка ПК для учёта": "есепке арналған ДК картасы",
+  "меню восстановления Windows": "Windows қалпына келтіру мәзірі",
+  "переустановка Windows по сети": "Windows-ты желі арқылы қайта орнату",
+  "Отчёты": "Есептер",
+  "Резервные копии": "Сақтық көшірмелер",
+  "Откат изменений": "Өзгерістерді қайтару",
+  "Программы": "Бағдарламалар",
+  "Мастера: решение проблем": "Шеберлер: мәселелерді шешу",
+  "Выберите действие:": "Әрекетті таңдаңыз:",
+  "Развернуть": "Үлкейту",
+  "Закрыть": "Жабу",
+  "Уменьшить": "Кішірейту",
+  "Убрать окно вниз, на панель задач": "Терезені тапсырмалар тақтасына жасыру",
+  "Развернуть окно на весь экран": "Терезені толық экранға жаю",
+  "Закрыть окно": "Терезені жабу",
+  "Фон": "Фон",
+  "Туманность": "Тұмандық",
+  "Строгий": "Қатаң",
+  "Windows сейчас загружается за": "Windows қазір жүктеледі:",
+  "с.": "с.",
+  "замедляет включение на": "іске қосуды баяулатады:",
+  "Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.": "Іске қосуды байқалатындай баяулататын бағдарламалар бірінші тұр, қанша секунд екені жазылған.",
+  "Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.": "Әр бағдарламаның баяулатуын Windows тек әкімші құқығымен көрсетеді.",
+  "Windows не замечала программ, которые заметно замедляют включение.": "Windows іске қосуды баяулататын бағдарламаларды байқамады.",
+  "Отчёт о батарее": "Батарея есебі",
+  "Батарея сильно изношена": "Батарея қатты тозған",
+  "Батарея заметно изношена": "Батарея байқалатындай тозған",
+  "Батарея в порядке": "Батарея жақсы",
+  "Обновить базы": "Базаларды жаңарту",
+  "Исправить DNS": "DNS түзету",
+  "Сбросить сеть": "Желіні қалпына келтіру",
+  "Включить службы": "Қызметтерді қосу",
+  "Исправить пояс": "Белдеуді түзету",
+  "Установить winget": "winget орнату",
+  "Глубокая починка": "Терең жөндеу",
+  "Пошагово: разбор причин, драйверы, службы и восстановление файлов Windows. Каждый шаг объяснён в журнале.": "Қадамдап: себептерді талдау, драйверлер, қызметтер және Windows файлдарын қалпына келтіру. Әр қадам журналда түсіндіріледі.",
+  "Показать ошибки": "Қателерді көрсету",
+  "Были синие экраны": "Көк экрандар болды",
+  "ПК выключали кнопкой питания": "ДК қуат түймесімен өшірілді",
+  "Выполняется:": "Орындалуда:",
+  "без изменений": "өзгеріссіз",
+  "мин.": "мин.",
+  "это нормально, не останавливайте": "бұл қалыпты, тоқтатпаңыз",
+  "Пауза в журнале:": "Журналдағы үзіліс:",
+  "Не останавливайте задачу, она продолжится сама.": "Тапсырманы тоқтатпаңыз, ол өзі жалғасады.",
+  "Задача работает, просто давно не писала в журнал.": "Тапсырма жұмыс істеп тұр, тек журналға біраз уақыт жазбады.",
+  "DISM проверяет файлы Windows. На 55-65 % он часто думает 10-20 минут, это нормально.": "DISM Windows файлдарын тексеруде. 55-65 % кезінде ол жиі 10-20 минут ойланады, бұл қалыпты.",
+  "SFC проверяет системные файлы, это может занять 10-20 минут.": "SFC жүйелік файлдарды тексеруде, бұл 10-20 минутқа созылуы мүмкін.",
+  "Проверка диска идёт долго на больших дисках, это нормально.": "Үлкен дискілерде тексеру ұзаққа созылады, бұл қалыпты.",
+  "Идёт загрузка или установка программ, скорость зависит от интернета.": "Бағдарламалар жүктелуде немесе орнатылуда, жылдамдық интернетке байланысты.",
+  "Защитник Windows проверяет файлы, это может занять несколько минут.": "Windows Defender файлдарды тексеруде, бұл бірнеше минутқа созылуы мүмкін.",
+  "Свернуть результаты проверки. Снова открыть: кнопка «Результаты» на главной или новая проверка.": "Тексеру нәтижелерін жию. Қайта ашу: басты беттегі «Нәтижелер» түймесі немесе жаңа тексеру.",
+  "Итог исправлений": "Түзету қорытындысы",
+  "Итог": "Қорытынды",
+  "Что было, что исправлено и что осталось.": "Не болды, не түзелді және не қалды.",
+  "Оценка компьютера": "Компьютер бағасы",
+  "освободилось": "босатылды",
+  "свободно сейчас": "қазір бос",
+  "Свободно на диске": "Дискіде бос",
+  "Запуск Windows сейчас занимает": "Windows қазір іске қосылады",
+  "с. После перезагрузки Supernova покажет, стал ли он быстрее.": "с ішінде. Қайта жүктелгеннен кейін Supernova жылдамырақ болғанын көрсетеді.",
+  "Запуск Windows": "Windows іске қосылуы",
+  "с": "с",
+  "Исправлено": "Түзелді",
+  "Осталось": "Қалды",
+  "Замечаний не было.": "Ескертулер болған жоқ.",
+  "Что делать дальше: перезагрузите компьютер и проверьте ещё раз. Если не помогло, откройте «Что-то не работает» или отправьте этот отчёт мастеру.": "Әрі қарай: компьютерді қайта жүктеп, қайта тексеріңіз. Көмектеспесе, «Бірдеңе істемейді» бөлімін ашыңыз немесе осы есепті шеберге жіберіңіз.",
+  "Всё, что Supernova умеет исправлять сама, исправлено. Перезагрузите компьютер, чтобы изменения вступили в силу.": "Supernova өзі түзете алатынның бәрі түзелді. Өзгерістер күшіне енуі үшін компьютерді қайта жүктеңіз.",
+  "Сохранено на рабочий стол": "Жұмыс үстеліне сақталды",
+  "Windows запускается быстрее:": "Windows жылдамырақ іске қосылады:",
+  "Как в Windows": "Windows сияқты",
+  "меняется сразу, Supernova перезапустится за пару секунд": "бірден өзгереді, Supernova бірнеше секундта қайта іске қосылады",
+  "В меню «Пуск» Supernova ещё называется Syswell. Переименовать ярлыки? Windows попросит разрешение.": "«Бастау» мәзірінде Supernova әлі Syswell деп аталады. Жарлықтардың атын өзгертейік пе? Windows рұқсат сұрайды.",
+  "Новое имя Supernova": "Жаңа атауы: Supernova",
+  "Добро пожаловать в Supernova": "Supernova-ға қош келдіңіз",
+  "Supernova проверяет и чинит Windows простыми кнопками. Сначала выберите режим. Простой: большие кнопки и только безопасные действия. Pro: все инструменты для мастера. Режим можно поменять в любой момент.": "Supernova Windows-ты қарапайым түймелермен тексеріп, жөндейді. Алдымен режимді таңдаңыз. Қарапайым: үлкен түймелер және тек қауіпсіз әрекеттер. Pro: шеберге арналған барлық құралдар. Режимді кез келген уақытта ауыстыруға болады.",
+  "Главное меню": "Басты мәзір",
+  "Слева четыре раздела: Обзор, Диагностика, Инструменты и Журнал. Если открыть Журнал и нажать на него ещё раз, вы вернётесь туда, где были.": "Сол жақта төрт бөлім бар: Шолу, Диагностика, Құралдар және Журнал. Журналды ашып, оны қайта бассаңыз, бұрынғы бетке ораласыз.",
+  "Быстрые действия": "Жылдам әрекеттер",
+  "Частые дела в один клик: очистка диска, проверка сети, обновления и восстановление. Перед изменениями Supernova сохраняет копию, чтобы всё можно было вернуть.": "Жиі істелетін істер бір басумен: дискіні тазалау, желіні тексеру, жаңартулар және қалпына келтіру. Өзгеріс алдында Supernova көшірме сақтайды, сондықтан бәрін қайтаруға болады.",
+  "Не знаете, где нужная кнопка? Напишите слово, например «принтер» или «интернет». Поиск открывается и сочетанием Ctrl+K.": "Керекті түйме қайда екенін білмейсіз бе? «принтер» немесе «интернет» сияқты сөз жазыңыз. Іздеу Ctrl+K арқылы да ашылады.",
+  "Шестерёнка справа вверху открывает настройки: тема, фон, цветные или обычные значки, уведомления, обновления и безопасность.": "Оң жақ жоғарыдағы тісті дөңгелек баптауларды ашады: тақырып, фон, түрлі түсті немесе қарапайым белгішелер, хабарландырулар, жаңартулар және қауіпсіздік.",
+  "Что происходит сейчас": "Қазір не болып жатыр",
+  "Внизу видно, что Supernova делает прямо сейчас. Программа обновляется сама, а обучение можно пройти снова в «Помощь и FAQ».": "Төменгі жолақта Supernova дәл қазір не істеп жатқаны көрінеді. Бағдарлама өзін өзі жаңартады, ал оқытуды «Көмек және FAQ» бөлімінен қайта өтуге болады.",
+  "живая туманность или строгий неподвижный фон": "тірі тұмандық немесе қозғалмайтын қатаң фон"
  },
  "actions_en": {
   "net-diag": [
@@ -2124,8 +2586,8 @@ $script:LangJson = @'
    "Stops the print service, deletes stuck jobs of all printers and starts the service again. Deleted documents must be printed again."
   ],
   "undo-today": [
-   "Undo all Syswell changes made today",
-   "Returns Windows to the state before the first change Syswell made today (by a restore point). The PC restarts. Documents, photos and other personal files are not affected, but programs installed today may disappear."
+   "Undo all Supernova changes made today",
+   "Returns Windows to the state before the first change Supernova made today (by a restore point). The PC restarts. Documents, photos and other personal files are not affected, but programs installed today may disappear."
   ],
   "reboot-now": [
    "Restart the computer now",
@@ -2374,8 +2836,8 @@ $script:LangJson = @'
    "Басып шығару қызметін тоқтатып, барлық принтерлердің тұрып қалған тапсырмаларын жойып, қызметті қайта іске қосады. Жойылған құжаттарды қайта басып шығару керек."
   ],
   "undo-today": [
-   "Syswell бүгін жасаған барлық өзгерістерді болдырмау",
-   "Windows-ты Syswell бүгін жасаған алғашқы өзгеріске дейінгі күйге қайтарады (қалпына келтіру нүктесі бойынша). Компьютер қайта жүктеледі. Құжаттар, фото және басқа жеке файлдар өзгермейді, бірақ бүгін орнатылған бағдарламалар жоғалуы мүмкін."
+   "Supernova бүгін жасаған барлық өзгерістерді болдырмау",
+   "Windows-ты Supernova бүгін жасаған алғашқы өзгеріске дейінгі күйге қайтарады (қалпына келтіру нүктесі бойынша). Компьютер қайта жүктеледі. Құжаттар, фото және басқа жеке файлдар өзгермейді, бірақ бүгін орнатылған бағдарламалар жоғалуы мүмкін."
   ],
   "reboot-now": [
    "Компьютерді қазір қайта жүктеу",
@@ -2412,35 +2874,100 @@ $script:LangJson = @'
  }
 }
 '@
-# Меню восстановления и сборщик флешки (CP866, base64 в Syswell.dat)
+# Меню восстановления и сборщик флешки (CP866, base64 в Supernova.dat)
 $script:RecoveryCmdB64 = (Get-SwAsset 'RecoveryCmdB64')
 $script:MakeUsbB64 = (Get-SwAsset 'MakeUsbB64')
 $script:PxeCs = (Get-SwAsset 'PxeCs')
 $script:WebCs = (Get-SwAsset 'WebCs')
 $script:WhatsNew = @'
+## 3.1.1
+Убрали фон Mica: разница с «Строгим» была почти незаметна. Осталось два фона — «Туманность» и «Строгий». Если был выбран Mica, теперь будет «Строгий».
+Одна-две внезапные перезагрузки за неделю теперь показываются серым «к сведению», а не оранжевым предупреждением в «Что исправить». Оранжевым — только если их 3 и больше.
+Исправлен разбор списка доступных обновлений winget: на новых версиях winget список больше не выходит пустым. Когда обновлять нечего, пишем «Доступных обновлений нет», а не ошибку.
+
+## 3.1.0
+Новый дизайн. Два фона на выбор в Настройках > Фон: живая «Туманность» и «Строгий» неподвижный.
+Значки плиток по умолчанию обычные, спокойные, одного цвета. Цветные включаются в Настройках > Значки.
+На главной список «Что исправить» и анимированное кольцо оценки.
+Переключатель «Простой | Pro» и название раздела в шапке, инструменты Pro разбиты на группы.
+Страница «Сеть»: каждый шаг в своей карточке, кнопка запуска всегда видна.
+Поддержка режима высокой контрастности Windows, видимая рамка фокуса для клавиатуры, подписи для экранного диктора.
+Плашка про права администратора переведена на казахский и английский.
+
+## 3.0.9
+Проверка показывает износ батареи ноутбука: сколько осталось от заводской ёмкости.
+В «Автозагрузке» видно, на сколько секунд каждая программа замедляет включение Windows, такие программы стоят первыми.
+
+## 3.0.8
+Кнопки у замечаний проверки называются по делу: «Исправить DNS», «Сбросить сеть», «Обновить базы», «Показать ошибки». «Исправить» больше не стоит там, где чинить нечего.
+Если исправление не помогло, появляется кнопка «Глубокая починка»: разбор причин ошибок, драйверы, службы и восстановление файлов Windows, каждый шаг объяснён в журнале.
+«Показать ошибки» сначала даёт сводку: какие источники пишут больше всего ошибок и что это значит, а безвредные (DistributedCOM, Schannel) помечены.
+«Много ошибок в журнале»: вместо «Исправить» кнопка «Показать ошибки», она открывает журнал со списком ошибок, без ложного «исправлено 0 из 1».
+Внезапные перезагрузки считаются точнее: выключения кнопкой питания не считаются сбоем, синие экраны показаны отдельно, у каждой перезагрузки написана причина.
+
+## 3.0.7
+Если задача долго не пишет в журнал (DISM на 55-65 %, SFC, проверка диска), внизу видно, сколько минут прошло без изменений, и объяснение, что это нормально.
+
+## 3.0.6
+Portable-версия для флешки: Supernova_Portable.exe хранит настройки, журналы и кэш в папке Supernova_Data рядом с собой. На чужих компьютерах ничего не остаётся.
+
+## 3.0.5
+Поля ввода пароля и выпадающие списки теперь тёмные, в стиле стекла, вместо белых.
+Выпадающий список открывается в тёмной панели с тонкой полосой прокрутки.
+
+## 3.0.4
+Результаты проверки можно свернуть кнопкой «Свернуть». Снова открыть: кнопка «Результаты» на главной.
+Полоса прокрутки тонкая и в цвет темы вместо белой.
+
+## 3.0.3
+Тема меняется сразу: Supernova перезапускается за пару секунд и снова открывает настройки. Новая тема «Как в Windows».
+После «Исправить всё» понятный итог: что исправлено, что осталось и что делать дальше. Отчёт можно сохранить и отправить мастеру.
+«До и после»: оценка компьютера, сколько места освободилось на диске, а после перезагрузки стал ли запуск Windows быстрее.
+
+## 3.0.2
+В меню «Пуск» и в «Приложениях» старое имя Syswell меняется на Supernova (Windows один раз попросит разрешение).
+Установщик теперь называется setup_supernova.exe и убирает старую установку Syswell.
+Обучение покажется один раз и тем, кто уже пользовался Syswell.
+Настройки (тема, фон, язык) надёжнее сохраняются и не сбрасываются.
+
+## 3.0.1
+Новое обучение из 9 шагов: что где находится в Supernova, на русском, казахском и английском. Пройти снова можно в «Помощь и FAQ».
+Значки можно сделать обычными, одного спокойного цвета: настройки > «Общие» > «Значки».
+«Строгий» фон теперь сразу меняет все открытые окна, а не только главное.
+
+## 3.0.0
+Программа теперь называется Supernova (Supernova Engine, Advanced System Optimization & Repair): новое имя, новый значок-искра и новый файл Supernova.exe. Настройки, ярлыки, значок у часов и задания по расписанию переезжают сами.
+Новый дизайн в стиле «стекло»: полупрозрачные карточки, светящееся кольцо с оценкой компьютера и живые показатели процессора, памяти, диска и сети.
+Живой фон «Туманность» или строгий неподвижный фон, в тёмной и светлой теме: настройки > «Общие» > «Фон».
+Слева четыре раздела: «Обзор», «Диагностика», «Инструменты» и «Журнал». Поиск инструментов вверху окна: начните печатать или нажмите Ctrl+K.
+Плитки окрашены по смыслу: сеть, защита и копии, обслуживание, устройства, проверки. Меню групп и все окна программы в том же стиле.
+Результаты диагностики сворачиваются: видны только замечания, остальное по кнопке «Показать все».
+Свои кнопки окна (свернуть, развернуть, закрыть) с подсказками; фон окна идёт до самого верха.
+Чёткий текст на любом мониторе, в том числе когда у мониторов разный масштаб.
+
 ## 2.2.2
-Новая версия Syswell ставится сразу при запуске, а не при следующем.
+Новая версия Supernova ставится сразу при запуске, а не при следующем.
 Кнопка «Обновить» в окне проверки сразу ставит новую версию.
 «Остановить» срабатывает сразу, даже во время DISM, SFC и CHKDSK. «Полное обслуживание» продолжается само после перезапуска с правами администратора.
 
 ## 2.2.1
-Syswell запускается быстрее.
-«Исправить всё»: отчёт «исправлено N из M» считает только то, что Syswell умеет чинить сам. Мало места на диске: сначала удаляются временные файлы, а если места всё ещё мало, Syswell подскажет, что делать.
+Supernova запускается быстрее.
+«Исправить всё»: отчёт «исправлено N из M» считает только то, что Supernova умеет чинить сам. Мало места на диске: сначала удаляются временные файлы, а если места всё ещё мало, Supernova подскажет, что делать.
 Службы обновления Windows, BITS и Установщик больше не считаются проблемой, когда они остановлены: они запускаются сами, когда нужны.
-Замер скорости интернета снова работает: если один сервер не отвечает, Syswell пробует другой.
+Замер скорости интернета снова работает: если один сервер не отвечает, Supernova пробует другой.
 Pro → «Программы»: «Удалить программы» (полный список, как в Windows) и «Чистый реестр» с копией для отката.
 У каждой задачи видно, сколько процентов сделано: от 0 до 100.
 
 ## 2.2.0
-BitLocker: Syswell показывает, зашифрованы ли диски, и сохраняет ключ восстановления. Ключ можно записать в «Паспорт компьютера», а при обслуживании сети ключи собираются только на главном ПК.
+BitLocker: Supernova показывает, зашифрованы ли диски, и сохраняет ключ восстановления. Ключ можно записать в «Паспорт компьютера», а при обслуживании сети ключи собираются только на главном ПК.
 «Вернуть браузер как было» для Chrome, Edge и Яндекс Браузера: убирает чужие стартовые страницы, поиск и расширения не из магазина. Закладки и пароли остаются.
 Pro: снимок экрана выбранного ПК в сети, в веб-панели и через Telegram-бота (после PIN-кода). Пользователь видит уведомление.
 «Реклама и мусор Windows»: убирает предустановленные игры, рекламу в «Пуске» и советы, по желанию Copilot и Recall. Всё возвращается кнопкой «Отменить изменения за сегодня».
 
 ## 2.1.2
-Срок ЭЦП: Syswell предупредит за 30 дней, что ключ скоро истечёт (значок у часов и быстрая проверка).
+Срок ЭЦП: Supernova предупредит за 30 дней, что ключ скоро истечёт (значок у часов и быстрая проверка).
 Часовой пояс Казахстана UTC+5: проверка и исправление одной кнопкой, в том числе при починке ЭЦП.
-Если NCALayer не работает, Syswell подскажет запасной способ: подпись через QR-код в eGov Mobile. В справочнике ошибок новый раздел «Казахстан».
+Если NCALayer не работает, Supernova подскажет запасной способ: подпись через QR-код в eGov Mobile. В справочнике ошибок новый раздел «Казахстан».
 Квадратики вместо казахских букв: проверка и исправление раскладки и шрифтов.
 
 ## 2.1.1
@@ -2448,7 +2975,7 @@ Pro: снимок экрана выбранного ПК в сети, в веб-
 
 ## 2.1.0
 Казахский и английский языки снова работают, а переключаются теперь сразу, без перезапуска программы.
-«Что-то не работает»: Syswell выполняет все исправления подряд, без вопросов после каждого шага, и в конце показывает, стало ли лучше.
+«Что-то не работает»: Supernova выполняет все исправления подряд, без вопросов после каждого шага, и в конце показывает, стало ли лучше.
 Обучение при первом запуске предлагает выбрать режим и показывает сетевое обслуживание.
 Настройки и помощь - значками справа вверху. Все окна в едином стиле: чёрный фон и «паутина».
 Исправлены кракозябры в журнале у команд Windows (время, сеть, диски) и съехавшая вёрстка в отчёте.
@@ -2464,11 +2991,11 @@ Pro: «Паспорт компьютера» - всё о ПК на одной с
 ## 2.0.7
 Переключение между простым режимом и Pro теперь мгновенное, без перезапуска программы.
 Права администратора запрашиваются только когда действие действительно их требует.
-Syswell запускается быстрее: служебные части больше не собираются заново при каждом запуске.
+Supernova запускается быстрее: служебные части больше не собираются заново при каждом запуске.
 
 ## 2.0.5
-Если новая версия не запустится, Syswell сам вернёт прошлую.
-После исправления Syswell сам проверяет ещё раз, помогло ли.
+Если новая версия не запустится, Supernova сама вернёт прошлую.
+После исправления Supernova сама проверяет ещё раз, помогло ли.
 Рядом с найденной проблемой - кнопка, которая её исправляет.
 Pro: редактор реестра с резервной копией перед каждым изменением.
 Окно «Что нового» после каждого обновления.
@@ -2492,7 +3019,7 @@ $script:RestoreStep = S-Ps (SB {
         $before = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Select-Object -Last 1)
         $beforeSeq = $null; if ($before.Count -gt 0) { $beforeSeq = $before[0].SequenceNumber }
         $wv = $null
-        Checkpoint-Computer -Description 'Syswell' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable wv
+        Checkpoint-Computer -Description 'Supernova' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable wv
         $after = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Select-Object -Last 1)
         $afterSeq = $null; if ($after.Count -gt 0) { $afterSeq = $after[0].SequenceNumber }
         if ($null -ne $afterSeq -and $afterSeq -ne $beforeSeq) { 'Точка восстановления создана.' }
@@ -2525,7 +3052,43 @@ Add-Action 'net-diag' $gDiag 'Проверить интернет и DNS' 'Пр�
 Add-Action 'events-errors' $gDiag 'Показать последние ошибки Windows' 'Выводит серьёзные ошибки из журнала «Система» за 3 дня. По названию источника и коду проще найти причину сбоя.' $false 'low' '5-20 сек' @(
     (S-Ps (SB {
         try {
-            $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-3) } -MaxEvents 40 -ErrorAction Stop
+            $all = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-1) } -ErrorAction SilentlyContinue)
+            if ($all.Count) {
+                # Сводка: какие источники дают больше всего ошибок за сутки и что это значит простыми словами.
+                $known = @(
+                    @('DistributedCOM', 'Права служб COM (10016). Безвредно, Windows сама пишет их постоянно.'),
+                    @('Schannel', 'Защищённые соединения (TLS). Обычно безвредно: сайт или программа не договорились о шифровании.'),
+                    @('Service Control Manager', 'Служба не запустилась или упала. Смотрите название службы ниже.'),
+                    @('Time-Service', 'Не удалось синхронизировать время. Поможет «Синхронизировать время».'),
+                    @('DNS-Client', 'Не отвечает DNS. Поможет «Проверить интернет и DNS».'),
+                    @('WHEA-Logger', 'Аппаратные ошибки (процессор, память, PCIe). Проверьте перегрев и память.'),
+                    @('Kernel-Power', 'Внезапные выключения: питание или зависание.'),
+                    @('disk', 'Ошибки чтения диска. Сделайте резервную копию и проверьте диск.'),
+                    @('Ntfs', 'Ошибки файловой системы. Проверьте диск.'),
+                    @('volmgr', 'Не записался дамп памяти после сбоя.'),
+                    @('nvlddmkm', 'Драйвер видеокарты NVIDIA. Обновите или переустановите драйвер.'),
+                    @('amdkmdag', 'Драйвер видеокарты AMD. Обновите или переустановите драйвер.'),
+                    @('Display', 'Драйвер видеокарты перезапускался.'),
+                    @('BTHUSB', 'Bluetooth. Обычно безвредно, если Bluetooth работает.'),
+                    @('WindowsUpdateClient', 'Не ставится обновление. Поможет мастер «Не обновляется Windows».'),
+                    @('Netwtw', 'Драйвер Wi-Fi Intel. Обновите драйвер Wi-Fi.'),
+                    @('e1d', 'Драйвер сетевой карты Intel. Обновите драйвер.'),
+                    @('Tcpip', 'Сеть: конфликт адресов или сбой сетевого стека.'),
+                    @('stornvme', 'NVMe-диск сбрасывался. Проверьте диск и обновите его прошивку.'),
+                    @('storahci', 'SATA-контроллер сбрасывался. Проверьте кабель и диск.')
+                )
+                'Ошибок за сутки: ' + $all.Count + '. Больше всего от:'
+                foreach ($g in ($all | Group-Object { [string]$_.ProviderName + ' #' + $_.Id } | Sort-Object Count -Descending | Select-Object -First 8)) {
+                    $src = $g.Name; $hint = 'Найдите код события в интернете или откройте «Справочник ошибок».'
+                    foreach ($k in $known) { if ($src -like ('*' + $k[0] + '*')) { $hint = $k[1]; break } }
+                    '  ' + $g.Count + ' x ' + $src + ' - ' + $hint
+                }
+                $harm = @($all | Where-Object { $_.ProviderName -like '*DistributedCOM*' -or $_.ProviderName -like '*Schannel*' }).Count
+                if ($harm -gt ($all.Count / 2)) { 'Больше половины ошибок безвредные (DistributedCOM, Schannel): Windows пишет их постоянно, чинить их не нужно.' }
+                ''
+                'Последние ошибки:'
+            }
+            $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-3) } -MaxEvents 25 -ErrorAction Stop
             foreach ($e in $ev) {
                 $msg = ($e.Message -split "`r?`n")[0]
                 if ($msg.Length -gt 140) { $msg = $msg.Substring(0, 140) + '...' }
@@ -2541,7 +3104,11 @@ Add-Action 'bsod-trace' $gDiag 'Найти следы «синих экрано�
         $d = (Get-Date).AddDays(-30)
         $k = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = $d } -ErrorAction SilentlyContinue)
         'Внезапных перезагрузок (Kernel-Power 41) за 30 дней: ' + $k.Count
-        foreach ($e in ($k | Select-Object -First 8)) { '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') }
+        foreach ($e in ($k | Select-Object -First 8)) {
+            $why = 'питание пропало или ПК завис'
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'PowerButtonTimestamp' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'выключили кнопкой питания' }; if ($x.Name -eq 'BugcheckCode' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'синий экран, код 0x' + ([long]$x.'#text').ToString('X') } } } catch {}
+            '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') + ' - ' + $why
+        }
         $dm = @()
         if ($IsAdmin) {
             $dm = @(Get-ChildItem (Join-Path $env:windir 'Minidump') -Filter *.dmp -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $d })
@@ -2599,6 +3166,7 @@ Add-Action 'net-connections' $gDiag 'Показать, какие програм
         $c | Sort-Object OwningProcess | Select-Object @{ N = 'Программа'; E = { $procs[[int]$_.OwningProcess] } }, @{ N = 'PID'; E = { $_.OwningProcess } }, RemoteAddress, RemotePort, LocalPort | Format-Table -AutoSize
     })) )
 Add-Action 'battery-report' $gDiag 'Отчёт о батарее ноутбука' 'Создаёт отчёт Windows о батарее: заводская и текущая ёмкость (износ), история зарядов. Отчёт откроется в браузере и сохранится на Рабочем столе. На обычном ПК без батареи отчёт будет пустым.' $false 'low' '5-10 сек' @(
+    (S-Ps (SB { $bh = Get-BatteryHealth; if ($bh.Pct -ge 0) { 'Батарея держит ' + $bh.Pct + '% от заводской ёмкости (' + $bh.Text + ').' } else { 'Батарея: ' + $bh.Text } })),
     (S-Ps (SB {
         $out = Join-Path ([Environment]::GetFolderPath('Desktop')) 'battery-report.html'
         $r = (powercfg /batteryreport /output $out 2>&1 | Out-String).Trim()
@@ -2614,13 +3182,13 @@ Add-Action 'clean-scan' $gClean 'Посчитать, сколько места �
 Add-Action 'drivers-backup' $gSys 'Сохранить копию всех драйверов на Рабочий стол' 'Копирует установленные сторонние драйверы (видеокарта, звук, Wi-Fi, принтеры) в папку на Рабочем столе. Пригодится после переустановки Windows: в папке лежит инструкция, как вернуть драйверы.' $true 'low' '1-5 мин' @(
     (S-Ps (SB {
         $desk = [Environment]::GetFolderPath('Desktop')
-        $dest = Join-Path $desk ('Syswell_drivers_' + (Get-Date -Format 'yyyy-MM-dd'))
+        $dest = Join-Path $desk ('Supernova_drivers_' + (Get-Date -Format 'yyyy-MM-dd'))
         [void](New-Item -ItemType Directory -Force -Path $dest)
         'Копирую драйверы в ' + $dest + ' ...'
         $out = & pnputil.exe /export-driver * $dest 2>&1
         $n = @(Get-ChildItem -LiteralPath $dest -Recurse -Filter '*.inf' -ErrorAction SilentlyContinue).Count
         $readme = @(
-            'Копия драйверов, сделанная программой Syswell ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'),
+            'Копия драйверов, сделанная программой Supernova ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'),
             'Компьютер: ' + $env:COMPUTERNAME,
             '',
             'Как вернуть драйверы после переустановки Windows:',
@@ -2629,7 +3197,7 @@ Add-Action 'drivers-backup' $gSys 'Сохранить копию всех дра
             '3. Выполните команду (путь замените на свой):',
             '   pnputil /add-driver "' + $dest + '\*.inf" /subdirs /install',
             '',
-            'Либо через Syswell: режим Pro, вкладка «Принтеры», кнопка установки драйвера из папки.'
+            'Либо через Supernova: режим Pro, вкладка «Принтеры», кнопка установки драйвера из папки.'
         )
         Set-Content -LiteralPath (Join-Path $dest 'КАК ВЕРНУТЬ ДРАЙВЕРЫ.txt') -Value $readme -Encoding UTF8
         if ($n -gt 0) {
@@ -2820,7 +3388,7 @@ Add-Action 'unblock-downloads' $gNet 'Снять блокировку «файл
     })) )
 Add-Action 'firewall-reset' $gNet 'Сбросить брандмауэр Windows к заводским настройкам' 'Удаляет все правила брандмауэра, добавленные программами и вами, и возвращает стандартные. Лечит «программа не может выйти в сеть» и последствия неудачных настроек. Перед сбросом текущие правила сохраняются в файл, отменить можно кнопкой «Отменить это действие». Некоторые программы при следующем запуске снова спросят разрешение на доступ к сети.' $true 'medium' '5-10 сек' @(
     (S-Ps (SB {
-        $dir = Join-Path $env:LOCALAPPDATA 'WinHelper'
+        $dir = Join-Path $env:SUPERNOVA_ROOT 'WinHelper'
         [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction SilentlyContinue)
         $bak = Join-Path $dir ('firewall-backup-' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.wfw')
         $e = (netsh advfirewall export $bak 2>&1 | Out-String).Trim()
@@ -2874,7 +3442,7 @@ Add-Action 'clean-registry' $gClean 'Чистый реестр (с откато�
         'Прогресс: 50%'
         'Проверено записей: ' + $all.Count + '. Записей удалённых программ найдено: ' + $bad.Count
         if ($bad.Count -eq 0) { 'Прогресс: 100%'; 'Реестр в порядке, удалять нечего.'; return }
-        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Syswell_реестр_копия_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
+        $bk = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_реестр_копия_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.reg')
         $lines = New-Object System.Collections.Generic.List[string]; $lines.Add('Windows Registry Editor Version 5.00')
         $n = 0
         foreach ($b in $bad) {
@@ -3009,11 +3577,11 @@ Add-Action 'debloat' $gSec 'Убрать рекламу и мусор Windows' '
 Add-Action 'debloat-ai' $gSec 'Выключить Copilot и Recall' 'Выключает помощника Copilot (и убирает его кнопку) и функцию Recall Windows 11, которая делает снимки экрана для поиска. Вернуть: «Отменить изменения за сегодня».' $true 'medium' '1-2 мин' @( (S-Fn 'Invoke-Debloat' @('cr', $false)) )
 
 # ---------- Перезагрузка ----------
-Add-Action 'undo-today' $gSys 'Отменить все изменения Syswell за сегодня' 'Возвращает Windows к состоянию до первого изменения, которое Syswell сделал сегодня (по точке восстановления). Компьютер перезагрузится. Документы, фото и другие личные файлы не затрагиваются, но программы, установленные сегодня, могут пропасть.' $true 'high' '10-20 мин с перезагрузкой' @( (S-Fn 'Invoke-UndoToday') )
+Add-Action 'undo-today' $gSys 'Отменить все изменения Supernova за сегодня' 'Возвращает Windows к состоянию до первого изменения, которое Supernova сделала сегодня (по точке восстановления). Компьютер перезагрузится. Документы, фото и другие личные файлы не затрагиваются, но программы, установленные сегодня, могут пропасть.' $true 'high' '10-20 мин с перезагрузкой' @( (S-Fn 'Invoke-UndoToday') )
 Add-Action 'reboot-now' $gPower 'Перезагрузить компьютер сейчас' 'Перезапускает компьютер через 30 секунд - этого времени хватит, чтобы передумать. Сохраните работу перед нажатием. Можно отменить кнопкой «Отменить это действие», пока не истекли 30 секунд.' $false 'high' '30 сек + время загрузки' @(
     (S-Ps (SB {
         Undo 'shutdown /a'
-        shutdown /r /t 30 /c 'Перезагрузка запущена программой Syswell. Отменить: кнопка «Отменить это действие» в программе, или команда shutdown /a.'
+        shutdown /r /t 30 /c 'Перезагрузка запущена программой Supernova. Отменить: кнопка «Отменить это действие» в программе, или команда shutdown /a.'
         'Перезагрузка запланирована через 30 секунд. Сохраните работу.'
     })) )
 
@@ -3069,10 +3637,16 @@ Add-Wizard 'wiz-noupdate' 'Не обновляется Windows' 'Синхрон�
     @{ ActionId = 'wu-reset' },
     @{ ActionId = 'dism-restore' }
 )
+Add-Wizard 'wiz-deep' 'Глубокая починка' 'Разберёт, откуда берутся ошибки, найдёт устройства с проблемными драйверами, проверит службы и восстановит файлы Windows (DISM + SFC). Может занять 20-40 минут.' @(
+    @{ ActionId = 'events-errors' },
+    @{ ActionId = 'devices-problems' },
+    @{ ActionId = 'services-health' },
+    @{ ActionId = 'dism-restore' }
+)
 Add-Wizard 'wiz-kk' 'Квадратики вместо казахских букв' 'Добавит казахскую раскладку, уберёт подмену шрифтов и пересоздаст кэш шрифтов Windows.' @(
     @{ ActionId = 'kk-fix' }
 )
-Mark-Boot '30'
+if (Get-Command Mark-Boot -ErrorAction SilentlyContinue) { Mark-Boot '30' }
 
 
 # ------------------------------------------------------------------------------------
@@ -3325,8 +3899,18 @@ function Invoke-QuickDiag {
         else { Chk 'ok' 'Ошибок в журнале за сутки' ('Серьёзных ошибок: ' + $e24) }
     } catch {}
     try {
-        $kp = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = (Get-Date).AddDays(-7) } -ErrorAction SilentlyContinue).Count
-        if ($kp -gt 0) { Chk 'warn' 'Были внезапные перезагрузки' ('За 7 дней: ' + $kp + '. Возможные причины: питание, перегрев, драйверы, диск.') 'bsod-trace' }
+        # Kernel-Power 41: отдельно считаем выключения долгим нажатием кнопки питания (это не сбой) и синие экраны.
+        $kev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = (Get-Date).AddDays(-7) } -ErrorAction SilentlyContinue)
+        $kp = 0; $kbtn = 0; $kbs = 0
+        foreach ($e in $kev) {
+            $btn = $false; $bc = 0
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'PowerButtonTimestamp' -and [string]$x.'#text' -notmatch '^0?$') { $btn = $true }; if ($x.Name -eq 'BugcheckCode') { $bc = [long]('0' + [string]$x.'#text') } } } catch {}
+            if ($btn) { $kbtn++ } else { $kp++; if ($bc -ne 0) { $kbs++ } }
+        }
+        $kx = ''; if ($kbtn -gt 0) { $kx = ' Ещё ' + $kbtn + ' раз ПК выключали кнопкой питания, это не сбой.' }
+        if ($kbs -gt 0) { Chk 'warn' 'Были синие экраны' ('За 7 дней: ' + $kbs + ', всего внезапных перезагрузок: ' + $kp + '. Нажмите «Найти причину».' + $kx) 'bsod-trace' }
+        elseif ($kp -gt 0) { $kpLvl = if ($kp -ge 3) { 'warn' } else { 'info' }; Chk $kpLvl 'Были внезапные перезагрузки' ('За 7 дней: ' + $kp + '. Обычно это пропадание питания, перегрев или зависание драйвера.' + (' Один-два раза за неделю — обычно мелочь.' * [int]($kp -lt 3)) + $kx) 'bsod-trace' }
+        elseif ($kbtn -gt 0) { Chk 'info' 'ПК выключали кнопкой питания' ('За 7 дней: ' + $kbtn + '. Если компьютер зависал перед этим, нажмите «Найти причину».') 'bsod-trace' }
         else { Chk 'ok' 'Внезапных перезагрузок нет' 'За 7 дней событий Kernel-Power 41 нет.' }
     } catch {}
     try {
@@ -3343,7 +3927,7 @@ function Invoke-QuickDiag {
     # Принтеры
     try {
         $sp = Get-Service -Name Spooler -ErrorAction Stop
-        if ($sp.Status -ne 'Running') { Chk 'warn' 'Служба печати остановлена' 'Если нужна печать - запустите её в разделе «Принтеры».' }
+        if ($sp.Status -ne 'Running') { Chk 'warn' 'Служба печати остановлена' 'Если нужна печать - запустите её в разделе «Принтеры».' 'nav:Print' }
         else {
             $badP = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { @('Offline', 'Error', 'PaperJam', 'PaperOut', 'NotAvailable', 'ServerUnknown', 'DoorOpen', 'NoToner', 'UserIntervention') -contains [string]$_.PrinterStatus })
             if ($badP.Count -gt 0) { Chk 'warn' 'Есть принтеры с проблемами' (($badP | ForEach-Object { $_.Name + ' (' + $_.PrinterStatus + ')' }) -join '; ') 'nav:Print' }
@@ -3359,6 +3943,15 @@ function Invoke-QuickDiag {
         }
     } catch {}
     try { $tzs = Get-KzTzState; if ($tzs.Kz -and -not $tzs.Ok) { Chk 'warn' 'Часовой пояс не UTC+5' ('Сейчас ' + $tzs.Name + '. С 1 марта 2024 года весь Казахстан живёт по UTC+5.') 'kz-timezone' } } catch {}
+    # Батарея ноутбука: сколько осталось от заводской ёмкости.
+    try {
+        $bh = Get-BatteryHealth
+        if ($bh.Pct -ge 0) {
+            if ($bh.Pct -lt 50) { Chk 'warn' 'Батарея сильно изношена' ('Держит ' + $bh.Pct + '% от заводской ёмкости. Пора менять батарею.') 'battery-report' }
+            elseif ($bh.Pct -lt 70) { Chk 'warn' 'Батарея заметно изношена' ('Держит ' + $bh.Pct + '% от заводской ёмкости.') 'battery-report' }
+            else { Chk 'ok' 'Батарея в порядке' ('Держит ' + $bh.Pct + '% от заводской ёмкости.') }
+        }
+    } catch {}
     # winget
     if (Get-Command winget -ErrorAction SilentlyContinue) { Chk 'ok' 'winget установлен' 'Установка программ через раздел «Программы (winget)» доступна.' }
     else { Chk 'warn' 'winget не найден' 'Откройте «Программы (winget)» и нажмите «Проверить / починить winget».' 'winget-fix' }
@@ -3630,7 +4223,7 @@ function Invoke-WingetFix {
 }
 
 # =====================================================================================
-#  Syswell 2.0: очистка с подсчётом, безопасность, железо, отчёт мастеру, обновления
+#  Supernova 2.0: очистка с подсчётом, безопасность, железо, отчёт мастеру, обновления
 # =====================================================================================
 function Emit-Data([string]$s) { $Queue.Enqueue('@@DATA|' + $s) }
 function Format-Size([double]$b) {
@@ -3761,7 +4354,7 @@ function Get-RegExePath([string]$cmd) {
 function Invoke-RegistryClean {
     $global:Worst = 0
     Emit 'Чистый реестр: ищем записи, которые ссылаются на несуществующие файлы. Перед удалением делаем резервную копию веток.'
-    $bakDir = Join-Path $env:LOCALAPPDATA ('Syswell\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $bakDir = Join-Path $env:SUPERNOVA_ROOT ('Supernova\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     try { New-Item -ItemType Directory -Path $bakDir -Force -ErrorAction Stop | Out-Null } catch { Verdict 'warn' ('Не удалось создать папку резервной копии: ' + $_.Exception.Message + '. Для безопасности очистка отменена.'); return }
     $exported = @{}
     $undo = New-Object System.Collections.Generic.List[string]
@@ -4096,8 +4689,8 @@ function Invoke-MasterReport([string]$version, [string]$outPath = '') {
     Emit 'Собираю отчёт для мастера...'
     $sb = New-Object System.Text.StringBuilder
     $css = 'body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:24px}.c{background:#111513;border:1px solid #1E2622;border-radius:12px;padding:18px 22px;max-width:960px;margin:0 auto 16px}h1{margin:0 0 4px;font-size:22px;color:#3DDC84}h2{font-size:16px;margin:0 0 10px}.s{color:#8C9A93;font-size:13px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{overflow-wrap:anywhere;word-break:break-word;padding:6px 8px;border-bottom:1px solid #1A211D;vertical-align:top;font-size:13px}td.k{color:#8C9A93;width:230px}.ok{color:#3DDC84}.warn{color:#F5A524}.bad{color:#F87171}.info{color:#8C9A93}.score{font-size:40px;font-weight:700}@media print{body{background:#fff;color:#000}.c{border-color:#ccc;background:#fff}td.k,.s{color:#555}}'
-    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт Syswell</title><style>' + $css + '</style></head><body>')
-    [void]$sb.Append('<div class="c"><h1>Отчёт Syswell ' + (ConvertTo-HtmlText $version) + '</h1><div class="s">Создан ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Этот файл можно отправить мастеру. Чтобы сохранить как PDF: Ctrl+P, принтер «Сохранить как PDF».</div></div>')
+    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт Supernova</title><style>' + $css + '</style></head><body>')
+    [void]$sb.Append('<div class="c"><h1>Отчёт Supernova ' + (ConvertTo-HtmlText $version) + '</h1><div class="s">Создан ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Этот файл можно отправить мастеру. Чтобы сохранить как PDF: Ctrl+P, принтер «Сохранить как PDF».</div></div>')
     # Оценка и результаты проверки (их собрал Invoke-QuickDiag в этом же запуске)
     $chk = @($global:ChkList)
     if ($chk.Count -gt 0) {
@@ -4151,7 +4744,7 @@ function Invoke-MasterReport([string]$version, [string]$outPath = '') {
     [void]$sb.Append('</body></html>')
     $desk = [Environment]::GetFolderPath('Desktop')
     if (-not $desk -or -not (Test-Path -LiteralPath $desk)) { $desk = $env:USERPROFILE }
-    $path = Join-Path $desk ('Syswell_report_' + (Get-Date -Format 'yyyyMMdd_HHmm') + '.html')
+    $path = Join-Path $desk ('Supernova_report_' + (Get-Date -Format 'yyyyMMdd_HHmm') + '.html')
     if ($outPath) { $path = $outPath }
     [System.IO.File]::WriteAllText($path, $sb.ToString(), (New-Object System.Text.UTF8Encoding $true))
     Emit-Data ('REPORT|' + $path)
@@ -4169,13 +4762,13 @@ function Invoke-UpdateCheck([string]$url, [string]$current) {
         $new = [version](($nv -replace '[^0-9.]', '').Trim('.') + '.0')
         if ($new -gt $cur -or ($new -eq $cur -and $current -match 'beta' -and $nv -notmatch 'beta')) {
             Emit-Data ('UPDATE|' + $nv + '|' + $dl + '|' + ($notes -replace '\|', '/'))
-            Verdict 'warn' ('Вышла новая версия Syswell ' + $nv + '.')
-        } else { Verdict 'ok' ('У вас последняя версия Syswell (' + $current + ').') }
+            Verdict 'warn' ('Вышла новая версия Supernova ' + $nv + '.')
+        } else { Verdict 'ok' ('У вас последняя версия Supernova (' + $current + ').') }
     } catch { Verdict 'warn' ('Не удалось проверить обновления: ' + $_.Exception.Message) }
 }
 
 # =====================================================================================
-#  Syswell: драйверы, печать и сетевой режим (главный ПК обслуживает другие по IP)
+#  Supernova: драйверы, печать и сетевой режим (главный ПК обслуживает другие по IP)
 # =====================================================================================
 function Invoke-DriverUpdate {
     $global:Worst = 0
@@ -4185,7 +4778,7 @@ function Invoke-DriverUpdate {
     Emit 'Поиск драйверов в Центре обновления Windows (из интернета)...'
     try {
         $ses = New-Object -ComObject Microsoft.Update.Session
-        $ses.ClientApplicationID = 'Syswell'
+        $ses.ClientApplicationID = 'Supernova'
         $res = $ses.CreateUpdateSearcher().Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
     } catch { Mark 'warn' ('Центр обновления недоступен: ' + $_.Exception.Message); Finish-Diag '' 'Драйверы не проверены: Центр обновления недоступен.' ''; return }
     $n = $res.Updates.Count
@@ -4371,12 +4964,12 @@ $global:NetDeploySb = {
     $share = '\\' + $ip + '\C$'
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $dir = $share + '\ProgramData\Syswell'
+    $dir = $share + '\ProgramData\Supernova'
     try {
         [void](New-Item -ItemType Directory -Force -Path ($dir + '\reports') -ErrorAction Stop)
         Get-ChildItem -LiteralPath ($dir + '\reports') -Force -ErrorAction SilentlyContinue | Remove-Item -Force -Recurse -ErrorAction SilentlyContinue
         Copy-Item -LiteralPath $src -Destination ($dir + '\WinHelper.ps1') -Force -ErrorAction Stop
-        if ($exe -and (Test-Path -LiteralPath $exe)) { Copy-Item -LiteralPath $exe -Destination ($dir + '\Syswell.exe') -Force -ErrorAction SilentlyContinue }
+        if ($exe -and (Test-Path -LiteralPath $exe)) { Copy-Item -LiteralPath $exe -Destination ($dir + '\Supernova.exe') -Force -ErrorAction SilentlyContinue }
         [System.IO.File]::WriteAllText($dir + '\extra.json', [string]$extra, (New-Object System.Text.UTF8Encoding $false))
         $ap = ''; try { $ap = [string]($extra | ConvertFrom-Json).apps } catch {}
         [System.IO.File]::WriteAllText($dir + '\apps.txt', $ap)
@@ -4386,84 +4979,84 @@ $global:NetDeploySb = {
             # Куда кнопка «Сообщить о проблеме» на этом ПК отправляет сообщения: IP главного ПК из той же подсети.
             $rp = ([string]$rep).Split('|'); $mips = @($rp[2] -split ',' | Where-Object { $_ })
             $pre = ($ip -split '\.')[0..2] -join '.'; $mip = @($mips | Where-Object { $_.StartsWith($pre + '.') }) + $mips | Select-Object -First 1
-            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell')); [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
+            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova')); [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
         }
         if (Test-Path -LiteralPath ($dir + '\cache')) { Remove-Item -LiteralPath ($dir + '\cache') -Recurse -Force -ErrorAction SilentlyContinue }
         if ($cache -and (Test-Path -LiteralPath $cache)) {
             [void](New-Item -ItemType Directory -Force -Path ($dir + '\cache'))
             foreach ($cid in @($ap -split '[\s,;]+' | Where-Object { $_ -match '^[\w\.\-\+]+$' })) { $cs = Join-Path $cache $cid; if (Test-Path -LiteralPath $cs) { Copy-Item -LiteralPath $cs -Destination ($dir + '\cache') -Recurse -Force -ErrorAction SilentlyContinue } }
         }
-    } catch { return ('ERR|Не удалось скопировать Syswell: ' + $_.Exception.Message) }
-    $tr = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Syswell\WinHelper.ps1 -RemoteJob -Opts ' + $opts
+    } catch { return ('ERR|Не удалось скопировать Supernova: ' + $_.Exception.Message) }
+    $tr = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Supernova\WinHelper.ps1 -RemoteJob -Opts ' + $opts
     $ca = @('/create', '/s', $ip); if ($user) { $ca += @('/u', $user, '/p', $pass) }
-    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell remote', '/tr', $tr, '/rl', 'highest', '/f')
+    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova remote', '/tr', $tr, '/rl', 'highest', '/f')
     $o = & schtasks.exe @ca 2>&1
     if ($LASTEXITCODE -ne 0) { return ('ERR|Не удалось создать задание: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $ra = @('/run', '/s', $ip, '/tn', 'Syswell remote'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
+    $ra = @('/run', '/s', $ip, '/tn', 'Supernova remote'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
     $o = & schtasks.exe @ra 2>&1
     if ($LASTEXITCODE -ne 0) { return ('ERR|Не удалось запустить задание: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
     return 'OK'
 }
 $global:NetPollSb = {
     param($ip)
-    $p = '\\' + $ip + '\C$\ProgramData\Syswell\reports\status.json'
+    $p = '\\' + $ip + '\C$\ProgramData\Supernova\reports\status.json'
     try { if (Test-Path -LiteralPath $p) { return [System.IO.File]::ReadAllText($p) } } catch {}
     return ''
 }
 $global:NetFetchSb = {
     param($ip, $user, $pass, $dest)
-    $src = '\\' + $ip + '\C$\ProgramData\Syswell\reports'
+    $src = '\\' + $ip + '\C$\ProgramData\Supernova\reports'
     try { [void](New-Item -ItemType Directory -Force -Path $dest); Copy-Item -Path ($src + '\*') -Destination $dest -Force -Recurse -ErrorAction Stop } catch { return ('ERR|' + $_.Exception.Message) }
     # 2.2: ключи BitLocker остаются только на главном ПК.
     Remove-Item -LiteralPath ($src + '\bitlocker.json') -Force -ErrorAction SilentlyContinue
     # Сообщения о проблемах, которые не дошли до главного ПК сразу (он был выключен): забираем и удаляем на месте.
-    $ib = '\\' + $ip + '\C$\ProgramData\Syswell\inbox'
+    $ib = '\\' + $ip + '\C$\ProgramData\Supernova\inbox'
     try { if (Test-Path -LiteralPath $ib) { [void](New-Item -ItemType Directory -Force -Path ($dest + '\inbox')); Move-Item -Path ($ib + '\*.json') -Destination ($dest + '\inbox') -Force -ErrorAction SilentlyContinue } } catch {}
-    $da = @('/delete', '/s', $ip, '/tn', 'Syswell remote', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
+    $da = @('/delete', '/s', $ip, '/tn', 'Supernova remote', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
     [void](& schtasks.exe @da 2>&1)
-    $da[4] = 'Syswell view'; [void](& schtasks.exe @da 2>&1)
+    $da[4] = 'Supernova view'; [void](& schtasks.exe @da 2>&1)
     [void](& net.exe use ('\\' + $ip + '\C$') /delete /y 2>&1)
     return 'OK'
 }
-# Установка (обновление) самого Syswell на ПК: C:\Program Files\Syswell + ярлык в меню «Пуск» для всех пользователей.
+# Установка (обновление) самого Supernova на ПК: C:\Program Files\Supernova + ярлык в меню «Пуск» для всех пользователей.
 $global:NetInstallSb = {
     param($ip, $user, $pass, $src, $exe, $ver, $cer, $rep)
     $share = '\\' + $ip + '\C$'
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
     try {
-        $pf = $share + '\Program Files\Syswell'
+        $pf = $share + '\Program Files\Supernova'
         [void](New-Item -ItemType Directory -Force -Path $pf -ErrorAction Stop)
         $old = ''; if (Test-Path -LiteralPath ($pf + '\version.txt')) { $old = ([System.IO.File]::ReadAllText($pf + '\version.txt')).Trim() }
-        Copy-Item -LiteralPath $exe -Destination ($pf + '\Syswell.exe') -Force -ErrorAction Stop
+        Copy-Item -LiteralPath $exe -Destination ($pf + '\Supernova.exe') -Force -ErrorAction Stop
         Copy-Item -LiteralPath $src -Destination ($pf + '\WinHelper.ps1') -Force -ErrorAction SilentlyContinue
         [System.IO.File]::WriteAllText($pf + '\version.txt', $ver)
         $sm = $share + '\ProgramData\Microsoft\Windows\Start Menu\Programs'
         $sh = New-Object -ComObject WScript.Shell
-        $lnk = $sh.CreateShortcut($sm + '\Syswell.lnk')
-        $lnk.TargetPath = 'C:\Program Files\Syswell\Syswell.exe'; $lnk.WorkingDirectory = 'C:\Program Files\Syswell'; $lnk.IconLocation = 'C:\Program Files\Syswell\Syswell.exe,0'; $lnk.Description = 'Syswell'
+        $lnk = $sh.CreateShortcut($sm + '\Supernova.lnk')
+        $lnk.TargetPath = 'C:\Program Files\Supernova\Supernova.exe'; $lnk.WorkingDirectory = 'C:\Program Files\Supernova'; $lnk.IconLocation = 'C:\Program Files\Supernova\Supernova.exe,0'; $lnk.Description = 'Supernova'
         $lnk.Save()
         $pd = $share + '\Users\Public\Desktop'
-        if (Test-Path -LiteralPath ($pd + '\Syswell.lnk')) { Copy-Item -LiteralPath ($sm + '\Syswell.lnk') -Destination ($pd + '\Syswell.lnk') -Force -ErrorAction SilentlyContinue }
-        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell'))
+        if (Test-Path -LiteralPath ($pd + '\Supernova.lnk')) { Copy-Item -LiteralPath ($sm + '\Supernova.lnk') -Destination ($pd + '\Supernova.lnk') -Force -ErrorAction SilentlyContinue }
+        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova'))
         if ($rep) {
             # Куда кнопка «Сообщить о проблеме» на этом ПК отправляет сообщения: IP главного ПК из той же подсети.
             $rp = ([string]$rep).Split('|'); $mips = @($rp[2] -split ',' | Where-Object { $_ })
             $pre = ($ip -split '\.')[0..2] -join '.'; $mip = @($mips | Where-Object { $_.StartsWith($pre + '.') }) + $mips | Select-Object -First 1
-            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell')); [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
+            if ($mip) { [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova')); [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\master.json', ([ordered]@{ url = ('http://' + $mip + ':' + $rp[0] + '/report/'); key = $rp[1] } | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding $false)) }
         }
-        # Настройка от имени SYSTEM: значок Syswell у часов для всех пользователей (там кнопка «Сообщить о проблеме»)
+        # Настройка от имени SYSTEM: значок Supernova у часов для всех пользователей (там кнопка «Сообщить о проблеме»)
         # и сертификат подписи школы в «Доверенные корневые» и «Доверенные издатели».
-        $cmd = 'reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v "Syswell tray" /t REG_SZ /d "\"C:\Program Files\Syswell\Syswell.exe\" --tray" /f' + "`r`n"
+        $cmd = 'reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v "Supernova tray" /t REG_SZ /d "\"C:\Program Files\Supernova\Supernova.exe\" --tray" /f' + "`r`n"
         if ($cer -and (Test-Path -LiteralPath $cer)) {
-            Copy-Item -LiteralPath $cer -Destination ($share + '\ProgramData\Syswell\syswell.cer') -Force
-            $cmd += "certutil -addstore -f Root C:\ProgramData\Syswell\syswell.cer`r`ncertutil -addstore -f TrustedPublisher C:\ProgramData\Syswell\syswell.cer`r`n"
+            Copy-Item -LiteralPath $cer -Destination ($share + '\ProgramData\Supernova\syswell.cer') -Force
+            $cmd += "certutil -addstore -f Root C:\ProgramData\Supernova\syswell.cer`r`ncertutil -addstore -f TrustedPublisher C:\ProgramData\Supernova\syswell.cer`r`n"
         }
-        [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\setup.cmd', $cmd)
+        [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\setup.cmd', $cmd)
         $ca = @('/create', '/s', $ip); if ($user) { $ca += @('/u', $user, '/p', $pass) }
-        $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell setup', '/tr', 'C:\ProgramData\Syswell\setup.cmd', '/rl', 'highest', '/f')
+        $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova setup', '/tr', 'C:\ProgramData\Supernova\setup.cmd', '/rl', 'highest', '/f')
         [void](& schtasks.exe @ca 2>&1)
-        $ra = @('/run', '/s', $ip, '/tn', 'Syswell setup'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
+        $ra = @('/run', '/s', $ip, '/tn', 'Supernova setup'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
         [void](& schtasks.exe @ra 2>&1)
         Start-Sleep -Seconds 4
         $ra[0] = '/delete'; $ra += '/f'; [void](& schtasks.exe @ra 2>&1)
@@ -4538,9 +5131,9 @@ function Write-NetSummary($results, [string]$outDir, [string]$histPath = '') {
     # Сводка HTML: предупреждения о дисках сверху, дальше по группам, внутри группы худшие ПК первыми.
     $h = [System.Net.WebUtility]
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Syswell: сводка по сети</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:24px}table{border-collapse:collapse;width:100%;max-width:1200px;margin-bottom:22px}td,th{padding:7px 10px;border-bottom:1px solid #1E2622;text-align:left}th{color:#8C9A93}a{color:#3DDC84}.b{color:#F87171}.w{color:#F5A524}.g{color:#3DDC84}h2{margin-top:26px}.box{border:1px solid #F87171;border-radius:10px;padding:10px 16px;max-width:1170px}</style></head><body>')
+    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Supernova: сводка по сети</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:24px}table{border-collapse:collapse;width:100%;max-width:1200px;margin-bottom:22px}td,th{padding:7px 10px;border-bottom:1px solid #1E2622;text-align:left}th{color:#8C9A93}a{color:#3DDC84}.b{color:#F87171}.w{color:#F5A524}.g{color:#3DDC84}h2{margin-top:26px}.box{border:1px solid #F87171;border-radius:10px;padding:10px 16px;max-width:1170px}</style></head><body>')
     $ok = @($results | Where-Object { $_.State -eq 'готово' }).Count
-    [void]$sb.Append('<h1 style="color:#3DDC84">Syswell: сводка по сети</h1><p>' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Компьютеров: ' + $results.Count + ', обслужено: ' + $ok + '. Таблицы для Excel: <a href="Инвентаризация.csv">Инвентаризация.csv</a>, <a href="Программы на ПК.csv">Программы на ПК.csv</a>.</p>')
+    [void]$sb.Append('<h1 style="color:#3DDC84">Supernova: сводка по сети</h1><p>' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Компьютеров: ' + $results.Count + ', обслужено: ' + $ok + '. Таблицы для Excel: <a href="Инвентаризация.csv">Инвентаризация.csv</a>, <a href="Программы на ПК.csv">Программы на ПК.csv</a>.</p>')
     $disks = @($results | Where-Object { $_.Disk -and $_.Disk -notlike 'ok*' })
     if ($disks.Count -gt 0) {
         [void]$sb.Append('<div class="box"><h2 class="b" style="margin-top:6px">Диски, которые могут скоро выйти из строя (' + $disks.Count + ')</h2><p>Сохраните важные файлы с этих ПК и замените диск.</p><ul>')
@@ -4618,7 +5211,7 @@ function Write-DirectorReport($results, [string]$outDir, $prev) {
     $avgCls = 'g'; if ($avg -lt 85) { $avgCls = 'w' }; if ($avg -lt 60) { $avgCls = 'b' }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Состояние компьютеров</title><style>@page{size:A4;margin:14mm}body{font-family:Segoe UI,Arial,sans-serif;color:#13201A;margin:0;font-size:12.5px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:18px 0 6px;border-bottom:2px solid #138A4A;padding-bottom:3px}.s{color:#56655E}.row{display:flex;gap:10px;margin-top:12px}.k{flex:1;border:1px solid #D2DCD6;border-radius:8px;padding:8px 10px}.v{font-size:24px;font-weight:700}.t{color:#56655E;font-size:11.5px}.g{color:#138A4A}.w{color:#A86400}.b{color:#C62828}table{border-collapse:collapse;width:100%}td,th{padding:4px 6px;border-bottom:1px solid #E3EBE6;text-align:left}th{color:#56655E;font-weight:600}ul{margin:4px 0;padding-left:18px}li{margin:2px 0}</style></head><body>')
-    [void]$sb.Append('<h1>Состояние компьютеров</h1><div class="s">Отчёт Syswell от ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Проверено и обслужено автоматически.</div>')
+    [void]$sb.Append('<h1>Состояние компьютеров</h1><div class="s">Отчёт Supernova от ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + '. Проверено и обслужено автоматически.</div>')
     [void]$sb.Append('<div class="row">' + (& $kpi $all.Count 'компьютеров в сети' '') + (& $kpi $done.Count 'обслужено сейчас' 'g') + (& $kpi $avg ('средняя оценка из 100<br>' + $trend) $avgCls) + (& $kpi $attn.Count 'требуют внимания (оценка ниже 60)' $(if ($attn.Count) { 'b' } else { 'g' })) + '</div>')
     [void]$sb.Append('<div class="row">' + (& $kpi $disks.Count 'дисков под угрозой поломки' $(if ($disks.Count) { 'b' } else { 'g' })) + (& $kpi $nolic.Count 'Windows без активации' $(if ($nolic.Count) { 'w' } else { 'g' })) + (& $kpi $bats.Count 'батарей ноутбуков под замену' $(if ($bats.Count) { 'w' } else { 'g' })) + (& $kpi $fail.Count 'не удалось обслужить' $(if ($fail.Count) { 'w' } else { 'g' })) + '</div>')
     # Что нужно сделать (решения для руководства)
@@ -4627,7 +5220,7 @@ function Write-DirectorReport($results, [string]$outDir, $prev) {
     if ($bats.Count) { $todo += ('Купить батареи для ' + $bats.Count + ' ноутбуков (держат меньше половины заряда).') }
     if ($nolic.Count) { $todo += ('Активировать Windows на ' + $nolic.Count + ' ПК.') }
     if ($attn.Count) { $todo += ('Осмотреть ' + $attn.Count + ' ПК с низкой оценкой: возможно, нужен ремонт или замена.') }
-    if ($fail.Count) { $todo += ('Проверить ' + $fail.Count + ' ПК, до которых Syswell не достучался (выключены или не подготовлены).') }
+    if ($fail.Count) { $todo += ('Проверить ' + $fail.Count + ' ПК, до которых Supernova не достучалась (выключены или не подготовлены).') }
     [void]$sb.Append('<h2>Что нужно сделать</h2>')
     if ($todo.Count) { [void]$sb.Append('<ul>' + (($todo | ForEach-Object { '<li>' + $_ + '</li>' }) -join '') + '</ul>') } else { [void]$sb.Append('<p class="g">Серьёзных проблем не найдено. Дополнительных расходов не требуется.</p>') }
     # По кабинетам
@@ -4688,14 +5281,14 @@ function Invoke-NetDeploy([string]$cfgJson) {
     $durs = New-Object System.Collections.Generic.List[double]
     $lastProg = [datetime]::MinValue
     while ($true) {
-        if ($Cancel.Stop) { Emit 'Остановлено. Уже запущенные ПК закончат обслуживание сами, отчёты останутся у них в C:\ProgramData\Syswell\reports.'; break }
+        if ($Cancel.Stop) { Emit 'Остановлено. Уже запущенные ПК закончат обслуживание сами, отчёты останутся у них в C:\ProgramData\Supernova\reports.'; break }
         $active = @($st.Values | Where-Object { $_.Phase -in 'deploy', 'run', 'fetch' }).Count
         while ($active -lt $maxPar -and $pending.Count -gt 0) {
             $ip = $pending.Dequeue(); $s = $st[$ip]
             $prn = ''; if ($prnMap.ContainsKey($s.Group)) { $prn = $prnMap[$s.Group] } elseif ($prnMap.ContainsKey('*')) { $prn = $prnMap['*'] }
             $extra = ([ordered]@{ apps = $apps; students = [string]$cfg.students; printer = $prn; group = $s.Group; rep = [string]$cfg.rep } | ConvertTo-Json -Compress)
             $s.Phase = 'deploy'; $s.Job = Start-PoolJob $pool $global:NetDeploySb @($ip, $user, $pass, $src, $exe, $opts, $extra, [string]$cfg.cer, $cacheDir)
-            Emit-Data ('NET|' + $ip + '|Подключение и установка Syswell||'); $active++
+            Emit-Data ('NET|' + $ip + '|Подключение и установка Supernova||'); $active++
         }
         foreach ($ip in @($st.Keys)) {
             $s = $st[$ip]
@@ -4763,7 +5356,7 @@ function Invoke-NetDeploy([string]$cfgJson) {
     $mins = [int]((Get-Date) - $global:NetStart).TotalMinutes
     $badDisks = @($results | Where-Object { $_.Disk -and $_.Disk -notlike 'ok*' }).Count
     $worst = @($results | Where-Object { $_.Score } | Sort-Object { [int]$_.Score } | Select-Object -First 5 | ForEach-Object { $_.Name + ' ' + $_.Score })
-    $tg = 'Syswell: обслуживание сети завершено.' + "`n" + 'Обслужено ' + $ok + ' из ' + $results.Count + ' ПК за ' + $mins + ' мин.'
+    $tg = 'Supernova: обслуживание сети завершено.' + "`n" + 'Обслужено ' + $ok + ' из ' + $results.Count + ' ПК за ' + $mins + ' мин.'
     if ($badDisks -gt 0) { $tg += "`n" + 'Внимание: диски скоро могут выйти из строя на ' + $badDisks + ' ПК.' }
     if ($worst.Count -gt 0) { $tg += "`n" + 'Худшие оценки: ' + ($worst -join ', ') }
     $fails = $results.Count - $ok; if ($fails -gt 0) { $tg += "`n" + 'Не удалось обслужить: ' + $fails + ' ПК.' }
@@ -4774,7 +5367,7 @@ function Invoke-NetDeploy([string]$cfgJson) {
 function Invoke-NetInstall([string]$cfgJson) {
     $cfg = $cfgJson | ConvertFrom-Json
     $exe = [string]$cfg.exe
-    if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { Verdict 'warn' 'Чтобы разнести Syswell по компьютерам, запустите программу через Syswell.exe (сейчас она запущена из файла .ps1).'; return }
+    if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { Verdict 'warn' 'Чтобы разнести Supernova по компьютерам, запустите программу через Supernova.exe (сейчас она запущена из файла .ps1).'; return }
     $global:SwVersion = [string]$cfg.ver
     $targets = @(Get-NetTargets $cfg)
     $me = @(Get-MyIps)
@@ -4782,22 +5375,22 @@ function Invoke-NetInstall([string]$cfgJson) {
     $jobs = @{}
     $okN = 0; $all = 0
     $queue = New-Object System.Collections.Queue
-    foreach ($t in $targets) { $ip = ($t -split '\|')[0]; if ($me -contains $ip) { continue }; $queue.Enqueue($ip); $all++; Emit-Data ('NET|' + $ip + '|В очереди на установку Syswell||') }
+    foreach ($t in $targets) { $ip = ($t -split '\|')[0]; if ($me -contains $ip) { continue }; $queue.Enqueue($ip); $all++; Emit-Data ('NET|' + $ip + '|В очереди на установку Supernova||') }
     while ($queue.Count -gt 0 -or $jobs.Count -gt 0) {
         if ($Cancel.Stop) { break }
-        while ($jobs.Count -lt 20 -and $queue.Count -gt 0) { $ip = $queue.Dequeue(); $jobs[$ip] = Start-PoolJob $pool $global:NetInstallSb @($ip, [string]$cfg.user, [string]$cfg.pass, [string]$cfg.src, $exe, $global:SwVersion, [string]$cfg.cer, [string]$cfg.rep); Emit-Data ('NET|' + $ip + '|Копирую Syswell||') }
+        while ($jobs.Count -lt 20 -and $queue.Count -gt 0) { $ip = $queue.Dequeue(); $jobs[$ip] = Start-PoolJob $pool $global:NetInstallSb @($ip, [string]$cfg.user, [string]$cfg.pass, [string]$cfg.src, $exe, $global:SwVersion, [string]$cfg.cer, [string]$cfg.rep); Emit-Data ('NET|' + $ip + '|Копирую Supernova||') }
         foreach ($ip in @($jobs.Keys)) {
             if ($jobs[$ip].H.IsCompleted) {
                 $r = Get-PoolResult $jobs[$ip]; $jobs.Remove($ip)
-                if ($r -like 'OK*') { $okN++; Emit-Data ('NET|' + $ip + '|Syswell ' + ($r -replace '^OK\|', '') + '||||100%|') } else { Emit-Data ('NET|' + $ip + '|' + ($r -replace '^ERR\|', 'Ошибка: ') + '||') }
+                if ($r -like 'OK*') { $okN++; Emit-Data ('NET|' + $ip + '|Supernova ' + ($r -replace '^OK\|', '') + '||||100%|') } else { Emit-Data ('NET|' + $ip + '|' + ($r -replace '^ERR\|', 'Ошибка: ') + '||') }
             }
         }
         Emit-Data ('PROG|' + ($all - $queue.Count - $jobs.Count) + '|' + $all + '|' + $jobs.Count + '|1|')
         Start-Sleep -Milliseconds 700
     }
     try { $pool.Close(); $pool.Dispose() } catch {}
-    if ($okN -eq $all -and $all -gt 0) { Verdict 'ok' ('Syswell ' + $global:SwVersion + ' установлен на ' + $okN + ' ПК: C:\Program Files\Syswell, ярлык в меню «Пуск».') }
-    else { Verdict 'warn' ('Syswell установлен на ' + $okN + ' из ' + $all + ' ПК. Причины ошибок видны в таблице.') }
+    if ($okN -eq $all -and $all -gt 0) { Verdict 'ok' ('Supernova ' + $global:SwVersion + ' установлен на ' + $okN + ' ПК: C:\Program Files\Supernova, ярлык в меню «Пуск».') }
+    else { Verdict 'warn' ('Supernova установлена на ' + $okN + ' из ' + $all + ' ПК. Причины ошибок видны в таблице.') }
 }
 
 # ===== Функции, которые выполняются на обслуживаемом ПК =====
@@ -4816,7 +5409,7 @@ function Update-AppCache([string]$apps) {
     if ($ids.Count -eq 0) { return '' }
     $wg = Get-WingetExe
     if (-not $wg) { Emit 'winget на главном ПК не найден: каждый ПК скачает программы сам.'; return '' }
-    $root = Join-Path $env:LOCALAPPDATA 'Syswell\cache'
+    $root = Join-Path $env:SUPERNOVA_ROOT 'Supernova\cache'
     [void](New-Item -ItemType Directory -Force -Path $root)
     $n = 0
     foreach ($id in $ids) {
@@ -4834,9 +5427,9 @@ function Update-AppCache([string]$apps) {
     }
     return $root
 }
-# На обслуживаемом ПК: установка из кэша, который главный ПК положил в C:\ProgramData\Syswell\cache\<id>.
+# На обслуживаемом ПК: установка из кэша, который главный ПК положил в C:\ProgramData\Supernova\cache\<id>.
 function Install-FromCache([string]$id) {
-    $d = Join-Path $env:ProgramData ('Syswell\cache\' + $id)
+    $d = Join-Path $env:ProgramData ('Supernova\cache\' + $id)
     if (-not (Test-Path -LiteralPath $d)) { return $false }
     $inst = @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.exe', '.msi', '.msix', '.msixbundle', '.appx', '.appxbundle' } | Sort-Object Length -Descending)[0]
     if (-not $inst) { return $false }
@@ -4868,7 +5461,7 @@ function Invoke-RemoteApps([string]$opts) {
     $wg = Get-WingetExe
     if (-not $wg) { Mark 'warn' 'winget не найден на этом ПК (нужен «Установщик приложений» из Microsoft Store). Программы не установлены.'; Finish-Diag '' 'Программы не установлены: нет winget.' ''; return }
     $common = @('--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity', '--silent')
-    $f = Join-Path $env:ProgramData 'Syswell\apps.txt'
+    $f = Join-Path $env:ProgramData 'Supernova\apps.txt'
     $ids = @(); if (Test-Path -LiteralPath $f) { $ids = @(([System.IO.File]::ReadAllText($f)) -split '[\s,;]+' | Where-Object { $_ -match '^[\w\.\-\+]+$' }) }
     if ($opts -match 'w') {
         foreach ($id in $ids) {
@@ -4885,7 +5478,7 @@ function Invoke-RemoteApps([string]$opts) {
         Run-Exe $wg (@('upgrade', '--all', '--include-unknown') + $common) 'utf8'
         if ($LASTEXITCODE -eq 0) { Mark 'ok' 'Программы обновлены.' } else { Mark 'warn' ('Обновление программ завершилось с кодом ' + $LASTEXITCODE) }
     }
-    Remove-Item -LiteralPath (Join-Path $env:ProgramData 'Syswell\cache') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $env:ProgramData 'Supernova\cache') -Recurse -Force -ErrorAction SilentlyContinue
     Finish-Diag 'Программы установлены и обновлены.' 'Программы: есть замечания.' 'Программы: есть ошибки.'
 }
 function Invoke-DiskHealth {
@@ -4992,21 +5585,21 @@ function Invoke-Inventory([string]$path) {
     Emit ('Инвентаризация: программ ' + $apps.Count + '.')
 }
 
-# --- Отмена всех изменений Syswell за сегодня (откат к первой точке восстановления Syswell за день) ---
+# --- Отмена всех изменений Supernova за сегодня (откат к первой точке восстановления Supernova за день) ---
 function Invoke-UndoToday {
     # 2.2: сначала то, что точка восстановления не вернёт (профили браузеров, приложения Магазина).
     $nj = 0; try { $nj = @(Get-UndoJournal).Count } catch {}
-    if ($nj) { Emit ('Отменяю изменения Syswell за сегодня, которые не вернёт точка восстановления (' + $nj + ')...'); [void](Invoke-UndoJournal) }
+    if ($nj) { Emit ('Отменяю изменения Supernova за сегодня, которые не вернёт точка восстановления (' + $nj + ')...'); [void](Invoke-UndoJournal) }
     $pts = @()
-    try { $pts = @(Get-ComputerRestorePoint -ErrorAction Stop) } catch { if ($nj) { Verdict 'warn' ('Отменено изменений Syswell за сегодня: ' + $nj + '. Точки восстановления недоступны: ' + $_.Exception.Message); return }; Verdict 'bad' ('Точки восстановления недоступны: ' + $_.Exception.Message); return }
+    try { $pts = @(Get-ComputerRestorePoint -ErrorAction Stop) } catch { if ($nj) { Verdict 'warn' ('Отменено изменений Supernova за сегодня: ' + $nj + '. Точки восстановления недоступны: ' + $_.Exception.Message); return }; Verdict 'bad' ('Точки восстановления недоступны: ' + $_.Exception.Message); return }
     $today = (Get-Date).Date
     $mine = @()
     foreach ($p in $pts) {
         $t = $null; try { $t = [Management.ManagementDateTimeConverter]::ToDateTime($p.CreationTime) } catch {}
-        if ($t -and $t.Date -eq $today -and ([string]$p.Description -like 'Syswell*' -or [string]$p.Description -like 'WinHelper*')) { $mine += @{ P = $p; T = $t } }
+        if ($t -and $t.Date -eq $today -and ([string]$p.Description -like 'Supernova*' -or [string]$p.Description -like 'Syswell*' -or [string]$p.Description -like 'WinHelper*')) { $mine += @{ P = $p; T = $t } }
     }
-    if ($mine.Count -eq 0 -and $nj) { Verdict 'ok' ('Отменено изменений Syswell за сегодня: ' + $nj + '. Точки восстановления за сегодня нет, перезагрузка не нужна.'); return }
-    if ($mine.Count -eq 0) { Verdict 'info' 'Сегодня Syswell ничего не менял в системе (нет точки восстановления Syswell за сегодня). Отменять нечего.'; return }
+    if ($mine.Count -eq 0 -and $nj) { Verdict 'ok' ('Отменено изменений Supernova за сегодня: ' + $nj + '. Точки восстановления за сегодня нет, перезагрузка не нужна.'); return }
+    if ($mine.Count -eq 0) { Verdict 'info' 'Сегодня Supernova ничего не менял в системе (нет точки восстановления Supernova за сегодня). Отменять нечего.'; return }
     $first = @($mine | Sort-Object { $_.T })[0]
     Emit ('Возвращаю систему к состоянию на ' + $first.T.ToString('HH:mm') + ' (точка «' + $first.P.Description + '», № ' + $first.P.SequenceNumber + ').')
     Emit 'Компьютер сейчас перезагрузится и восстановит настройки. Ваши документы и фото не затрагиваются.'
@@ -5021,18 +5614,18 @@ $global:NetCmdSb = {
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
     try {
-        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Syswell') -ErrorAction Stop)
-        [System.IO.File]::WriteAllText($share + '\ProgramData\Syswell\cmd.cmd', ('@chcp 65001 >nul' + "`r`n" + $cmdText + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
+        [void](New-Item -ItemType Directory -Force -Path ($share + '\ProgramData\Supernova') -ErrorAction Stop)
+        [System.IO.File]::WriteAllText($share + '\ProgramData\Supernova\cmd.cmd', ('@chcp 65001 >nul' + "`r`n" + $cmdText + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
     } catch { return ('ERR|' + $_.Exception.Message) }
     $ca = @('/create', '/s', $ip); if ($user) { $ca += @('/u', $user, '/p', $pass) }
-    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell cmd', '/tr', 'C:\ProgramData\Syswell\cmd.cmd', '/rl', 'highest', '/f')
+    $ca += @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova cmd', '/tr', 'C:\ProgramData\Supernova\cmd.cmd', '/rl', 'highest', '/f')
     $o = & schtasks.exe @ca 2>&1
     if ($LASTEXITCODE -ne 0) { return ('ERR|' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $ra = @('/run', '/s', $ip, '/tn', 'Syswell cmd'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
+    $ra = @('/run', '/s', $ip, '/tn', 'Supernova cmd'); if ($user) { $ra += @('/u', $user, '/p', $pass) }
     $o = & schtasks.exe @ra 2>&1
     $rc = $LASTEXITCODE
     Start-Sleep -Seconds 3
-    $da = @('/delete', '/s', $ip, '/tn', 'Syswell cmd', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
+    $da = @('/delete', '/s', $ip, '/tn', 'Supernova cmd', '/f'); if ($user) { $da += @('/u', $user, '/p', $pass) }
     [void](& schtasks.exe @da 2>&1)
     [void](& net.exe use $share /delete /y 2>&1)
     if ($rc -ne 0) { return ('ERR|' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
@@ -5046,8 +5639,8 @@ function Invoke-NetCommand([string]$cfgJson, [string]$kind, [string]$text) {
     $ips = @($ips | Where-Object { $me -notcontains $_ })
     $clean = ($text -replace '[\r\n"&|<>^%]', ' ').Trim()
     switch ($kind) {
-        'reboot' { $cmd = 'shutdown /r /t 60 /c "Syswell: компьютер перезагрузится через 1 минуту. Сохраните работу."'; $what = 'Перезагрузка через 1 мин' }
-        'off'    { $cmd = 'shutdown /s /t 60 /c "Syswell: компьютер выключится через 1 минуту. Сохраните работу."'; $what = 'Выключение через 1 мин' }
+        'reboot' { $cmd = 'shutdown /r /t 60 /c "Supernova: компьютер перезагрузится через 1 минуту. Сохраните работу."'; $what = 'Перезагрузка через 1 мин' }
+        'off'    { $cmd = 'shutdown /s /t 60 /c "Supernova: компьютер выключится через 1 минуту. Сохраните работу."'; $what = 'Выключение через 1 мин' }
         'cancel' { $cmd = 'shutdown /a'; $what = 'Перезагрузка/выключение отменены' }
         'pxe'    { $cmd = $text; $what = 'Перезагрузка в сетевую загрузку' }
         default  { $cmd = 'msg * /time:600 "' + $clean + '"'; $what = 'Сообщение показано' }
@@ -5098,7 +5691,7 @@ function Update-NetHistory($results, [string]$path) {
 
 # --- На обслуживаемом ПК: ученический режим и принтер кабинета ---
 function Get-SwExtra {
-    try { $f = Join-Path $env:ProgramData 'Syswell\extra.json'; if (Test-Path -LiteralPath $f) { return ([System.IO.File]::ReadAllText($f) | ConvertFrom-Json) } } catch {}
+    try { $f = Join-Path $env:ProgramData 'Supernova\extra.json'; if (Test-Path -LiteralPath $f) { return ([System.IO.File]::ReadAllText($f) | ConvertFrom-Json) } } catch {}
     return $null
 }
 function Invoke-StudentClean {
@@ -5106,7 +5699,7 @@ function Invoke-StudentClean {
     $x = Get-SwExtra
     $pats = @(); if ($x -and $x.students) { $pats = @(([string]$x.students) -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
     if ($pats.Count -eq 0) { Mark 'info' 'Ученические учётные записи не указаны: очистка пропущена.'; Finish-Diag 'Очистка пропущена.' '' ''; return }
-    $arch = Join-Path $env:ProgramData ('Syswell\cleaned\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+    $arch = Join-Path $env:ProgramData ('Supernova\cleaned\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
     $n = 0
     foreach ($pr in @(Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { -not $_.Special -and $_.LocalPath -like '*\Users\*' })) {
         $u = Split-Path $pr.LocalPath -Leaf
@@ -5125,7 +5718,7 @@ function Invoke-StudentClean {
         Mark 'ok' ('Очищены рабочий стол и загрузки: ' + $u)
     }
     # Старые архивы (старше 14 дней) удаляются.
-    try { Get-ChildItem -LiteralPath (Join-Path $env:ProgramData 'Syswell\cleaned') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -lt (Get-Date).AddDays(-14) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+    try { Get-ChildItem -LiteralPath (Join-Path $env:ProgramData 'Supernova\cleaned') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -lt (Get-Date).AddDays(-14) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } catch {}
     if ($n -gt 0) { Mark 'ok' ('Убрано файлов и папок: ' + $n + '. Они сохранены на 14 дней в ' + $arch) }
     Finish-Diag 'Ученические ПК очищены.' 'Очистка: есть замечания.' 'Очистка: есть ошибки.'
 }
@@ -5194,7 +5787,7 @@ function Invoke-SpeedTest {
             $resp = $null; $st = $null
             try {
                 $req = [System.Net.HttpWebRequest]::Create($u); $req.Timeout = 15000; $req.ReadWriteTimeout = 15000
-                $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Syswell'
+                $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Supernova'
                 $resp = $req.GetResponse(); $st = $resp.GetResponseStream()
                 $buf = New-Object byte[] 65536; $tot = 0; $lastPct = -1; $sw = [System.Diagnostics.Stopwatch]::StartNew()
                 while ($sw.Elapsed.TotalSeconds -lt 10) {
@@ -5227,7 +5820,7 @@ function Invoke-SpeedTest {
 function Invoke-UserBackup([string]$dest) {
     $global:Worst = 0
     if (-not $dest -or -not (Test-Path -LiteralPath $dest)) { Verdict 'bad' 'Папка для копии не найдена. Вставьте флешку или выберите другую папку.'; return }
-    $root = Join-Path $dest ('Syswell_копия_' + $env:COMPUTERNAME + '_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+    $root = Join-Path $dest ('Supernova_копия_' + $env:COMPUTERNAME + '_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
     [void](New-Item -ItemType Directory -Force -Path $root)
     $sets = @(
         @('Рабочий стол', [Environment]::GetFolderPath('Desktop')), @('Документы', [Environment]::GetFolderPath('MyDocuments')),
@@ -5247,7 +5840,7 @@ function Invoke-UserBackup([string]$dest) {
     Finish-Diag ('Копия готова: ' + (Format-Size $tot) + ' в папке ' + $root) ('Копия сделана, но не все файлы скопированы. Папка: ' + $root) 'Копия не удалась.'
 }
 
-# --- Проверка новой версии по version.json (ставит её Syswell.exe при запуске, см. exe/SyswellUpdate.cs) ---
+# --- Проверка новой версии по version.json (ставит её Supernova.exe при запуске, см. exe/SupernovaUpdate.cs) ---
 function Invoke-SelfUpdate([string]$url, [string]$current, [string]$exePath) {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
@@ -5256,12 +5849,12 @@ function Invoke-SelfUpdate([string]$url, [string]$current, [string]$exePath) {
     } catch { Emit ('Проверка обновлений: ' + $_.Exception.Message); return }
     $nv = [string]$j.version
     $cmp = { param($v) $n = @(([string]$v -replace '[^\d\.]', '').Split('.') | Where-Object { $_ } | ForEach-Object { [int]$_ }); while ($n.Count -lt 4) { $n += 0 }; '{0:D5}{1:D5}{2:D5}{3:D5}' -f $n[0], $n[1], $n[2], $n[3] }
-    if (-not $nv -or (& $cmp $nv) -le (& $cmp $current)) { Emit ('Установлена последняя версия Syswell (' + $current + ').'); return }
-    Emit ('Доступна новая версия Syswell ' + $nv + '.')
-    # Скачивает и ставит обновление сам Syswell.exe при запуске, после проверки подписи version.json
-    # (exe/SyswellUpdate.cs). Здесь только сообщение, без скачивания неподписанного файла.
+    if (-not $nv -or (& $cmp $nv) -le (& $cmp $current)) { Emit ('Установлена последняя версия Supernova (' + $current + ').'); return }
+    Emit ('Доступна новая версия Supernova ' + $nv + '.')
+    # Скачивает и ставит обновление сам Supernova.exe при запуске, после проверки подписи version.json
+    # (exe/SupernovaUpdate.cs). Здесь только сообщение, без скачивания неподписанного файла.
     Emit-Data ('UPDATE|' + $nv + '|' + [string]$j.url + '|' + ([string]$j.notes -replace '\|', '/'))
-    Emit 'Новая версия установится сама при перезапуске Syswell.'
+    Emit 'Новая версия установится сама при перезапуске Supernova.'
 }
 
 # --- ЭЦП, NCALayer и eGov (Казахстан) ---
@@ -5351,12 +5944,12 @@ function Invoke-EdsCheck {
             elseif ($left -le 30) { Emit ('[!] ' + $nm + ': действует до ' + $e.Until.ToString('dd.MM.yyyy') + ', осталось ' + $left + ' дн. Перевыпустите заранее на pki.gov.kz.'); $bad++ }
             else { Emit ('[OK] ' + $nm + ': действует до ' + $e.Until.ToString('dd.MM.yyyy') + ' (' + $left + ' дн.).') }
         }
-    } else { Emit '[i] Срок ключа неизвестен: файл ключа без пароля не прочитать. Укажите дату «действует до» в окне «ЭЦП», и Syswell предупредит за 30 дней.' }
+    } else { Emit '[i] Срок ключа неизвестен: файл ключа без пароля не прочитать. Укажите дату «действует до» в окне «ЭЦП», и Supernova предупредит за 30 дней.' }
     if ($bad -gt 0) {
         Emit ''
         Emit 'Если подпись нужна срочно, а NCALayer не работает: на egov.kz и в кабинете налогоплательщика выберите вход или подпись через QR-код и отсканируйте его в приложении eGov Mobile.'
     }
-    if ($bad -eq 0) { Verdict 'ok' 'ЭЦП: всё в порядке. NCALayer работает, сертификаты НУЦ установлены, сайты открываются.' } else { Verdict 'warn' ('ЭЦП: найдено проблем: ' + $bad + '. Нажмите «Починить ЭЦП» - Syswell исправит всё, что можно исправить автоматически.') }
+    if ($bad -eq 0) { Verdict 'ok' 'ЭЦП: всё в порядке. NCALayer работает, сертификаты НУЦ установлены, сайты открываются.' } else { Verdict 'warn' ('ЭЦП: найдено проблем: ' + $bad + '. Нажмите «Починить ЭЦП» - Supernova исправит всё, что можно исправить автоматически.') }
 }
 function Invoke-EdsFix {
     Emit '1. Сверяю часы с интернетом...'
@@ -5371,7 +5964,7 @@ function Invoke-EdsFix {
     if ($tzs.Kz -and -not $tzs.Ok) { Emit '   Часовой пояс не UTC+5, исправляю...'; [void](Set-KzTimeZone); [void](& w32tm.exe /resync /force 2>&1) }
     Emit '2. Устанавливаю сертификаты НУЦ РК (с pki.gov.kz)...'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
-    $tmp = Join-Path $env:TEMP 'SyswellNca'; [void](New-Item -ItemType Directory -Force -Path $tmp)
+    $tmp = Join-Path $env:TEMP 'SupernovaNca'; [void](New-Item -ItemType Directory -Force -Path $tmp)
     $okc = 0
     foreach ($c in $global:NcaCerts) {
         $f = Join-Path $tmp ([IO.Path]::GetFileName($c.Url))
@@ -5407,7 +6000,7 @@ function Invoke-EdsFix {
 }
 # --- Срок ЭЦП, часовой пояс Казахстана (UTC+5), казахские буквы ---
 # Сертификаты НУЦ в хранилище Windows (ключи на токенах) и дата, которую человек указал сам в окне «ЭЦП».
-# Файл ключа .p12 без пароля не прочитать, поэтому для него Syswell один раз спрашивает дату.
+# Файл ключа .p12 без пароля не прочитать, поэтому для него Supernova один раз спрашивает дату.
 function Get-WEdsList {
     $r = New-Object System.Collections.ArrayList
     foreach ($st in 'Cert:\CurrentUser\My', 'Cert:\LocalMachine\My') {
@@ -5417,7 +6010,7 @@ function Get-WEdsList {
         }
     }
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Syswell\settings.json'
+        $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\settings.json'
         if (Test-Path -LiteralPath $f) {
             $o = [IO.File]::ReadAllText($f) | ConvertFrom-Json
             if ([string]$o.EdsUntil) { [void]$r.Add(@{ Name = [string]$o.EdsName; Until = [datetime]::ParseExact([string]$o.EdsUntil, 'yyyy-MM-dd', $null) }) }
@@ -5549,25 +6142,25 @@ function Invoke-SchoolKit([string]$apps) {
     if ($fail.Count) { Verdict 'warn' ('Набор для школы установлен, кроме: ' + ($fail -join ', ') + '.') } else { Verdict 'ok' ('Набор для школы готов: ' + $ids.Count + ' программ и ярлыки Kundelik, eGov, Bilimland, OnlineMektep на рабочем столе.') }
 }
 
-# --- Сетевая загрузка Syswell Recovery (PXE): подготовка файлов на главном ПК ---
+# --- Сетевая загрузка Supernova Recovery (PXE): подготовка файлов на главном ПК ---
 function New-PxeBcd([string]$store, [string]$loader) {
     if (Test-Path -LiteralPath $store) { Remove-Item -LiteralPath $store -Force }
     $b = 'bcdedit.exe'
     $run = { param($a) $o = & $b @a 2>&1; if ($LASTEXITCODE -ne 0) { throw ('bcdedit ' + ($a -join ' ') + ': ' + (($o | Out-String).Trim())) }; return ($o | Out-String) }
     [void](& $run @('/createstore', $store))
-    [void](& $run @('/store', $store, '/create', '{ramdiskoptions}', '/d', 'Syswell Recovery'))
+    [void](& $run @('/store', $store, '/create', '{ramdiskoptions}', '/d', 'Supernova Recovery'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisksdidevice', 'boot'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisksdipath', '\Boot\boot.sdi'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisktftpblocksize', '1456'))
     [void](& $run @('/store', $store, '/set', '{ramdiskoptions}', 'ramdisktftpwindowsize', '16'))
-    $o = & $run @('/store', $store, '/create', '/d', 'Syswell Recovery', '/application', 'osloader')
+    $o = & $run @('/store', $store, '/create', '/d', 'Supernova Recovery', '/application', 'osloader')
     $g = [regex]::Match($o, '\{[0-9a-fA-F\-]{36}\}').Value
     if (-not $g) { throw ('bcdedit не вернул идентификатор: ' + $o) }
     foreach ($kv in @(@('device', 'ramdisk=[boot]\sources\boot.wim,{ramdiskoptions}'), @('osdevice', 'ramdisk=[boot]\sources\boot.wim,{ramdiskoptions}'),
             @('path', ('\windows\system32\boot\' + $loader)), @('systemroot', '\windows'), @('detecthal', 'yes'), @('winpe', 'yes'))) {
         [void](& $run @('/store', $store, '/set', $g, $kv[0], $kv[1]))
     }
-    [void](& $run @('/store', $store, '/create', '{bootmgr}', '/d', 'Syswell'))
+    [void](& $run @('/store', $store, '/create', '{bootmgr}', '/d', 'Supernova'))
     [void](& $run @('/store', $store, '/set', '{bootmgr}', 'timeout', '1'))
     [void](& $run @('/store', $store, '/displayorder', $g))
     [void](& $run @('/store', $store, '/default', $g))
@@ -5575,13 +6168,13 @@ function New-PxeBcd([string]$store, [string]$loader) {
 function Invoke-PxePrepare([string]$cfgJson) {
     $c = $cfgJson | ConvertFrom-Json
     $root = [string]$c.root; $dep = [string]$c.deploy
-    if (-not (Test-Path -LiteralPath ([string]$c.recIso))) { Verdict 'bad' 'Не найден файл Syswell_Recovery.iso. Сначала соберите его: «Восстановление при загрузке» - «Создать Syswell Recovery».'; return }
-    Emit '1/6 Открываю образ Syswell Recovery...'
+    if (-not (Test-Path -LiteralPath ([string]$c.recIso))) { Verdict 'bad' 'Не найден файл Supernova_Recovery.iso. Сначала соберите его: «Восстановление при загрузке» - «Создать Supernova Recovery».'; return }
+    Emit '1/6 Открываю образ Supernova Recovery...'
     $img = Mount-DiskImage -ImagePath ([string]$c.recIso) -PassThru -ErrorAction Stop
     try {
         Start-Sleep -Seconds 2
         $m = ([string](($img | Get-Volume).DriveLetter)) + ':'
-        if (-not (Test-Path -LiteralPath ($m + '\sources\boot.wim'))) { throw 'в образе нет sources\boot.wim: это не ISO Syswell Recovery' }
+        if (-not (Test-Path -LiteralPath ($m + '\sources\boot.wim'))) { throw 'в образе нет sources\boot.wim: это не ISO Supernova Recovery' }
         if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop }
         foreach ($d in 'Boot\Fonts', 'sources', 'http') { [void](New-Item -ItemType Directory -Force -Path (Join-Path $root $d)) }
         Copy-Item -LiteralPath ($m + '\sources\boot.wim') -Destination (Join-Path $root 'sources\boot.wim') -Force
@@ -5589,8 +6182,8 @@ function Invoke-PxePrepare([string]$cfgJson) {
         foreach ($fd in ($m + '\boot\fonts'), ($m + '\efi\microsoft\boot\fonts')) { if (Test-Path -LiteralPath $fd) { Copy-Item -Path ($fd + '\*') -Destination (Join-Path $root 'Boot\Fonts') -Force } }
         Set-ItemProperty -LiteralPath (Join-Path $root 'sources\boot.wim') -Name IsReadOnly -Value $false
     } finally { [void](Dismount-DiskImage -ImagePath ([string]$c.recIso) -ErrorAction SilentlyContinue) }
-    Emit '2/6 Добавляю в образ сетевой режим Syswell (2-5 минут)...'
-    $mnt = Join-Path $env:TEMP 'SyswellPxeMount'
+    Emit '2/6 Добавляю в образ сетевой режим Supernova (2-5 минут)...'
+    $mnt = Join-Path $env:TEMP 'SupernovaPxeMount'
     [void](& dism.exe /Unmount-Image ('/MountDir:' + $mnt) /Discard 2>&1)
     if (Test-Path -LiteralPath $mnt) { Remove-Item -LiteralPath $mnt -Recurse -Force -ErrorAction SilentlyContinue }
     [void](New-Item -ItemType Directory -Force -Path $mnt)
@@ -5602,17 +6195,17 @@ function Invoke-PxePrepare([string]$cfgJson) {
             $s = Join-Path $mnt $f[0]
             if (Test-Path -LiteralPath $s) { Copy-Item -LiteralPath $s -Destination (Join-Path $root $f[1]) -Force } else { Emit ('   в образе нет ' + $f[0]) }
         }
-        [void](New-Item -ItemType Directory -Force -Path (Join-Path $mnt 'Syswell'))
+        [void](New-Item -ItemType Directory -Force -Path (Join-Path $mnt 'Supernova'))
         $ascii = New-Object System.Text.ASCIIEncoding
-        [IO.File]::WriteAllText((Join-Path $mnt 'Syswell\pxe.ini'), ('server=' + $c.ip + "`r`nport=" + $c.port + "`r`n"), $ascii)
-        [IO.File]::WriteAllText((Join-Path $mnt 'Syswell\pxe.ps1'), [string]$c.client, (New-Object System.Text.UTF8Encoding $true))
-        [IO.File]::WriteAllText((Join-Path $mnt 'Windows\System32\startnet.cmd'), ("wpeinit`r`nwpeutil UpdateBootInfo`r`npowershell -NoProfile -ExecutionPolicy Bypass -File X:\Syswell\pxe.ps1`r`n"), $ascii)
-        if (-not (Test-Path -LiteralPath (Join-Path $mnt 'Windows\System32\WindowsPowerShell\v1.0\powershell.exe'))) { Emit '   ВНИМАНИЕ: в образе нет PowerShell. Пересоберите Syswell_Recovery.iso свежей версией make_usb.cmd.'; $ok = $false }
+        [IO.File]::WriteAllText((Join-Path $mnt 'Supernova\pxe.ini'), ('server=' + $c.ip + "`r`nport=" + $c.port + "`r`n"), $ascii)
+        [IO.File]::WriteAllText((Join-Path $mnt 'Supernova\pxe.ps1'), [string]$c.client, (New-Object System.Text.UTF8Encoding $true))
+        [IO.File]::WriteAllText((Join-Path $mnt 'Windows\System32\startnet.cmd'), ("wpeinit`r`nwpeutil UpdateBootInfo`r`npowershell -NoProfile -ExecutionPolicy Bypass -File X:\Supernova\pxe.ps1`r`n"), $ascii)
+        if (-not (Test-Path -LiteralPath (Join-Path $mnt 'Windows\System32\WindowsPowerShell\v1.0\powershell.exe'))) { Emit '   ВНИМАНИЕ: в образе нет PowerShell. Пересоберите Supernova_Recovery.iso свежей версией make_usb.cmd.'; $ok = $false }
     } catch { Emit ('   ошибка: ' + $_.Exception.Message); $ok = $false }
     $how = '/Commit'; if (-not $ok) { $how = '/Discard' }
     $o = & dism.exe /Unmount-Image ('/MountDir:' + $mnt) $how 2>&1
     if ($LASTEXITCODE -ne 0) { Verdict 'bad' ('Не удалось сохранить boot.wim: ' + (($o | Out-String) -replace '\s+', ' ').Trim()); return }
-    if (-not $ok) { Verdict 'bad' 'Образ Syswell Recovery не подходит для сетевой загрузки (подробности в журнале).'; return }
+    if (-not $ok) { Verdict 'bad' 'Образ Supernova Recovery не подходит для сетевой загрузки (подробности в журнале).'; return }
     if (-not (Test-Path -LiteralPath (Join-Path $root 'bootmgfw.efi'))) { Verdict 'bad' 'В образе нет загрузчика bootmgfw.efi для сетевой загрузки.'; return }
     Emit '3/6 Создаю меню загрузки (BCD) для UEFI и BIOS...'
     try { New-PxeBcd (Join-Path $root 'Boot\BCD') 'winload.efi'; New-PxeBcd (Join-Path $root 'Boot\BCDbios') 'winload.exe' } catch { Verdict 'bad' ('BCD: ' + $_.Exception.Message); return }
@@ -5648,27 +6241,27 @@ function Invoke-PxePrepare([string]$cfgJson) {
     try {
         $sec = ConvertTo-SecureString ([string]$c.depPass) -AsPlainText -Force
         $u = Get-LocalUser -Name ([string]$c.depUser) -ErrorAction SilentlyContinue
-        if ($u) { Set-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires $true } else { [void](New-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires -UserMayNotChangePassword -Description 'Syswell: чтение файлов переустановки по сети') }
+        if ($u) { Set-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires $true } else { [void](New-LocalUser -Name ([string]$c.depUser) -Password $sec -PasswordNeverExpires -UserMayNotChangePassword -Description 'Supernova: чтение файлов переустановки по сети') }
         $ul = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
         [void](New-Item -Path $ul -Force); [void](New-ItemProperty -Path $ul -Name ([string]$c.depUser) -Value 0 -PropertyType DWord -Force)
         [void](& icacls.exe $dep /grant ($c.depUser + ':(OI)(CI)RX') 2>&1)
-        if (Get-SmbShare -Name 'SyswellDeploy$' -ErrorAction SilentlyContinue) { Remove-SmbShare -Name 'SyswellDeploy$' -Force }
-        [void](New-SmbShare -Name 'SyswellDeploy$' -Path $dep -ReadAccess ($env:COMPUTERNAME + '\' + $c.depUser) -ErrorAction Stop)
-        if ([string]$c.exe -and (Test-Path -LiteralPath ([string]$c.exe))) { Copy-Item -LiteralPath ([string]$c.exe) -Destination (Join-Path $dep 'Syswell.exe') -Force }
+        if (Get-SmbShare -Name 'SupernovaDeploy$' -ErrorAction SilentlyContinue) { Remove-SmbShare -Name 'SupernovaDeploy$' -Force }
+        [void](New-SmbShare -Name 'SupernovaDeploy$' -Path $dep -ReadAccess ($env:COMPUTERNAME + '\' + $c.depUser) -ErrorAction Stop)
+        if ([string]$c.exe -and (Test-Path -LiteralPath ([string]$c.exe))) { Copy-Item -LiteralPath ([string]$c.exe) -Destination (Join-Path $dep 'Supernova.exe') -Force }
         [IO.File]::WriteAllText((Join-Path $dep 'SetupComplete.cmd'), [string]$c.setupComplete, (New-Object System.Text.ASCIIEncoding))
         [IO.File]::WriteAllText((Join-Path $dep 'ready.ps1'), [string]$c.readyPs, (New-Object System.Text.UTF8Encoding $true))
         [void](New-Item -ItemType Directory -Force -Path (Join-Path $dep 'drivers'))
-        Emit ('   \\' + $env:COMPUTERNAME + '\SyswellDeploy$ (только чтение). Драйверы для новых ПК можно положить в ' + (Join-Path $dep 'drivers'))
+        Emit ('   \\' + $env:COMPUTERNAME + '\SupernovaDeploy$ (только чтение). Драйверы для новых ПК можно положить в ' + (Join-Path $dep 'drivers'))
     } catch { Verdict 'bad' ('Общая папка: ' + $_.Exception.Message); return }
     Emit '6/6 Брандмауэр...'
     try {
-        Get-NetFirewallRule -DisplayName 'Syswell PXE*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-        [void](New-NetFirewallRule -DisplayName 'Syswell PXE (DHCP, TFTP)' -Direction Inbound -Protocol UDP -LocalPort 67, 69, 4011 -Action Allow -Profile Domain, Private)
-        [void](New-NetFirewallRule -DisplayName 'Syswell PXE (передача)' -Direction Inbound -Protocol UDP -Program ((Get-Process -Id $PID).Path) -Action Allow -Profile Domain, Private)
-        [void](New-NetFirewallRule -DisplayName 'Syswell PXE (HTTP)' -Direction Inbound -Protocol TCP -LocalPort ([int]$c.port) -Action Allow -Profile Domain, Private)
+        Get-NetFirewallRule -DisplayName 'Supernova PXE*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+        [void](New-NetFirewallRule -DisplayName 'Supernova PXE (DHCP, TFTP)' -Direction Inbound -Protocol UDP -LocalPort 67, 69, 4011 -Action Allow -Profile Domain, Private)
+        [void](New-NetFirewallRule -DisplayName 'Supernova PXE (передача)' -Direction Inbound -Protocol UDP -Program ((Get-Process -Id $PID).Path) -Action Allow -Profile Domain, Private)
+        [void](New-NetFirewallRule -DisplayName 'Supernova PXE (HTTP)' -Direction Inbound -Protocol TCP -LocalPort ([int]$c.port) -Action Allow -Profile Domain, Private)
         Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28502' -ErrorAction SilentlyContinue
     } catch { Emit ('   ' + $_.Exception.Message) }
-    $msg = 'Сетевая загрузка готова. Включите сервер, и ПК в этой сети смогут загружаться в Syswell Recovery по сети (F12 или «Network Boot»).'
+    $msg = 'Сетевая загрузка готова. Включите сервер, и ПК в этой сети смогут загружаться в Supernova Recovery по сети (F12 или «Network Boot»).'
     if (-not $inst.Count) { $msg += ' Для переустановки Windows укажите ISO Windows и нажмите «Подготовить» ещё раз.' }
     Verdict 'ok' $msg
 }
@@ -5799,7 +6392,7 @@ function Get-InstalledPrograms {
 }
 function Invoke-MoveSave([string]$dest, [string]$what) {
     $opt = @{}; foreach ($w in ($what -split ',')) { if ($w) { $opt[$w.Trim()] = $true } }
-    $dir = Join-Path $dest ('Syswell-Переезд-' + $env:COMPUTERNAME + '-' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
+    $dir = Join-Path $dest ('Supernova-Переезд-' + $env:COMPUTERNAME + '-' + (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
     try { [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop) } catch { Verdict 'bad' ('Не удалось создать папку ' + $dir + ': ' + $_.Exception.Message); return }
     Emit ('Сохраняю в ' + $dir)
     $done = New-Object System.Collections.ArrayList; $fail = New-Object System.Collections.ArrayList
@@ -5815,7 +6408,7 @@ function Invoke-MoveSave([string]$dest, [string]$what) {
 
     if ($opt['key']) {
         Invoke-Stage 'Ключ Windows' 5
-        $keys = Get-WindowsKeys; $lines = @('Syswell: сведения о лицензии Windows (' + $env:COMPUTERNAME + ', ' + (Get-Date -Format 'dd.MM.yyyy') + ')', '')
+        $keys = Get-WindowsKeys; $lines = @('Supernova: сведения о лицензии Windows (' + $env:COMPUTERNAME + ', ' + (Get-Date -Format 'dd.MM.yyyy') + ')', '')
         foreach ($k in $keys.Keys) { $lines += ($k + ': ' + $keys[$k]); Emit ('  ' + $k + ': ' + $keys[$k]) }
         $lines += ''; $lines += 'Если Windows была активирована цифровой лицензией, после переустановки того же выпуска она активируется сама при подключении к интернету.'
         [IO.File]::WriteAllLines((Join-Path $dir 'Ключ Windows.txt'), $lines, (New-Object System.Text.UTF8Encoding $true))
@@ -5889,9 +6482,9 @@ function Invoke-MoveSave([string]$dest, [string]$what) {
     $man.saved = @($done)
     [IO.File]::WriteAllText((Join-Path $dir 'syswell-move.json'), ($man | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding $false))
     [IO.File]::WriteAllLines((Join-Path $dir 'Прочитай меня.txt'), @(
-        'Это копия, сделанная Syswell перед переустановкой Windows.',
-        'После переустановки запустите Syswell, режим Pro, плитка «Переезд», кнопка «Вернуть всё».',
-        'Syswell сам найдёт эту папку и вернёт драйверы, Wi-Fi, файлы, закладки и программы.',
+        'Это копия, сделанная Supernova перед переустановкой Windows.',
+        'После переустановки запустите Supernova, режим Pro, плитка «Переезд», кнопка «Вернуть всё».',
+        'Supernova сама найдёт эту папку и вернёт драйверы, Wi-Fi, файлы, закладки и программы.',
         '', 'Закладки можно вернуть и вручную: в браузере «Импорт закладок» из файла HTML в папке browsers.'), (New-Object System.Text.UTF8Encoding $true))
     Emit-Data ('MOVEDIR|' + $dir)
     if ($fail.Count -eq 0) { Verdict 'ok' ('Всё сохранено: ' + ($done -join ', ') + '. Папка: ' + $dir + '. Теперь можно переустанавливать Windows. Не сохраняйте эту папку на диск C:, его очистят.') }
@@ -5899,7 +6492,7 @@ function Invoke-MoveSave([string]$dest, [string]$what) {
 }
 function Invoke-MoveRestore([string]$dir, [string]$what) {
     $opt = @{}; foreach ($w in ($what -split ',')) { if ($w) { $opt[$w.Trim()] = $true } }
-    if (-not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Verdict 'bad' ('В папке ' + $dir + ' нет копии Syswell.'); return }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Verdict 'bad' ('В папке ' + $dir + ' нет копии Supernova.'); return }
     $done = New-Object System.Collections.ArrayList; $fail = New-Object System.Collections.ArrayList
     $wd = Join-Path $dir 'wifi'
     if ($opt['wifi'] -and (Test-Path -LiteralPath $wd)) {
@@ -6017,7 +6610,7 @@ function Get-PassportData {
         foreach ($v in $bl) {
             Add-Row $g ('Диск ' + $v.Drive) $v.Text $v.Lvl
             foreach ($k in @($v.Keys)) { if ($global:PassportBlKeys) { Add-Row $g ('Ключ восстановления ' + $v.Drive) ($k.Key + '   (ID ключа ' + $k.Id + ')') 'warn' } else { Add-Row $g ('ID ключа ' + $v.Drive) $k.Id } }
-            if (-not $v.KeysRead -and $v.State -in 'on', 'paused', 'encrypting', 'waiting') { Add-Row $g ('Ключ восстановления ' + $v.Drive) 'виден только при запуске Syswell от имени администратора' 'warn' }
+            if (-not $v.KeysRead -and $v.State -in 'on', 'paused', 'encrypting', 'waiting') { Add-Row $g ('Ключ восстановления ' + $v.Drive) 'виден только при запуске Supernova от имени администратора' 'warn' }
         }
         if (@($bl | Where-Object { @($_.Keys).Count }).Count -and $global:PassportBlKeys) { Add-Row $g 'Важно' 'Это ключ от данных компьютера: храните распечатку или файл отдельно от ПК, не пересылайте в мессенджерах.' 'warn' }
     } catch {}
@@ -6085,7 +6678,7 @@ function Invoke-PcPassport([string]$version, [string]$csvPath, [bool]$blKeys = $
     $css = 'body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:24px}.c{background:#111513;border:1px solid #1E2622;border-radius:12px;padding:16px 22px;max-width:980px;margin:0 auto 14px}h1{color:#3DDC84;font-size:24px;margin:0 0 4px}h2{font-size:16px;color:#3DDC84;margin:0 0 10px}.s{color:#7F9A8B;font-size:13px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{overflow-wrap:anywhere;word-break:break-word;padding:5px 8px;border-top:1px solid #1E2622;vertical-align:top;font-size:14px}td.k{color:#9FB5A8;width:230px}.ok{color:#3DDC84}.warn{color:#F5A524}.bad{color:#E5484D}@media print{body{background:#fff;color:#000}.c{background:#fff;border-color:#ccc}td.k{color:#444}h1,h2{color:#000}}'
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Паспорт ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</title><style>' + $css + '</style></head><body>')
-    [void]$sb.Append('<div class="c"><h1>Паспорт компьютера ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</h1><div class="s">Составлен ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Syswell ' + [System.Net.WebUtility]::HtmlEncode($version) + '. Можно распечатать (Ctrl+P).</div></div>')
+    [void]$sb.Append('<div class="c"><h1>Паспорт компьютера ' + [System.Net.WebUtility]::HtmlEncode($env:COMPUTERNAME) + '</h1><div class="s">Составлен ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Supernova ' + [System.Net.WebUtility]::HtmlEncode($version) + '. Можно распечатать (Ctrl+P).</div></div>')
     foreach ($sec in $p.Sections) {
         if ($sec.Rows.Count -eq 0) { continue }
         [void]$sb.Append('<div class="c"><h2>' + [System.Net.WebUtility]::HtmlEncode($sec.Name) + '</h2><table>')
@@ -6148,7 +6741,7 @@ function Test-NewFeatures {
     try { $f = Get-MoveFolders; foreach ($k in 'desktop', 'documents') { if (-not (Test-Path -LiteralPath $f[$k][1])) { Emit ('STBAD|переезд: нет папки ' + $f[$k][1]) } } } catch { Emit ('STBAD|папки: ' + $_.Exception.Message) }
     Test-Features22
     # Не в %TEMP%: очистка временных файлов (своя или чужая), запущенная в это же время, удалила бы папку теста.
-    $tmp = Join-Path $env:LOCALAPPDATA ('Syswell\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         # Копирование папок: robocopy в пределах TEMP.
         $a = Join-Path $tmp 'src\sub'; [void](New-Item -ItemType Directory -Force -Path $a)
@@ -6158,7 +6751,7 @@ function Test-NewFeatures {
         # Сохранение для переезда (ключ, закладки, список программ) во временную папку.
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         Invoke-MoveSave $tmp 'key,browsers,apps'
-        $d = @(Get-ChildItem -LiteralPath $tmp -Directory -Filter 'Syswell-*')[0]
+        $d = @(Get-ChildItem -LiteralPath $tmp -Directory -Filter 'Supernova-*')[0]
         if (-not $d) { Emit 'STBAD|переезд: папка копии не создана' }
         else {
             foreach ($f in 'syswell-move.json', 'Ключ Windows.txt', 'Программы.txt', 'Прочитай меня.txt') { if (-not (Test-Path -LiteralPath (Join-Path $d.FullName $f))) { Emit ('STBAD|переезд: нет файла ' + $f) } }
@@ -6173,7 +6766,7 @@ function Test-NewFeatures {
 
 # --- Журнал «Отменить за сегодня»: изменения, которые не откатывает точка восстановления
 #     (профили браузеров, приложения Магазина), и все изменения, если точку создать не удалось. ---
-function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:LOCALAPPDATA ('Syswell\undo\' + $day.ToString('yyyy-MM-dd'))) }
+function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:SUPERNOVA_ROOT ('Supernova\undo\' + $day.ToString('yyyy-MM-dd'))) }
 function Add-UndoJournal([string]$title, [string]$code) {
     if (-not $code -or -not $code.Trim()) { return }
     try {
@@ -6297,7 +6890,7 @@ function Format-BitLockerShort($bl) {
     return ($parts -join '; ')
 }
 # Хранилище ключей на этом ПК (на главном ПК сюда попадают ключи со всех обслуженных ПК).
-function Get-BitLockerStorePath { return (Join-Path $env:LOCALAPPDATA 'Syswell\Ключи BitLocker\Ключи BitLocker.csv') }
+function Get-BitLockerStorePath { return (Join-Path $env:SUPERNOVA_ROOT 'Supernova\Ключи BitLocker\Ключи BitLocker.csv') }
 function Save-BitLockerKeys([string]$pc, $bl, [string]$serial = '', [string]$path = '') {
     if (-not $path) { $path = Get-BitLockerStorePath }
     $rows = @(); foreach ($v in @($bl)) { foreach ($k in @($v.Keys)) { $rows += , @($pc, $v.Drive, $k.Id, $k.Key, $serial) } }
@@ -6327,12 +6920,12 @@ function Invoke-BitLockerCheck([string]$saveDir = '') {
     if (-not $n) { Verdict 'bad' 'Диск зашифрован, но ключа восстановления нет. Если Windows однажды попросит ключ (после обновления BIOS или замены деталей), данные будут потеряны. Добавьте ключ: Параметры - Конфиденциальность и защита - Шифрование устройства, или manage-bde -protectors -add C: -RecoveryPassword.'; return }
     $serial = ''; try { $serial = ([string](Get-CimInstance Win32_BIOS).SerialNumber).Trim() } catch {}
     $saved = Save-BitLockerKeys $env:COMPUTERNAME $bl $serial
-    Emit ('Ключи сохранены в хранилище Syswell на этом ПК: ' + (Get-BitLockerStorePath))
+    Emit ('Ключи сохранены в хранилище Supernova на этом ПК: ' + (Get-BitLockerStorePath))
     if (-not $saveDir) { $saveDir = [Environment]::GetFolderPath('Desktop') }
     $f = Join-Path $saveDir ('Ключ BitLocker ' + $env:COMPUTERNAME + '.txt')
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('Ключи восстановления BitLocker компьютера ' + $env:COMPUTERNAME + $(if ($serial) { ' (S/N ' + $serial + ')' } else { '' }))
-    [void]$sb.AppendLine('Сохранены ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Syswell.')
+    [void]$sb.AppendLine('Сохранены ' + (Get-Date).ToString('dd.MM.yyyy HH:mm') + ' программой Supernova.')
     [void]$sb.AppendLine('')
     foreach ($v in $bl) { foreach ($k in @($v.Keys)) { [void]$sb.AppendLine('Диск ' + $v.Drive + '   ID ключа: ' + $k.Id); [void]$sb.AppendLine('Ключ восстановления: ' + $k.Key); [void]$sb.AppendLine('') } }
     [void]$sb.AppendLine('Если при включении ПК синий экран просит ключ BitLocker, найдите строку с таким же ID ключа (первые 8 знаков показаны на экране) и введите 48 цифр.')
@@ -6490,7 +7083,7 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
     if (-not $present.Count) { Verdict 'info' 'Chrome, Edge и Яндекс Браузер на этом ПК не найдены (для текущего пользователя).'; return }
     Emit ('Браузеры: ' + (($present | ForEach-Object { $_.Name }) -join ', ') + $(if ($dry) { '. Пробный прогон: ничего не меняется.' } else { '' }))
     $inDomain = $false; try { $inDomain = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
-    $bk = Join-Path $env:LOCALAPPDATA ('Syswell\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
+    $bk = Join-Path $env:SUPERNOVA_ROOT ('Supernova\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
     if (-not $dry) { [void](New-Item -ItemType Directory -Force -Path $bk) }
     $undo = New-Object System.Collections.Generic.List[string]
     $total = 0
@@ -6508,8 +7101,8 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
             foreach ($sk in $global:BrPolicyKeys) { if (Test-Path -LiteralPath ($pk + '\' + $sk)) { $vals = @((Get-Item -LiteralPath ($pk + '\' + $sk)).GetValueNames() | ForEach-Object { [string](Get-Item -LiteralPath ($pk + '\' + $sk)).GetValue($_) }); if ($vals.Count) { $found += ($sk + ': ' + (($vals | Select-Object -First 3) -join ', ')) } } }
             if (-not $found.Count) { continue }
             foreach ($x in $found) { Emit ('  Закреплено настройкой (' + $root.TrimEnd(':\') + '): ' + $x) }
-            if ($inDomain) { Mark 'warn' 'Компьютер в домене: эти настройки могла задать организация, Syswell их не трогает. Обратитесь к администратору сети.'; continue }
-            if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать эти настройки, запустите Syswell от имени администратора.'; continue }
+            if ($inDomain) { Mark 'warn' 'Компьютер в домене: эти настройки могла задать организация, Supernova их не трогает. Обратитесь к администратору сети.'; continue }
+            if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать эти настройки, запустите Supernova от имени администратора.'; continue }
             if ($dry) { $n += $found.Count; continue }
             $reg = Join-Path $bk ($b.Id + '_policy_' + $root.Substring(0, 4) + '.reg')
             [void](& reg.exe export ($root.Substring(0, 4) + '\' + $b.Pol) $reg /y 2>&1)
@@ -6531,7 +7124,7 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
                 $subs = @(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue)
                 if (-not $subs.Count) { continue }
                 Emit ('  Расширения, прописанные программами (' + $root.TrimEnd(':\') + '): ' + (($subs | ForEach-Object { $_.PSChildName }) -join ', '))
-                if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать их, запустите Syswell от имени администратора.'; continue }
+                if ($root -eq 'HKLM:\' -and -not $IsAdmin) { Mark 'warn' 'Чтобы убрать их, запустите Supernova от имени администратора.'; continue }
                 if ($dry) { $n += $subs.Count; continue }
                 $reg = Join-Path $bk ($b.Id + '_ext_' + $root.Substring(0, 4) + '_' + $ei + '.reg')
                 [void](& reg.exe export ($root.Substring(0, 4) + '\' + $ek) $reg /y 2>&1)
@@ -6696,7 +7289,7 @@ function Invoke-Debloat([string]$opts = 'at', [bool]$dry = $false) {
 # Самопроверка 2.2: ничего не меняет в системе (браузер и реестр проверяются на временных копиях).
 function Test-Features22 {
     try { $bl = @(Get-BitLockerInfo); Emit ('ST|BitLocker: ' + (Format-BitLockerShort $bl) + $(if (@($bl | Where-Object { $_.KeysRead }).Count) { ' (ключи читаются)' } else { ' (без ключей: нужны права администратора)' })) } catch { Emit ('STBAD|BitLocker: ' + $_.Exception.Message) }
-    $tmp = Join-Path $env:LOCALAPPDATA ('Syswell\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         $st = Join-Path $tmp 'store.csv'
         $fake = @(@{ Drive = 'C:'; State = 'on'; Keys = @(@{ Id = 'AAAA-1111'; Key = '111111-222222-333333-444444-555555-666666-777777-888888' }) })
@@ -6724,7 +7317,7 @@ function Test-Features22 {
         if ((Get-CleanBrowserArgs '--profile-directory="Profile 1" http://ads.example.com --load-extension=C:\x') -ne '--profile-directory="Profile 1"') { $bad += 'ярлык: адрес не убран' }
         if ($bad.Count) { Emit ('STBAD|сброс браузера: ' + ($bad -join '; ')) } else { Emit ('ST|сброс браузера на тестовом профиле: ok (' + $ch.Count + ' исправлений)') }
         # Отмена значений реестра: на тестовом разделе HKCU.
-        $rk = 'HKCU:\Software\Syswell\selftest22'
+        $rk = 'HKCU:\Software\Supernova\selftest22'
         [void](New-Item -Path $rk -Force); New-ItemProperty -LiteralPath $rk -Name 'Was' -Value 5 -PropertyType DWord -Force | Out-Null
         $u1 = Set-RegWithUndo $rk 'Was' 0; $u2 = Set-RegWithUndo $rk 'New' 1
         & ([scriptblock]::Create($u1 + "`n" + $u2))
@@ -6771,10 +7364,177 @@ foreach ($st in $Steps) {
 $script:Xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Syswell" Width="1220" Height="820" MinWidth="1000" MinHeight="660"
-        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13" Background="#000000" Foreground="#E6EFEA">
+        Title="Supernova" UseLayoutRounding="True" Width="1320" Height="860" MinWidth="1060" MinHeight="680"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#040A09" Foreground="#E6EFEA">
   <Window.Resources>
+    <!-- Рамка фокуса: видна только при управлении с клавиатуры -->
+    <Style x:Key="FocusRing">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="-3" Stroke="#E6EFEA" StrokeThickness="2" RadiusX="10" RadiusY="10" SnapsToDevicePixels="True"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- ===== Дизайн 2026: стеклянные карточки, свечение, навигация с иконками ===== -->
+    <DropShadowEffect x:Key="GlowGreen" Color="#22E07A" BlurRadius="26" ShadowDepth="0" Opacity="0.55"/>
+    <DropShadowEffect x:Key="GlowSoft" Color="#22E07A" BlurRadius="18" ShadowDepth="0" Opacity="0.30"/>
+    <DropShadowEffect x:Key="CardShadow" Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.45"/>
+    <LinearGradientBrush x:Key="GlassBg" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#B8102521" Offset="0"/>
+      <GradientStop Color="#A60A1714" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GlassBorder" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#3A4FE3B0" Offset="0"/>
+      <GradientStop Color="#141F3A33" Offset="0.5"/>
+      <GradientStop Color="#2A2FD39A" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AccentGrad" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#34F08E" Offset="0"/>
+      <GradientStop Color="#13A85A" Offset="1"/>
+    </LinearGradientBrush>
+    <Style x:Key="Glass" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource GlassBg}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="Padding" Value="20"/>
+    </Style>
+    <Style x:Key="NavPill" TargetType="ListBoxItem">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="#9FB3AC"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,0,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="pnb" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14" Padding="14,11">
+              <DockPanel>
+                <TextBlock x:Name="chev" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" Foreground="#3DDC84" VerticalAlignment="Center" Visibility="Hidden"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pnb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter><Setter Property="Foreground" Value="#E6F7EE"/></Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="pnb" Property="Background">
+                  <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                      <GradientStop Color="#5522E07A" Offset="0"/>
+                      <GradientStop Color="#1A22E07A" Offset="1"/>
+                    </LinearGradientBrush>
+                  </Setter.Value>
+                </Setter>
+                <Setter TargetName="pnb" Property="BorderBrush" Value="#5534D399"/>
+                <Setter TargetName="chev" Property="Visibility" Value="Visible"/>
+                <Setter Property="Foreground" Value="#F7FCF9"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="BtnPill" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="#03140B"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Padding" Value="20,11"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="pbd" Background="{StaticResource AccentGrad}" CornerRadius="22" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pbd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="30" ShadowDepth="0" Opacity="0.75"/></Setter.Value></Setter></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="pbd" Property="Opacity" Value="0.75"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="pbd" Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="BtnFlat" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="fbd" Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="fbd" Property="Opacity" Value="0.85"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="fbd" Property="Opacity" Value="0.75"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="BtnIcon" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="ibd" Background="Transparent" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.4">
+              <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ibd" Property="Effect"><Setter.Value><DropShadowEffect Color="#7DFFC4" BlurRadius="22" ShadowDepth="0" Opacity="0.55"/></Setter.Value></Setter>
+                <Setter TargetName="ibd" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1.06" ScaleY="1.06"/></Setter.Value></Setter>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ibd" Property="Opacity" Value="0.8"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="IcoBox" TargetType="Border">
+      <Setter Property="Width" Value="52"/>
+      <Setter Property="Height" Value="52"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style x:Key="Ico" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="22"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="LogBare" TargetType="Expander">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Expander"><ContentPresenter/></ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ProgressBar">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border x:Name="PART_Track" CornerRadius="3" Background="#1FFFFFFF"/>
+              <Border x:Name="PART_Indicator" CornerRadius="3" HorizontalAlignment="Left" Background="{StaticResource AccentGrad}"/>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="BtnBase" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="#15803D"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -6784,11 +7544,11 @@ $script:Xaml = @'
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.88"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="18" ShadowDepth="0" Opacity="0.40"/></Setter.Value></Setter></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.70"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="bd" Property="Opacity" Value="0.40"/></Trigger>
             </ControlTemplate.Triggers>
@@ -6797,8 +7557,11 @@ $script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-      <Setter Property="Background" Value="#16201B"/>
-      <Setter Property="Foreground" Value="#CFE9DA"/>
+      <Setter Property="Background" Value="{StaticResource GlassBg}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="#D6E6E0"/>
     </Style>
     <Style x:Key="BtnWarn" TargetType="Button" BasedOn="{StaticResource BtnBase}">
       <Setter Property="Background" Value="#C2410C"/>
@@ -6808,11 +7571,11 @@ $script:Xaml = @'
       <Setter Property="Foreground" Value="#03140B"/>
     </Style>
     <Style x:Key="Card" TargetType="Border">
-      <Setter Property="Background" Value="#111513"/>
-      <Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="Padding" Value="14"/>
-      <Setter Property="Margin" Value="0,0,0,10"/>
-      <Setter Property="BorderBrush" Value="#1E2622"/>
+      <Setter Property="Background" Value="{StaticResource GlassBg}"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="Padding" Value="18"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
     </Style>
     <Style x:Key="H1" TargetType="TextBlock">
@@ -6827,6 +7590,7 @@ $script:Xaml = @'
       <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
     <Style x:Key="Lbl" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="Foreground" Value="#7E8C85"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
@@ -6835,6 +7599,7 @@ $script:Xaml = @'
       <Setter Property="Margin" Value="4,3"/>
     </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#A9B8B0"/>
       <Setter Property="Padding" Value="18,12"/>
       <Setter Property="FontSize" Value="14"/>
@@ -6846,7 +7611,7 @@ $script:Xaml = @'
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="nb" Property="Background" Value="#0F1A14"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="nb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter></Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="nb" Property="Background" Value="#0F2A1B"/>
                 <Setter TargetName="nb" Property="BorderBrush" Value="#3DDC84"/>
@@ -6890,9 +7655,66 @@ $script:Xaml = @'
       <Setter Property="BorderBrush" Value="#2A3530"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style TargetType="ComboBox">
+    <Style TargetType="PasswordBox">
+      <Setter Property="Background" Value="#0B0E0D"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="CaretBrush" Value="#3DDC84"/>
+      <Setter Property="SelectionBrush" Value="#22C55E"/>
       <Setter Property="Padding" Value="6,5"/>
+      <Setter Property="BorderBrush" Value="#2A3530"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- Выпадающий список в стиле стекла (стандартный в Windows белый). -->
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="cbiBd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="cbiBd" Property="Background" Value="#3322E07A"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="cbiBd" Property="Background" Value="#5522E07A"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Background" Value="#0B0E0D"/>
+      <Setter Property="BorderBrush" Value="#2A3530"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="cbBd" Background="#0B0E0D" BorderBrush="#2A3530" BorderThickness="1" CornerRadius="8">
+                      <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Text="&#xE70D;" Foreground="#9FB3AC"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cbBd" Property="BorderBrush" Value="#3DDC84"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter IsHitTestVisible="False" Margin="10,0,30,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+              <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                <Border Background="#F20C1A17" BorderBrush="#334FE3B0" BorderThickness="1" CornerRadius="10" Padding="4" Margin="0,4,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <!-- Крупная кнопка-плитка для простого режима -->
     <Style x:Key="BtnTile" TargetType="Button" BasedOn="{StaticResource BtnGhost}">
@@ -6935,7 +7757,99 @@ $script:Xaml = @'
         </Setter.Value>
       </Setter>
     </Style>
-    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
+    <!-- Галочки в виде переключателей (дизайн 2026) -->
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Grid Width="40" Height="22" VerticalAlignment="Center">
+                <Border x:Name="swtrack" CornerRadius="11" Background="#26FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1"/>
+                <Ellipse x:Name="swknob" Width="16" Height="16" Fill="#C9D6CF" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+              </Grid>
+              <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True">
+                <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+              </ContentPresenter>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="swtrack" Property="Background" Value="{StaticResource AccentGrad}"/>
+                <Setter TargetName="swtrack" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="swtrack" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                <Setter TargetName="swknob" Property="Fill" Value="#04150C"/>
+                <Setter TargetName="swknob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="swknob" Property="Margin" Value="0,0,3,0"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="swknob" Property="Effect"><Setter.Value><DropShadowEffect Color="#7DFFC4" BlurRadius="12" ShadowDepth="0" Opacity="0.6"/></Setter.Value></Setter></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Квадратная галочка под стекло для столбцов-выбора в таблицах программ -->
+    <Style x:Key="GridCheck" TargetType="CheckBox">
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="cbx" Width="20" Height="20" CornerRadius="6" Background="#1AFFFFFF" BorderBrush="#4DFFFFFF" BorderThickness="1.3">
+              <TextBlock x:Name="cbtick" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="#04150C" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="cbx" Property="Background" Value="{StaticResource AccentGrad}"/>
+                <Setter TargetName="cbx" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="cbx" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                <Setter TargetName="cbtick" Property="Opacity" Value="1"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cbx" Property="BorderBrush" Value="#7DFFC4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Пункты меню в окнах настроек: как левое меню главного окна -->
+    <Style x:Key="NavBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#9FB3AC"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="nbb" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14" Padding="14,10">
+              <DockPanel>
+                <TextBlock x:Name="nbchev" DockPanel.Dock="Right" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" Foreground="#3DDC84" VerticalAlignment="Center" Visibility="Hidden"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="nbb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+                <Setter Property="Foreground" Value="#E6F7EE"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="sel">
+                <Setter TargetName="nbb" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#5522E07A" Offset="0"/><GradientStop Color="#1A22E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+                <Setter TargetName="nbb" Property="BorderBrush" Value="#5534D399"/>
+                <Setter TargetName="nbchev" Property="Visibility" Value="Visible"/>
+                <Setter Property="Foreground" Value="#F7FCF9"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="RadioButton"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
     <Style TargetType="Expander"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
     <Style TargetType="Label"><Setter Property="Foreground" Value="#E6EFEA"/></Style>
@@ -6957,7 +7871,7 @@ $script:Xaml = @'
               <ContentPresenter ContentSource="Header"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tabbd" Property="Background" Value="#0F1A14"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tabbd" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#2222E07A" Offset="0"/><GradientStop Color="#0022E07A" Offset="1"/></LinearGradientBrush></Setter.Value></Setter></Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="tabbd" Property="Background" Value="#0F2A1B"/>
                 <Setter TargetName="tabbd" Property="BorderBrush" Value="#3DDC84"/>
@@ -6970,23 +7884,51 @@ $script:Xaml = @'
     </Style>
     <!-- Плитка простого помощника -->
     <Style x:Key="Tile" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
-      <Setter Property="Background" Value="#111513"/>
-      <Setter Property="BorderBrush" Value="#1E2622"/>
+      <Setter Property="Background" Value="{StaticResource GlassBg}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
       <Setter Property="Margin" Value="0,0,12,12"/>
       <Setter Property="Padding" Value="16,14"/>
-      <Setter Property="MinHeight" Value="124"/>
+      <Setter Property="MinHeight" Value="84"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="VerticalContentAlignment" Value="Stretch"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="tilebd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-            </Border>
+            <Grid>
+              <!-- Мягкий ореол вокруг плитки при наведении (размытая рамка, без чёткого контура) -->
+              <Border x:Name="tilehalo" CornerRadius="20" BorderThickness="3" BorderBrush="#3DDC84" Margin="-1" Opacity="0" IsHitTestVisible="False">
+                <Border.Effect><BlurEffect Radius="16"/></Border.Effect>
+              </Border>
+              <Border x:Name="tilebd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="20">
+                <Grid>
+                  <!-- Свечение изнутри при наведении -->
+                  <Border x:Name="tileglow" CornerRadius="19" Opacity="0" IsHitTestVisible="False">
+                    <Border.Background>
+                      <RadialGradientBrush Center="0.15,0.5" GradientOrigin="0.15,0.5" RadiusX="0.9" RadiusY="1.4">
+                        <GradientStop Color="#2E3DDC84" Offset="0"/>
+                        <GradientStop Color="#0A3DDC84" Offset="0.6"/>
+                        <GradientStop Color="#003DDC84" Offset="1"/>
+                      </RadialGradientBrush>
+                    </Border.Background>
+                  </Border>
+                  <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                </Grid>
+              </Border>
+            </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tilebd" Property="BorderBrush" Value="#3DDC84"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="tilehalo" Storyboard.TargetProperty="Opacity" To="0.55" Duration="0:0:0.18"/>
+                  <DoubleAnimation Storyboard.TargetName="tileglow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18"/>
+                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="tilehalo" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/>
+                  <DoubleAnimation Storyboard.TargetName="tileglow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/>
+                </Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="tilebd" Property="Opacity" Value="0.75"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="tilebd" Property="Opacity" Value="0.40"/></Trigger>
             </ControlTemplate.Triggers>
@@ -6995,8 +7937,7 @@ $script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="TileGreen" TargetType="Button" BasedOn="{StaticResource Tile}">
-      <Setter Property="Background" Value="#0F2A1B"/>
-      <Setter Property="BorderBrush" Value="#1D4A31"/>
+      <!-- Раньше выделялась зелёным; теперь все плитки одинаковые, цвет только у иконки -->
     </Style>
     <Style x:Key="TileBig" TargetType="Button" BasedOn="{StaticResource Tile}">
       <Setter Property="Foreground" Value="#FFFFFF"/>
@@ -7027,52 +7968,151 @@ $script:Xaml = @'
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="Margin" Value="0,2,0,0"/>
     </Style>
+    <!-- Тонкая полоса прокрутки в цвет темы (вместо белой стандартной). -->
+    <Style TargetType="ScrollBar">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+                <Track.DecreaseRepeatButton><RepeatButton Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb>
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="sbThumb" CornerRadius="4" Background="#5534F08E" Margin="1"/>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="sbThumb" Property="Background" Value="#9934F08E"/></Trigger>
+                          <Trigger Property="IsDragging" Value="True"><Setter TargetName="sbThumb" Property="Background" Value="#CC34F08E"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="Orientation" Value="Horizontal">
+          <Setter Property="Width" Value="Auto"/>
+          <Setter Property="MinWidth" Value="0"/>
+          <Setter Property="Height" Value="8"/>
+          <Setter Property="MinHeight" Value="8"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
   </Window.Resources>
 
-  <Grid>
+  <Grid x:Name="RootGrid">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="220"/>
+      <ColumnDefinition Width="252"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
+    <!-- Фон: тёмно-зелёный градиент с мягким свечением -->
+    <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False">
+      <Rectangle.Fill>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+          <GradientStop Color="#071311" Offset="0"/>
+          <GradientStop Color="#040A09" Offset="0.55"/>
+          <GradientStop Color="#030706" Offset="1"/>
+        </LinearGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
+    <!-- Живой фон «туманность» (SupernovaUi.Nebula), появляется, когда анимация скомпилировалась -->
+    <ContentControl x:Name="AuroraHost" Grid.ColumnSpan="2" IsHitTestVisible="False" Focusable="False"/>
+    <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False">
+      <Rectangle.Fill>
+        <RadialGradientBrush Center="0.78,0.22" GradientOrigin="0.78,0.22" RadiusX="0.55" RadiusY="0.7">
+          <GradientStop Color="#3313C79A" Offset="0"/>
+          <GradientStop Color="#0A0E8F6E" Offset="0.55"/>
+          <GradientStop Color="#00000000" Offset="1"/>
+        </RadialGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
+    <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False">
+      <Rectangle.Fill>
+        <RadialGradientBrush Center="0.05,0.95" GradientOrigin="0.05,0.95" RadiusX="0.45" RadiusY="0.5">
+          <GradientStop Color="#2214B866" Offset="0"/>
+          <GradientStop Color="#00000000" Offset="1"/>
+        </RadialGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
 
     <!-- Левое меню -->
-    <Border Grid.Column="0" Background="#050706" BorderBrush="#1E2622" BorderThickness="0,0,1,0">
+    <Border Grid.Column="0" Margin="14,14,0,14" CornerRadius="22" BorderThickness="1" BorderBrush="{StaticResource GlassBorder}">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+          <GradientStop Color="#C80C1A17" Offset="0"/>
+          <GradientStop Color="#C8081110" Offset="1"/>
+        </LinearGradientBrush>
+      </Border.Background>
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Margin="18,20,18,16">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,24,16,8">
+          <!-- Логотип Supernova: искра звезды с градиентом и маленькая звёздочка -->
+          <Grid Width="46" Height="46" Margin="0,0,12,0">
+            <Grid.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.55"/></Grid.Effect>
+            <Path Width="40" Height="40" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Fill" Data="M 50,0 L 55.7,44.3 L 100,50 L 55.7,55.7 L 50,100 L 44.3,55.7 L 0,50 L 44.3,44.3 Z">
+              <Path.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                  <GradientStop Color="#33F28C" Offset="0"/>
+                  <GradientStop Color="#996BFF" Offset="1"/>
+                </LinearGradientBrush>
+              </Path.Fill>
+            </Path>
+            <Path Width="13" Height="13" HorizontalAlignment="Right" VerticalAlignment="Top" Stretch="Fill" Fill="#2EE6BF" Data="M 50,0 L 55.7,44.3 L 100,50 L 55.7,55.7 L 50,100 L 44.3,55.7 L 0,50 L 44.3,44.3 Z"/>
+            <Image x:Name="ImgLogo" Visibility="Collapsed"/>
+          </Grid>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="SUPERNOVA" Foreground="#F2FBF6" FontSize="17" FontWeight="Bold"/>
+            <TextBlock x:Name="TbLogoSub" Text="ENGINE" Foreground="#3DDC84" FontSize="11" FontWeight="SemiBold" Margin="1,0,0,0"/>
+          </StackPanel>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Advanced System Optimization &amp; Repair" Foreground="#8FA89B" FontSize="11" TextWrapping="Wrap" Margin="22,0,16,22"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="20,6,16,14">
+          <UniformGrid Rows="1" Columns="3" Margin="0,0,0,10">
+            <Button x:Name="BtnLangRu" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold" Content="RU" ToolTip="Русский"/>
+            <Button x:Name="BtnLangKk" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="2,0,2,0" FontSize="13" FontWeight="SemiBold" Content="KZ" ToolTip="Қазақша"/>
+            <Button x:Name="BtnLangEn" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="4,0,0,0" FontSize="13" FontWeight="SemiBold" Content="EN" ToolTip="English"/>
+          </UniformGrid>
+          <TextBlock x:Name="TbAppVersionFooter" Foreground="#7E8C85" FontSize="11" TextWrapping="Wrap" Text="Версия"/>
+        </StackPanel>
+        <!-- Карточка режима: в простом режиме зовёт в Pro, в Pro - обратно в простой -->
+        <StackPanel DockPanel.Dock="Bottom" x:Name="ModeCard" Margin="14,8,14,8">
+          <UniformGrid Rows="1" Columns="2">
+            <Button x:Name="BtnModeSimple" Style="{StaticResource BtnGreen}" Margin="0,0,3,0" Padding="4,8" HorizontalContentAlignment="Center" Content="Простой" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
+            <Button x:Name="BtnMode" Style="{StaticResource BtnGhost}" Margin="3,0,0,0" Padding="4,8" HorizontalContentAlignment="Center" Content="Pro" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
+          </UniformGrid>
+          <TextBlock x:Name="TbModeName" Foreground="#8FA39C" FontSize="12" TextWrapping="Wrap" Margin="2,8,2,0" Text="Большие кнопки и только безопасные действия."/>
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" x:Name="BtnSettingsSide" Visibility="Collapsed" Style="{StaticResource BtnGhost}" Margin="14,0,14,10" Padding="10,6" HorizontalAlignment="Stretch" ToolTip="Тема, язык, анимация, крупный шрифт">
           <StackPanel Orientation="Horizontal">
-            <Image x:Name="ImgLogo" Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
-            <TextBlock Text="Syswell" Foreground="#3DDC84" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock Text="Настройки" VerticalAlignment="Center"/>
           </StackPanel>
-          <TextBlock Text="Windows 10 / 11" Foreground="#6F8A7C" FontSize="12"/>
-        </StackPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="18,10,18,14" LastChildFill="True">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button x:Name="BtnLangRu" Style="{StaticResource BtnGhost}" Padding="6,2" Margin="0" FontSize="11" Content="RU" ToolTip="Русский"/>
-            <Button x:Name="BtnLangKk" Style="{StaticResource BtnGhost}" Padding="6,2" Margin="4,0,0,0" FontSize="11" Content="KZ" ToolTip="Қазақша"/>
-            <Button x:Name="BtnLangEn" Style="{StaticResource BtnGhost}" Padding="6,2" Margin="4,0,0,0" FontSize="11" Content="EN" ToolTip="English"/>
-          </StackPanel>
-          <TextBlock x:Name="TbAppVersionFooter" Foreground="#5E6E66" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Text="Версия"/>
-        </DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="18,10,18,0">
-          <Button x:Name="BtnSettingsSide" Visibility="Collapsed" Style="{StaticResource BtnGhost}" Margin="0,0,0,10" Padding="10,6" HorizontalAlignment="Stretch" ToolTip="Тема, язык, анимация, крупный шрифт">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,8,0"/>
-              <TextBlock Text="Настройки" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
-          <TextBlock x:Name="TbModeName" Foreground="#A9B8B0" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" Text="Режим: простой"/>
-          <Button x:Name="BtnMode" Style="{StaticResource BtnGhost}" Margin="0" Padding="10,6" Content="Перейти в режим Pro" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
-        </StackPanel>
-        <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource NavItem}">
-          <ListBoxItem Tag="Simple" Content="Простой помощник"/>
-          <ListBoxItem Tag="Home" Content="Главная"/>
-          <ListBoxItem Tag="Fix" Content="Исправление Windows"/>
-          <ListBoxItem Tag="Disks" Content="Диски (SSD / HDD)"/>
-          <ListBoxItem Tag="Print" Content="Принтеры"/>
-          <ListBoxItem Tag="Net" Content="Сеть (обслуживание ПК)"/>
-          <ListBoxItem Tag="Winget" Content="Программы (winget)"/>
-          <ListBoxItem Tag="Err" Content="Справочник ошибок"/>
-          <ListBoxItem Tag="WinR" Content="Команды Win+R"/>
+        </Button>
+        <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" Margin="12,0,12,0" ItemContainerStyle="{StaticResource NavPill}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBoxItem Tag="Overview"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Width="22" Margin="0,0,12,0" VerticalAlignment="Center" Text="&#xE80F;"/><TextBlock Text="Обзор" VerticalAlignment="Center"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="Diag"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Width="22" Margin="0,0,12,0" VerticalAlignment="Center" Text="&#xE9D9;"/><TextBlock Text="Диагностика" VerticalAlignment="Center"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="Tools"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Width="22" Margin="0,0,12,0" VerticalAlignment="Center" Text="&#xE90F;"/><TextBlock Text="Инструменты" VerticalAlignment="Center"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="Log"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Width="22" Margin="0,0,12,0" VerticalAlignment="Center" Text="&#xE81C;"/><TextBlock Text="Журнал" VerticalAlignment="Center"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="Simple" Content="Простой помощник" Visibility="Collapsed"/>
+          <ListBoxItem Tag="Home" Content="Главная" Visibility="Collapsed"/>
+          <ListBoxItem Tag="Fix" Content="Исправление Windows" Visibility="Collapsed"/>
+          <ListBoxItem Tag="Disks" Content="Диски (SSD / HDD)" Visibility="Collapsed"/>
+          <ListBoxItem Tag="Print" Content="Принтеры" Visibility="Collapsed"/>
+          <ListBoxItem Tag="Net" Content="Сеть (обслуживание ПК)" Visibility="Collapsed"/>
+          <ListBoxItem Tag="Winget" Content="Программы (winget)" Visibility="Collapsed"/>
+          <ListBoxItem Tag="Err" Content="Справочник ошибок" Visibility="Collapsed"/>
+          <ListBoxItem Tag="WinR" Content="Команды Win+R" Visibility="Collapsed"/>
         </ListBox>
       </DockPanel>
     </Border>
@@ -7081,20 +8121,346 @@ $script:Xaml = @'
     <Grid Grid.Column="1">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
       <!-- Баннер про права администратора -->
-      <Border x:Name="BannerAdmin" Grid.Row="0" Background="#241806" BorderBrush="#5C3A0E" BorderThickness="0,0,0,1" Padding="16,8" Visibility="Collapsed">
+      <Border x:Name="BannerAdmin" Grid.Row="0" Background="#CC241806" BorderBrush="#5C3A0E" BorderThickness="1" CornerRadius="14" Margin="26,14,26,0" Padding="16,8" Visibility="Collapsed">
         <DockPanel>
           <Button x:Name="BtnElevate" DockPanel.Dock="Right" Style="{StaticResource BtnWarn}" Margin="12,0,0,0" Padding="12,5" Content="Перезапустить от администратора"/>
           <TextBlock x:Name="TbBanner" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#F5C27A"/>
         </DockPanel>
       </Border>
 
-      <Grid Grid.Row="1">
+      <!-- Верхняя панель: приветствие, поиск инструментов (Ctrl+K), настройки -->
+      <DockPanel Grid.Row="1" Margin="28,16,28,8" Panel.ZIndex="5">
+        <StackPanel x:Name="TopIcons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="SearchBox" Width="320" Height="46" CornerRadius="23" Background="#B30C1916" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1" Padding="16,0,8,0">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Text="&#xE721;" Foreground="#C9D6D1" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <Border DockPanel.Dock="Right" Background="#1AFFFFFF" CornerRadius="10" Padding="9,4" VerticalAlignment="Center">
+                <TextBlock Text="Ctrl + K" FontSize="12" Foreground="#AEBFB8"/>
+              </Border>
+              <Grid VerticalAlignment="Center">
+                <TextBlock x:Name="TbSearchHint" Text="Поиск инструментов..." Foreground="#8FA39C" IsHitTestVisible="False" VerticalAlignment="Center"/>
+                <TextBox x:Name="TbToolSearch" Background="Transparent" BorderThickness="0" Padding="0" Foreground="#E6EFEA" VerticalContentAlignment="Center"/>
+              </Grid>
+            </DockPanel>
+          </Border>
+          <Popup x:Name="PopSearch" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" VerticalOffset="8" StaysOpen="False" AllowsTransparency="True">
+            <Border Width="320" MaxHeight="380" Background="#F20B1714" BorderBrush="#2A4A40" BorderThickness="1" CornerRadius="16" Padding="6">
+              <ListBox x:Name="LbSearch" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            </Border>
+          </Popup>
+          <Button x:Name="BtnHelpTop" Visibility="Collapsed" Style="{StaticResource BtnGhost}" Width="36" Height="32" Padding="0" Margin="0" ToolTip="Помощь и вопросы (FAQ)">
+            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE897;" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Button>
+          <Button x:Name="BtnGearTop" Style="{StaticResource BtnFlat}" Width="46" Height="46" Margin="14,0,0,0" ToolTip="Настройки и помощь">
+            <Grid>
+              <Ellipse Fill="{StaticResource AccentGrad}"/>
+              <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Text="&#xE713;" Foreground="#04150C" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+          </Button>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="TbGreeting" Text="Добрый день" Foreground="#F2FBF6" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
+
+      <Grid Grid.Row="2">
+        <!-- ================= ОБЗОР (дизайн 2026) ================= -->
+        <ScrollViewer x:Name="P_Overview" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+          <Grid Margin="28,4,28,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <!-- Найденные проблемы и замечания последней проверки -->
+            <Border x:Name="OvProblems" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Glass}" Padding="24,16" Margin="0,18,0,0" CornerRadius="16" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="Что исправить" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <ItemsControl x:Name="IcProblems" ItemTemplate="{StaticResource CheckTpl}" Foreground="#E6EFEA"/>
+              </StackPanel>
+            </Border>
+            <!-- Сфера из точек: позади карточек, между главной карточкой и кольцом оценки -->
+            <Border x:Name="HeroCard" Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource Glass}" Padding="28,22" CornerRadius="16">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,32,0">
+                  <Viewbox Width="184" Height="184">
+                    <Grid Width="236" Height="236">
+                <Ellipse Margin="7" Stroke="#33208A62" StrokeThickness="12"/>
+                <Ellipse Margin="22" Fill="#B3040B09"/>
+                <Path x:Name="RingArc" Stroke="{StaticResource AccentGrad}" StrokeThickness="12" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                  <Path.Effect><DropShadowEffect Color="#22E07A" BlurRadius="26" ShadowDepth="0" Opacity="0.6"/></Path.Effect>
+                </Path>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock x:Name="TbRingScore" Text="—" Foreground="#F7FCF9" FontSize="66" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,-6,0,-6"/>
+                  <TextBlock x:Name="TbRingOf" Text="из 100" Foreground="#B5C6C0" FontSize="14" HorizontalAlignment="Center"/>
+                </StackPanel>
+              </Grid>
+                  </Viewbox>
+                  <TextBlock x:Name="TbRingLabel" Text="Состояние системы" Foreground="#DDE8E3" FontSize="14" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="TbHeroTitle" Text="Всё работает отлично" Foreground="#F7FCF9" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                  <TextBlock x:Name="TbHeroSub" Text="Система в порядке. Можете продолжать работу." Foreground="#B5C6C0" FontSize="14" TextWrapping="Wrap"/>
+                  <WrapPanel Margin="0,24,0,0">
+                  <Button x:Name="BtnHeroCheck" Style="{StaticResource BtnPill}" Margin="0,0,12,6">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Text="&#xE945;" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                      <TextBlock Text="Проверить компьютер" VerticalAlignment="Center"/>
+                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" VerticalAlignment="Center" Margin="12,1,0,0"/>
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="BtnHeroResults" Style="{StaticResource BtnGhost}" Padding="18,11" Margin="0,0,0,6" Visibility="Collapsed" Content="Показать результаты"/>
+                </WrapPanel>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,18,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
+              <DockPanel>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#5522E07A">
+                  <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" Text="&#xE950;" Foreground="#22E07A"/>
+                </Border>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Процессор" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="TbMetCpu" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarCpu" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
+              <DockPanel>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#554C8DFF">
+                  <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" Text="&#xE7F4;" Foreground="#4C8DFF"/>
+                </Border>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Память" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="TbMetRam" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarRam" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
+              <DockPanel>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#55B26BFF">
+                  <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" Text="&#xEDA2;" Foreground="#B26BFF"/>
+                </Border>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Диск C:" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="TbMetDisk" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarDisk" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource Glass}" Padding="12,14" Margin="0" CornerRadius="16">
+              <DockPanel>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#55FF5FA8">
+                  <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#FF5FA8"/>
+                </Border>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Сеть" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="TbMetNet" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarNet" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            </Grid>
+            <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="16" MinHeight="196">
+              <StackPanel>
+                <TextBlock Text="Инструменты" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <UniformGrid x:Name="OvTools" Columns="4">
+              <Button x:Name="BtnOvClean" Style="{StaticResource BtnIcon}" Padding="4,8">
+                <StackPanel HorizontalAlignment="Center">
+                  <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#664C8DFF" HorizontalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xEA99;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <TextBlock Text="Очистка диска" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="BtnOvNet" Style="{StaticResource BtnIcon}" Padding="4,8">
+                <StackPanel HorizontalAlignment="Center">
+                  <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66FF5FA8" HorizontalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE701;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <TextBlock Text="Проверка сети" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="BtnOvUpdate" Style="{StaticResource BtnIcon}" Padding="4,8">
+                <StackPanel HorizontalAlignment="Center">
+                  <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#664C8DFF" HorizontalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE895;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <TextBlock Text="Обновления" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="BtnOvRestore" Style="{StaticResource BtnIcon}" Padding="4,8">
+                <StackPanel HorizontalAlignment="Center">
+                  <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66B26BFF" HorizontalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE777;" Foreground="#B26BFF"/>
+                  </Border>
+                  <TextBlock Text="Восстановление" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                </StackPanel>
+              </Button>
+                </UniformGrid>
+              </StackPanel>
+            </Border>
+            <Border Grid.Row="3" Grid.Column="2" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="16" MinHeight="196">
+              <StackPanel>
+                <TextBlock Text="Последние действия" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                <StackPanel x:Name="SpRecent"/>
+                <TextBlock x:Name="TbRecentEmpty" Text="Пока пусто. Здесь появятся проверки и исправления." Foreground="#8FA39C" TextWrapping="Wrap" Margin="0,4,0,0"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </ScrollViewer>
+        <!-- ================= ИНСТРУМЕНТЫ (все разделы) ================= -->
+        <ScrollViewer x:Name="P_Tools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="28,4,16,10">
+            <TextBlock Text="Все разделы Supernova. Нажмите на плитку, чтобы открыть." Foreground="#8FA39C" Margin="0,4,0,16" TextWrapping="Wrap"/>
+            <UniformGrid x:Name="ToolsHub" Columns="2">
+              <Button Tag="Diag" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE9D9;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Диагностика"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="проверка, оценка, обслуживание"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Tag="Fix" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE90F;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Исправление Windows"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="готовые исправления по разделам"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Tag="Disks" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xEDA2;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Диски (SSD / HDD)"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="здоровье, место, проверка"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Tag="Print" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE749;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Принтеры"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="очередь печати, драйверы"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Tag="Net" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55FF5FA8" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Сеть (обслуживание ПК)"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="другие компьютеры по IP"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Tag="Winget" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE719;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Программы (winget)"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="установка и обновление"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Tag="Err" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE897;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Справочник ошибок"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="коды ошибок и что делать"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Tag="WinR" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE756;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Команды Win+R"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="быстрый запуск настроек Windows"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+        <!-- ================= ЖУРНАЛ ================= -->
+        <Grid x:Name="P_Log" Visibility="Collapsed" Margin="28,4,28,10">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <DockPanel Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+              <Button x:Name="BtnLogClear" Style="{StaticResource BtnGhost}" Padding="12,6" Margin="6,0,0,0" Content="Очистить"/>
+              <Button x:Name="BtnReport" Style="{StaticResource BtnGhost}" Padding="12,6" Margin="6,0,0,0" Content="Сообщить об ошибке"/>
+              <Button x:Name="BtnLogCopy" Style="{StaticResource BtnGhost}" Padding="12,6" Margin="6,0,0,0" Content="Копировать"/>
+              <Button x:Name="BtnLogFolder" Style="{StaticResource BtnGhost}" Padding="12,6" Margin="6,0,0,0" Content="Папка журналов"/>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="Что программа делает прямо сейчас и что сделала раньше." Foreground="#8FA39C" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+          </DockPanel>
+          <Border Grid.Row="1" Style="{StaticResource Glass}" Background="#4D0A1714" Padding="6" CornerRadius="16">
+            <Expander x:Name="ExpLog" Style="{StaticResource LogBare}" IsExpanded="True">
+              <!-- Журнал: когда анимация готова, строки показываются паутиной (WebHost), текстовое поле остаётся для копирования и как запасной вид -->
+              <Grid Background="Transparent" ClipToBounds="True">
+                <ContentControl x:Name="WebHost" Focusable="False" Visibility="Collapsed"/>
+                <TextBox x:Name="TbLog" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" Background="Transparent" Foreground="#CFE9DA" BorderThickness="0" Padding="10" VerticalContentAlignment="Top"/>
+              </Grid>
+            </Expander>
+          </Border>
+        </Grid>
         <!-- ================= ПРОСТОЙ ПОМОЩНИК ================= -->
         <ScrollViewer x:Name="P_Simple" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,18,10,8">
@@ -7106,7 +8472,6 @@ $script:Xaml = @'
                 </StackPanel>
               </Border>
               <StackPanel>
-                <TextBlock Text="Здравствуйте!" FontSize="26" FontWeight="Bold"/>
                 <TextBlock Text="Выберите, что нужно сделать. Если не знаете, начните с большой зелёной кнопки." Foreground="#8C9A93" TextWrapping="Wrap"/>
               </StackPanel>
             </DockPanel>
@@ -7114,6 +8479,9 @@ $script:Xaml = @'
             <Border x:Name="SimpleResults" Style="{StaticResource Card}" Margin="0,0,12,12" Visibility="Collapsed" BorderBrush="#1D4A31">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
+                  <Button x:Name="BtnSimpleResultsHide" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="12,7" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center" ToolTip="Свернуть результаты проверки. Снова открыть: кнопка «Результаты» на главной или новая проверка.">
+                    <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE70E;" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="Свернуть" VerticalAlignment="Center"/></StackPanel>
+                  </Button>
                   <Button x:Name="BtnFixAll" DockPanel.Dock="Right" Style="{StaticResource BtnGreen}" VerticalAlignment="Center" Padding="18,9" Content="Исправить всё" ToolTip="Запустить все предложенные исправления по очереди (перед этим создаётся точка восстановления)"/>
                   <TextBlock x:Name="TbScore" Text="-" FontSize="40" FontWeight="Bold" VerticalAlignment="Center" Foreground="#3DDC84"/>
                   <StackPanel VerticalAlignment="Center" Margin="10,0,12,0">
@@ -7141,8 +8509,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleProblem" Style="{StaticResource TileGreen}" Grid.Row="0" Grid.Column="2">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE9CE;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9CE;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Что-то не работает"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="тормозит, нет интернета, принтер..."/>
                   </StackPanel>
@@ -7150,8 +8521,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleClean" Style="{StaticResource Tile}" Grid.Row="0" Grid.Column="3">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE74D;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74D;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Очистка диска"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="сначала покажет, сколько освободится"/>
                   </StackPanel>
@@ -7159,8 +8533,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleReport" Style="{StaticResource Tile}" Grid.Row="1" Grid.Column="2">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8A5;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8A5;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Отчёт для мастера"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="всё о компьютере в одном файле"/>
                   </StackPanel>
@@ -7168,10 +8545,13 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleUndo" Style="{StaticResource Tile}" Grid.Row="1" Grid.Column="3">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7A7;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Отменить изменения"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="всё, что Syswell сделал сегодня"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="всё, что Supernova сделала сегодня"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
@@ -7183,40 +8563,140 @@ $script:Xaml = @'
         <ScrollViewer x:Name="P_Home" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,10,8">
             <StackPanel Margin="0,0,12,12">
-              <TextBlock Text="Режим Pro" FontSize="26" FontWeight="Bold"/>
-              <TextBlock Text="Все инструменты Syswell. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже." Foreground="#8C9A93" TextWrapping="Wrap"/>
+              <TextBlock Text="Все инструменты Supernova. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже." Foreground="#8C9A93" TextWrapping="Wrap"/>
             </StackPanel>
-          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
-            <UniformGrid Columns="2">
-              <StackPanel Margin="0,0,16,8"><TextBlock Style="{StaticResource Lbl}" Text="Система"/><TextBlock x:Name="TbOS" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,0,8"><TextBlock Style="{StaticResource Lbl}" Text="Процессор и память"/><TextBlock x:Name="TbCpuRam" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,16,8"><TextBlock Style="{StaticResource Lbl}" Text="Системный диск"/><TextBlock x:Name="TbDisk" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,0,8"><TextBlock Style="{StaticResource Lbl}" Text="Время работы без перезагрузки"/><TextBlock x:Name="TbUptime" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Margin="0,0,16,0"><TextBlock Style="{StaticResource Lbl}" Text="Права программы"/><TextBlock x:Name="TbAdmin" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel><TextBlock Style="{StaticResource Lbl}" Text="winget / служба печати"/><TextBlock x:Name="TbTools" FontWeight="SemiBold" TextWrapping="Wrap"/></StackPanel>
-            </UniformGrid>
-          </Border>
+            <!-- Результаты диагностики: сразу под заголовком; после проверки сворачиваются до проблем -->
             <Border x:Name="ProChecksCard" Visibility="Collapsed" Style="{StaticResource Card}" Margin="0,0,12,12">
               <StackPanel>
-                <TextBlock Text="Результаты диагностики" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <ListBox x:Name="LbChecks" BorderThickness="0" MaxHeight="340" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" ItemTemplate="{StaticResource CheckTpl}"/>
+                <DockPanel>
+                  <Button x:Name="BtnChecksClose" DockPanel.Dock="Right" Style="{StaticResource BtnIcon}" ToolTip="Скрыть" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Text="&#xE711;" Foreground="#9FB3AC" Margin="6"/>
+                  </Button>
+                  <Button x:Name="BtnChecksToggle" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="12,5" Margin="0" FontSize="12" Content="Показать все" VerticalAlignment="Center"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Результаты диагностики" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TbChecksSum" Foreground="#9FB3AC" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DockPanel>
+                <ListBox x:Name="LbChecks" BorderThickness="0" MaxHeight="340" Margin="0,8,0,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" ItemTemplate="{StaticResource CheckTpl}"/>
               </StackPanel>
             </Border>
-            <TextBlock Text="Инструменты" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+          <UniformGrid Columns="3" Margin="0,0,0,12">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#5522E07A" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE7F8;" Foreground="#22E07A"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Система"/><TextBlock x:Name="TbOS" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#554C8DFF" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE950;" Foreground="#4C8DFF"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Процессор и память"/><TextBlock x:Name="TbCpuRam" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55B26BFF" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xEDA2;" Foreground="#B26BFF"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Системный диск"/><TextBlock x:Name="TbDisk" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#552EE6B0" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE823;" Foreground="#2EE6B0"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Время работы без перезагрузки"/><TextBlock x:Name="TbUptime" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#552EE6B0" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE72E;" Foreground="#2EE6B0"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Права программы"/><TextBlock x:Name="TbAdmin" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55FF5FA8" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE90F;" Foreground="#FF5FA8"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="winget / служба печати"/><TextBlock x:Name="TbTools" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
+          </UniformGrid>
+            <TextBlock Text="Проверка" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
             <UniformGrid Columns="4">
               <Button x:Name="BtnQuick" Style="{StaticResource TileGreen}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE9D9;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9D9;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Быстрая диагностика"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="только проверка, ничего не меняет"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnSimpleSecurity" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72E;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Безопасность"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="вирусы и подозрительные настройки"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnSimpleMonitor" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Монитор"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="нагрузка и температура"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnSimpleDevices" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE772;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Устройства"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="ошибки драйверов"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Ремонт" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleCare" Style="{StaticResource TileGreen}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xEA99;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xEA99;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Быстрое обслуживание"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="очистка и проверка, 5-15 мин"/>
                   </StackPanel>
@@ -7224,44 +8704,89 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleCareFull" Style="{StaticResource TileGreen}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE90F;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE90F;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Полное обслуживание"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="SFC, DISM, проверка диска"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleSecurity" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE72E;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Безопасность"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="вирусы и подозрительные настройки"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnSimpleStartup" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE768;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE768;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Автозагрузка"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="что запускается вместе с Windows"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnRegEdit" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74C;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Редактор реестра"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="с резервной копией перед каждым изменением"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Сеть" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleSpeed" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE701;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE701;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Скорость интернета"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="Wi-Fi, скорость и где проблема"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnNetDiag" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Проверить интернет"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="DNS, шлюз, прокси"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnNetMode" Style="{StaticResource TileGreen}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Сетевое обслуживание"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="починить все ПК в сети по IP"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Система и другое" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleBackup" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8F1;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8F1;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Копия моих файлов"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="документы и фото на флешку"/>
                   </StackPanel>
@@ -7269,8 +8794,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnTray" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7F4;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Значок у часов"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="следить за ПК в фоне"/>
                   </StackPanel>
@@ -7278,8 +8806,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnInstallSelf" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE896;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE896;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Установить на этот ПК"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="ярлыки и автообновление"/>
                   </StackPanel>
@@ -7287,8 +8818,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnRecovery" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE777;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE777;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Восстановление при загрузке"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="если Windows не запускается"/>
                   </StackPanel>
@@ -7296,8 +8830,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnPxe" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE968;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Сетевая загрузка"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="Recovery и переустановка по сети"/>
                   </StackPanel>
@@ -7305,8 +8842,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnEds" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8D7;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8D7;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="ЭЦП, eGov и школа"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="NCALayer, сертификаты НУЦ, Kundelik"/>
                   </StackPanel>
@@ -7314,8 +8854,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnTelegram" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE724;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE724;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Отчёты в Telegram"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="оценка ПК и итоги сети в телефон"/>
                   </StackPanel>
@@ -7323,8 +8866,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnProUndo" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7A7;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Отменить изменения"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="вернуть ПК к состоянию до изменений"/>
                   </StackPanel>
@@ -7332,8 +8878,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnMove" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8DE;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8DE;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Переезд"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="сохранить всё перед переустановкой Windows и вернуть после"/>
                   </StackPanel>
@@ -7341,62 +8890,35 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnPassport" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7EE;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7EE;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Паспорт компьютера"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="серийные номера, комплектующие, лицензия, общий список ПК"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnRegEdit" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE74C;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Редактор реестра"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="с резервной копией перед каждым изменением"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnTheme" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE790;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE790;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Настройки"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="тема, язык, стресс-тест, подпись"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnNetMode" Style="{StaticResource TileGreen}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE968;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Сетевое обслуживание"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="починить все ПК в сети по IP"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
-              <Button x:Name="BtnSimpleMonitor" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7F4;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Монитор"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="нагрузка и температура"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
-              <Button x:Name="BtnNetDiag" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE774;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Проверить интернет"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="DNS, шлюз, прокси"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnRestorePoint" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE81C;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE81C;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Точка восстановления"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="создать сейчас"/>
                   </StackPanel>
@@ -7404,26 +8926,23 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleLicense" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8D7;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8D7;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Активация"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="Windows и Office"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleDevices" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE772;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Устройства"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="ошибки драйверов"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnSimpleHardware" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7F8;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F8;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Сведения о ПК"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="серийный номер, гарантия"/>
                   </StackPanel>
@@ -7431,8 +8950,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleDrivers" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8B7;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8B7;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Копия драйверов"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="на Рабочий стол"/>
                   </StackPanel>
@@ -7440,8 +8962,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE719;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE719;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Базовые программы"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="7-Zip, VLC, PDF и библиотеки"/>
                   </StackPanel>
@@ -7449,8 +8974,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleUpdateApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE895;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE895;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Обновить программы"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="все через winget"/>
                   </StackPanel>
@@ -7458,8 +8986,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleAutoCheck" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE787;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE787;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Проверка раз в неделю"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="включить или выключить"/>
                   </StackPanel>
@@ -7467,17 +8998,23 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSimpleUpdate" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE72C;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Обновление Syswell"/>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72C;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Обновление Supernova"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="есть ли новая версия"/>
                   </StackPanel>
                 </DockPanel>
               </Button>
               <Button x:Name="BtnCopyChecks" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8C8;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8C8;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Копировать отчёт"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="результаты в буфер обмена"/>
                   </StackPanel>
@@ -7485,8 +9022,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnSaveReport" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE74E;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74E;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Сохранить отчёт"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="результаты в файл"/>
                   </StackPanel>
@@ -7498,8 +9038,11 @@ $script:Xaml = @'
             <UniformGrid Columns="4">
               <Button x:Name="BtnGrpSettings" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE713;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE713;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Настройки"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="тема, автозапуск, обновления"/>
                   </StackPanel>
@@ -7507,8 +9050,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpReports" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE9F9;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9F9;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Отчёты"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="копировать, сохранить, Telegram"/>
                   </StackPanel>
@@ -7516,8 +9062,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpBackup" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE8C8;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8C8;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Резервные копии"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="файлы, драйверы, переезд"/>
                   </StackPanel>
@@ -7525,8 +9074,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpRestore" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7A7;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Откат изменений"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="точка восстановления, отмена"/>
                   </StackPanel>
@@ -7534,8 +9086,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpApps" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE71D;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE71D;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Программы"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="установка и обновление"/>
                   </StackPanel>
@@ -7543,8 +9098,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpInfo" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE946;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE946;" Foreground="#22E07A"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Сведения о ПК"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="характеристики, паспорт"/>
                   </StackPanel>
@@ -7552,8 +9110,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpWizards" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE897;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE897;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Мастера"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="решение частых проблем"/>
                   </StackPanel>
@@ -7561,8 +9122,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpRecovery" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE777;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#66B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE777;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Восстановление"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="при загрузке, по сети"/>
                   </StackPanel>
@@ -7573,8 +9137,11 @@ $script:Xaml = @'
             <UniformGrid x:Name="HomeWizPanel" Columns="4" Visibility="Collapsed">
               <Button x:Name="BtnWizSlow" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE916;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE916;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="ПК тормозит"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="мастер по шагам"/>
                   </StackPanel>
@@ -7582,8 +9149,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnWizNoInet" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE774;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Нет интернета"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="мастер по шагам"/>
                   </StackPanel>
@@ -7591,8 +9161,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnWizNoPrint" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE749;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE749;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Не печатает"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="мастер по шагам"/>
                   </StackPanel>
@@ -7600,8 +9173,11 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnWizNoUpdate" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE895;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE895;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Не обновляется Windows"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="мастер по шагам"/>
                   </StackPanel>
@@ -7609,8 +9185,11 @@ $script:Xaml = @'
               </Button>
               <Button Tag="wiz-nostart" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE700;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE700;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Не работает «Пуск»"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="мастер по шагам"/>
                   </StackPanel>
@@ -7618,8 +9197,11 @@ $script:Xaml = @'
               </Button>
               <Button Tag="wiz-nospace" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE74D;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74D;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Мало места"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="мастер по шагам"/>
                   </StackPanel>
@@ -7627,8 +9209,11 @@ $script:Xaml = @'
               </Button>
               <Button Tag="wiz-bsod" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TileIcon}" Text="&#xE7BA;"/>
-                  <StackPanel VerticalAlignment="Bottom" Margin="0,12,0,0">
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7BA;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Синий экран"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="мастер по шагам"/>
                   </StackPanel>
@@ -7642,7 +9227,6 @@ $script:Xaml = @'
         <Grid x:Name="P_Fix" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Исправление Windows"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите действие и нажмите «Запустить». Под каждым действием написано простыми словами, что оно делает, нужны ли права администратора и насколько оно рискованно. Результат появится в журнале внизу."/>
           </StackPanel>
           <Border Grid.Row="1" Style="{StaticResource Card}">
@@ -7679,7 +9263,6 @@ $script:Xaml = @'
         <!-- ================= ДИСКИ ================= -->
         <ScrollViewer x:Name="P_Disks" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Диски (SSD / HDD)"/>
             <TextBlock Style="{StaticResource Sub}" Text="Здесь видно, здоровы ли диски. «Healthy» - всё хорошо; «Warning» или «Unhealthy» - срочно сделайте резервную копию. Большинство проверок только читают данные."/>
             <WrapPanel>
               <Button x:Name="BtnDiskRefresh" Style="{StaticResource BtnBase}" Content="Обновить список"/>
@@ -7734,7 +9317,6 @@ $script:Xaml = @'
         <!-- ================= ПРИНТЕРЫ ================= -->
         <ScrollViewer x:Name="P_Print" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Принтеры"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите принтер в списке и нажмите нужную кнопку. Самые частые проблемы: зависшая очередь (кнопка «Очистить очередь») и статус «Не в сети» (кнопка «Проверить принтер»)."/>
             <WrapPanel>
               <Button x:Name="BtnPrnRefresh" Style="{StaticResource BtnBase}" Content="Обновить список принтеров"/>
@@ -7834,7 +9416,6 @@ $script:Xaml = @'
         <Grid x:Name="P_Winget" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Программы (winget)"/>
             <TextBlock x:Name="TbWingetState" Style="{StaticResource Sub}" Text="Проверяю winget..."/>
           </StackPanel>
           <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12,8">
@@ -7860,7 +9441,7 @@ $script:Xaml = @'
                 </DockPanel>
                 <DataGrid x:Name="GridSearch" Grid.Row="1" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Программа" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="ID (для установки)" Binding="{Binding Id}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="Версия" Binding="{Binding Version}" IsReadOnly="True" Width="110"/>
@@ -7892,7 +9473,7 @@ $script:Xaml = @'
                 </WrapPanel>
                 <DataGrid x:Name="GridCatalog" Grid.Row="2" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Категория" Binding="{Binding Category}" IsReadOnly="True" Width="190" ElementStyle="{StaticResource Wrap}"/>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource Wrap}"/>
                     <DataGridTextColumn Header="Программа и назначение" Binding="{Binding Name}" IsReadOnly="True" Width="3*" ElementStyle="{StaticResource Wrap}"/>
@@ -7915,7 +9496,7 @@ $script:Xaml = @'
                 </WrapPanel>
                 <DataGrid x:Name="GridInst" Grid.Row="1" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Программа" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="Версия" Binding="{Binding Version}" IsReadOnly="True" Width="110"/>
@@ -7940,7 +9521,6 @@ $script:Xaml = @'
         <Grid x:Name="P_Err" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Справочник ошибок"/>
             <TextBlock Style="{StaticResource Sub}" Text="Введите код (например, 0x80070005 или 1603) или слово из сообщения. Можно вставить весь текст ошибки в поле внизу - программа найдёт в нём коды."/>
           </StackPanel>
           <DockPanel Grid.Row="1" Margin="0,0,0,8">
@@ -7969,10 +9549,13 @@ $script:Xaml = @'
         </Grid>
 
         <!-- ================= СЕТЬ (обслуживание других ПК по IP) ================= -->
-        <ScrollViewer x:Name="P_Net" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <DockPanel x:Name="P_Net" Visibility="Collapsed">
+          <Border DockPanel.Dock="Bottom" Margin="22,0,22,4" Padding="0,10,0,0" BorderThickness="0,1,0,0" BorderBrush="{StaticResource GlassBorder}">
+            <Button x:Name="BtnNetStart" Style="{StaticResource BtnGreen}" HorizontalAlignment="Left" Content="Запустить обслуживание"/>
+          </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Сетевое обслуживание"/>
-            <TextBlock Style="{StaticResource Sub}" Text="Этот компьютер становится главным. На каждом ПК Syswell установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями)."/>
+            <TextBlock Style="{StaticResource Sub}" Text="Этот компьютер становится главным. На каждом ПК Supernova установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями)."/>
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Style="{StaticResource Lbl}" Text="1. Компьютеры находятся автоматически при открытии раздела. Чтобы разделить их по кабинетам, напишите в начале строки название группы с двоеточием, например: «Кабинет 12: 192.168.1.10-40»."/>
@@ -7983,14 +9566,22 @@ $script:Xaml = @'
                   <Button x:Name="BtnNetScan" Style="{StaticResource BtnBase}" Content="Искать снова" ToolTip="Повторить поиск компьютеров в сети этого ПК."/>
                   <Button x:Name="BtnNetHelp" Style="{StaticResource BtnGhost}" Content="Как подготовить ПК"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,10,0,0" Text="2. Учётная запись администратора, которая подходит ко всем ПК (доменная, например SCHOOL\admin, или одинаковая локальная, например .\Администратор). Пустое поле: вход под текущим пользователем. Пароль запоминается в зашифрованном виде."/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="2. Учётная запись администратора, которая подходит ко всем ПК (доменная, например SCHOOL\admin, или одинаковая локальная, например .\Администратор). Пустое поле: вход под текущим пользователем. Пароль запоминается в зашифрованном виде."/>
                 <WrapPanel Margin="0,4,0,0">
                   <TextBlock Text="Логин:" VerticalAlignment="Center" Margin="0,0,6,6"/>
                   <TextBox x:Name="TbNetUser" Width="220" Margin="0,0,14,6"/>
                   <TextBlock Text="Пароль:" VerticalAlignment="Center" Margin="0,0,6,6"/>
                   <PasswordBox x:Name="PbNetPass" Width="200" Margin="0,0,0,6"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,10,0,0" Text="3. Что сделать на каждом ПК (диагностика, проверка дисков, инвентаризация и отчёт выполняются всегда)"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="3. Что сделать на каждом ПК (диагностика, проверка дисков, инвентаризация и отчёт выполняются всегда)"/>
                 <WrapPanel Margin="0,4,0,0">
                   <CheckBox x:Name="ChkNetRepair" IsChecked="True" Margin="0,0,16,6" Content="Исправить Windows (очистка, время, DNS, Защитник, DISM + SFC)"/>
                   <CheckBox x:Name="ChkNetDrivers" IsChecked="True" Margin="0,0,16,6" Content="Установить драйверы из интернета"/>
@@ -8007,7 +9598,7 @@ $script:Xaml = @'
                 </WrapPanel>
                 <DockPanel Margin="0,2,0,0">
                   <CheckBox x:Name="ChkNetStudent" DockPanel.Dock="Left" VerticalAlignment="Center" IsChecked="False" Margin="0,0,10,6" Content="Ученический режим: убрать с рабочего стола и из загрузок учётных записей"/>
-                  <TextBox x:Name="TbNetStudents" Margin="0,0,0,6" Text="ученик*, student*" ToolTip="Имена учётных записей через запятую, можно со звёздочкой. Файлы не удаляются сразу: 14 дней они хранятся в C:\ProgramData\Syswell\cleaned на каждом ПК."/>
+                  <TextBox x:Name="TbNetStudents" Margin="0,0,0,6" Text="ученик*, student*" ToolTip="Имена учётных записей через запятую, можно со звёздочкой. Файлы не удаляются сразу: 14 дней они хранятся в C:\ProgramData\Supernova\cleaned на каждом ПК."/>
                 </DockPanel>
                 <CheckBox x:Name="ChkNetPrinters" IsChecked="False" Margin="0,4,0,4" Content="Поставить принтер своего кабинета (строки «Группа = IP принтера» или «Группа = \\сервер\принтер», «* = ...» для всех)"/>
                 <TextBox x:Name="TbNetPrinters" AcceptsReturn="True" TextWrapping="Wrap" Height="54" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" Text="Кабинет 12 = 192.168.1.200"/>
@@ -8017,14 +9608,17 @@ $script:Xaml = @'
                   <TextBlock Text="ПК (остальные ждут своей очереди)" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </WrapPanel>
                 <WrapPanel Margin="0,12,0,0">
-                  <Button x:Name="BtnNetStart" Style="{StaticResource BtnGreen}" Content="Запустить обслуживание"/>
-                  <Button x:Name="BtnNetInstall" Style="{StaticResource BtnBase}" Content="Установить / обновить Syswell на всех ПК" ToolTip="Копирует этот Syswell.exe в C:\Program Files\Syswell на каждом ПК и добавляет ярлык в меню «Пуск»."/>
+                  <Button x:Name="BtnNetInstall" Style="{StaticResource BtnBase}" Content="Установить / обновить Supernova на всех ПК" ToolTip="Копирует этот Supernova.exe в C:\Program Files\Supernova на каждом ПК и добавляет ярлык в меню «Пуск»."/>
                   <Button x:Name="BtnNetOpen" Style="{StaticResource BtnGhost}" Content="Папка с отчётами" IsEnabled="False"/>
                   <Button x:Name="BtnNetSummary" Style="{StaticResource BtnGhost}" Content="Сводка" IsEnabled="False"/>
                   <Button x:Name="BtnNetPdf" Style="{StaticResource BtnGhost}" Content="Отчёт для руководства (PDF)" IsEnabled="False" ToolTip="Одна страница для директора: сколько ПК в порядке, что сломано и что нужно купить или заменить."/>
                   <Button x:Name="BtnNetInv" Style="{StaticResource BtnGhost}" Content="Инвентаризация (Excel)" IsEnabled="False"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,14,0,0" Text="Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):"/>
                 <WrapPanel Margin="0,4,0,0">
                   <Button x:Name="BtnNetReboot" Style="{StaticResource BtnGhost}" Content="Перезагрузить"/>
                   <Button x:Name="BtnNetOff" Style="{StaticResource BtnGhost}" Content="Выключить"/>
@@ -8038,11 +9632,15 @@ $script:Xaml = @'
                   <TextBlock x:Name="TbNetWeb" VerticalAlignment="Center" Margin="4,0,0,6" Foreground="#3DDC84" TextWrapping="Wrap" Text=""/>
                 </WrapPanel>
                 <WrapPanel Margin="0,8,0,0">
-                  <CheckBox x:Name="ChkNetReports" Margin="0,0,16,6" VerticalAlignment="Center" Content="Принимать сообщения о проблемах от ПК" ToolTip="На каждом ПК в значке Syswell у часов появится «Сообщить о проблеме». Сообщение со снимком экрана придёт сюда и в Telegram."/>
+                  <CheckBox x:Name="ChkNetReports" Margin="0,0,16,6" VerticalAlignment="Center" Content="Принимать сообщения о проблемах от ПК" ToolTip="На каждом ПК в значке Supernova у часов появится «Сообщить о проблеме». Сообщение со снимком экрана придёт сюда и в Telegram."/>
                   <Button x:Name="BtnNetInbox" Style="{StaticResource BtnGhost}" Content="Сообщения о проблемах"/>
                   <TextBlock x:Name="TbNetInbox" VerticalAlignment="Center" Margin="4,0,0,6" Foreground="#F5A524" TextWrapping="Wrap" Text=""/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,14,0,0" Text="4. Расписание: Syswell сам откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен)."/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="4. Расписание: Supernova сама откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен)."/>
                 <WrapPanel Margin="0,4,0,0">
                   <ComboBox x:Name="CbNetDay" Width="150" SelectedIndex="4" Margin="0,0,8,6">
                     <ComboBoxItem Content="Понедельник" Tag="Monday"/>
@@ -8082,15 +9680,15 @@ $script:Xaml = @'
                 <DataGridTextColumn Header="Отчёт" Binding="{Binding Rep}" Width="2*"/>
               </DataGrid.Columns>
             </DataGrid>
-            <TextBlock Style="{StaticResource Sub}" Text="Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Syswell с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут."/>
+            <TextBlock Style="{StaticResource Sub}" Text="Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Supernova с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут."/>
           </StackPanel>
         </ScrollViewer>
+        </DockPanel>
 
         <!-- ================= WIN+R ================= -->
         <Grid x:Name="P_WinR" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Команды Win+R"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите команду в списке и нажмите «Запустить» - она откроется так же, как из окна «Выполнить». Команды со значками &lt;...&gt; требуют подстановки своих значений: их можно только скопировать."/>
           </StackPanel>
           <DockPanel Grid.Row="1" Margin="0,0,0,8">
@@ -8110,20 +9708,11 @@ $script:Xaml = @'
             <Button x:Name="BtnRCopy" Style="{StaticResource BtnGhost}" Content="Копировать команду"/>
           </WrapPanel>
         </Grid>
-        <!-- Значки «?» (помощь) и «⚙» (настройки) в правом верхнем углу: видны на всех страницах -->
-        <StackPanel x:Name="TopIcons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,26,0" Panel.ZIndex="5">
-          <Button x:Name="BtnHelpTop" Style="{StaticResource BtnGhost}" Width="36" Height="32" Padding="0" Margin="0" ToolTip="Помощь и вопросы (FAQ)">
-            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE897;" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Button>
-          <Button x:Name="BtnGearTop" Style="{StaticResource BtnGhost}" Width="36" Height="32" Padding="0" Margin="6,0,0,0" ToolTip="Настройки">
-            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE713;" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Button>
-        </StackPanel>
       </Grid>
 
-      <!-- Итог задачи (паутина теперь живёт фоном журнала внизу) -->
-      <StackPanel Grid.Row="2">
-      <Border x:Name="BorderVerdict" Visibility="Collapsed" Margin="22,0,22,8" Padding="14,10" CornerRadius="8" BorderThickness="1" Background="#0D1A20" BorderBrush="#15803D">
+      <!-- Итог задачи -->
+      <StackPanel Grid.Row="3">
+      <Border x:Name="BorderVerdict" Visibility="Collapsed" Margin="28,0,28,8" Padding="16,12" CornerRadius="16" BorderThickness="1" Background="#0D1A20" BorderBrush="#15803D">
         <StackPanel>
           <TextBlock x:Name="TbVerdict" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock x:Name="TbHints" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#B5C2BB"/>
@@ -8134,28 +9723,22 @@ $script:Xaml = @'
       </Border>
       </StackPanel>
 
-      <!-- Журнал -->
-      <Border Grid.Row="3" Background="#050706" BorderBrush="#1E2622" BorderThickness="0,1,0,0">
-        <Expander x:Name="ExpLog" Header="Журнал выполнения" IsExpanded="True" Margin="14,4,14,6">
-          <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <DockPanel Margin="0,0,0,6">
-              <TextBlock x:Name="TbProg" DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="34" TextAlignment="Right" Foreground="#3DDC84" FontWeight="SemiBold" Visibility="Collapsed" Margin="8,0,0,0"/>
-              <ProgressBar x:Name="Prog" DockPanel.Dock="Right" Width="120" Height="10" Minimum="0" Maximum="100" IsIndeterminate="False" Visibility="Hidden" Margin="10,0,0,0"/>
-              <Button x:Name="BtnStop" DockPanel.Dock="Right" Style="{StaticResource BtnWarn}" Padding="10,3" Margin="10,0,0,0" IsEnabled="False" Content="Остановить"/>
-              <Button x:Name="BtnLogFolder" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="10,3" Margin="6,0,0,0" Content="Папка журналов"/>
-              <Button x:Name="BtnLogCopy" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="10,3" Margin="6,0,0,0" Content="Копировать"/>
-              <Button x:Name="BtnReport" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="10,3" Margin="6,0,0,0" Content="Сообщить об ошибке"/>
-              <Button x:Name="BtnLogClear" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="10,3" Margin="6,0,0,0" Content="Очистить"/>
-              <TextBlock x:Name="TbStatus" VerticalAlignment="Center" Foreground="#8C9A93" Text="Готово к работе."/>
-            </DockPanel>
-            <!-- Журнал: когда анимация готова, строки показываются паутиной (WebHost), текстовое поле остаётся для копирования и как запасной вид -->
-            <Grid Grid.Row="1" Background="#030504" ClipToBounds="True">
-              <ContentControl x:Name="WebHost" Focusable="False" Visibility="Collapsed"/>
-              <TextBox x:Name="TbLog" Height="200" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" Background="Transparent" Foreground="#CFE9DA" BorderThickness="0" Padding="8"/>
-            </Grid>
-          </Grid>
-        </Expander>
+      <!-- Строка состояния: что делается сейчас, ход задачи, кнопка «Остановить» -->
+      <Border x:Name="StatusBar" Grid.Row="4" Margin="28,0,28,14" Padding="16,8" CornerRadius="16" Background="#990A1513" BorderBrush="#1A2E28" BorderThickness="1">
+        <DockPanel>
+          <Button x:Name="BtnStop" DockPanel.Dock="Right" Padding="12,4" Margin="10,0,0,0" IsEnabled="False" Content="Остановить">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource BtnWarn}">
+                <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <TextBlock x:Name="TbProg" DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="34" TextAlignment="Right" Foreground="#3DDC84" FontWeight="SemiBold" Visibility="Collapsed" Margin="8,0,0,0"/>
+          <ProgressBar x:Name="Prog" DockPanel.Dock="Right" Width="160" Height="6" Minimum="0" Maximum="100" IsIndeterminate="False" Visibility="Hidden" Margin="10,0,0,0"/>
+          <Button x:Name="BtnOpenLog" DockPanel.Dock="Right" Style="{StaticResource BtnFlat}" Foreground="#8FA39C" Padding="10,3" Content="Журнал →"/>
+          <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="#3DDC84" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <TextBlock x:Name="TbStatus" VerticalAlignment="Center" Foreground="#9FB3AC" Text="Готово к работе." TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
       </Border>
     </Grid>
   </Grid>
@@ -8163,7 +9746,7 @@ $script:Xaml = @'
 '@
 
 # ------------------------------------------------------------------------------------
-#  Окна-сообщения и вопросы Syswell: чёрный фон с анимацией «паутина», «Да» зелёная, «Нет» красная.
+#  Окна-сообщения и вопросы Supernova: чёрный фон с анимацией «паутина», «Да» зелёная, «Нет» красная.
 #  Заменяют системные MessageBox. Возвращают 'OK', 'Cancel', 'Yes' или 'No' (как MessageBox).
 #  Если анимация ещё не скомпилировалась (первые секунды после запуска) - то же окно без неё.
 # ------------------------------------------------------------------------------------
@@ -8221,7 +9804,7 @@ $script:SwDlgXaml = @'
 
 function Show-SwDialog($owner, [string]$text, [string]$title = '', [string]$buttons = 'OK', [string]$icon = 'Information') {
     if (-not $title) { $title = $script:AppTitle }
-    if (-not $title) { $title = 'Syswell' }
+    if (-not $title) { $title = 'Supernova' }
     $w = $null; $web = $null
     try {
         $w = [Windows.Markup.XamlReader]::Parse($script:SwDlgXaml)
@@ -8274,8 +9857,8 @@ function Show-SwDialog($owner, [string]$text, [string]$title = '', [string]$butt
 
     # Паутина на фоне (если уже скомпилирована).
     try {
-        if ($script:AnimOn -ne $false -and ('SyswellUi.WebView' -as [type])) {
-            $web = New-Object SyswellUi.WebView
+        if ($script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
+            $web = New-Object SupernovaUi.WebView
             $web.AmbientCount = 26
             $web.LinkDistance = 120
             $web.Accent = $bc.ConvertFromString('#3DDC84').Color
@@ -8342,17 +9925,17 @@ if ($ScheduledCheck) {
         $small = New-Object System.Drawing.Bitmap $bmp, 32, 32
         $ni.Icon = [System.Drawing.Icon]::FromHandle($small.GetHicon())
     } catch { $ni.Icon = [System.Drawing.SystemIcons]::Information }
-    $ni.Text = 'Syswell'
+    $ni.Text = 'Supernova'
     $ni.Visible = $true
     $tipIcon = 'Info'
-    if ($bad -gt 0) { $text = 'Найдено проблем: ' + $bad + ' (' + (($badTitles | Select-Object -First 2) -join ', ') + '). Нажмите, чтобы открыть Syswell и исправить.'; $tipIcon = 'Warning' }
+    if ($bad -gt 0) { $text = 'Найдено проблем: ' + $bad + ' (' + (($badTitles | Select-Object -First 2) -join ', ') + '). Нажмите, чтобы открыть Supernova и исправить.'; $tipIcon = 'Warning' }
     elseif ($warn -gt 0) { $text = 'Серьёзных проблем нет, замечаний: ' + $warn + '. Нажмите, чтобы посмотреть.' }
     else { $text = 'Компьютер в порядке. Следующая проверка через неделю.' }
-    try { [void](Send-TgMain ('Syswell, ' + $env:COMPUTERNAME + ': ' + $score + ' из 100. ' + ($text -replace ' Нажмите.*$', ''))) } catch {}
+    try { [void](Send-TgMain ('Supernova, ' + $env:COMPUTERNAME + ': ' + $score + ' из 100. ' + ($text -replace ' Нажмите.*$', ''))) } catch {}
     $script:NiClicked = $false
     $ni.add_BalloonTipClicked({ $script:NiClicked = $true })
     $ni.add_Click({ $script:NiClicked = $true })
-    $ni.ShowBalloonTip(15000, ('Syswell: ' + $score + ' из 100'), $text, $tipIcon)
+    $ni.ShowBalloonTip(15000, ('Supernova: ' + $score + ' из 100'), $text, $tipIcon)
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     while ($sw.Elapsed.TotalSeconds -lt 25 -and -not $script:NiClicked) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 150 }
     $ni.Visible = $false; $ni.Dispose()
@@ -8367,16 +9950,16 @@ if ($ScheduledCheck) {
 #  Окно хода обслуживания на удалённом ПК (-RemoteView): видно пользователю за этим ПК
 # ------------------------------------------------------------------------------------
 if ($RemoteView) {
-    $stPath = Join-Path $env:ProgramData 'Syswell\reports\status.json'
+    $stPath = Join-Path $env:ProgramData 'Supernova\reports\status.json'
     $bc = New-Object System.Windows.Media.BrushConverter
     $w = New-Object System.Windows.Window
-    $w.Title = 'Syswell: обслуживание компьютера'; $w.WindowStyle = 'None'; $w.ResizeMode = 'NoResize'; $w.Topmost = $true
+    $w.Title = 'Supernova: обслуживание компьютера'; $w.WindowStyle = 'None'; $w.ResizeMode = 'NoResize'; $w.Topmost = $true
     $w.Width = 400; $w.SizeToContent = 'Height'; $w.Background = $bc.ConvertFromString('#0B0E0D')
     $w.BorderBrush = $bc.ConvertFromString('#3DDC84'); $w.BorderThickness = 1; $w.ShowInTaskbar = $true
     if ($script:IconB64) { try { $ms = New-Object System.IO.MemoryStream (, [Convert]::FromBase64String($script:IconB64)); $im = New-Object System.Windows.Media.Imaging.BitmapImage; $im.BeginInit(); $im.CacheOption = 'OnLoad'; $im.StreamSource = $ms; $im.EndInit(); $w.Icon = $im } catch {} }
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '18,14,18,14'
     $mk = { param($t, $sz, $col, $wt) $x = New-Object System.Windows.Controls.TextBlock; $x.Text = $t; $x.FontSize = $sz; $x.Foreground = $bc.ConvertFromString($col); $x.TextWrapping = 'Wrap'; $x.FontFamily = 'Segoe UI'; if ($wt) { $x.FontWeight = 'SemiBold' }; $x.Margin = '0,0,0,6'; [void]$sp.Children.Add($x); $x }
-    [void](& $mk 'Syswell обслуживает этот компьютер' 16 '#3DDC84' $true)
+    [void](& $mk 'Supernova обслуживает этот компьютер' 16 '#3DDC84' $true)
     $tStage = & $mk 'Подготовка...' 13 '#E6EFEA' $false
     $pb = New-Object System.Windows.Controls.ProgressBar; $pb.Height = 10; $pb.Minimum = 0; $pb.Maximum = 100; $pb.Margin = '0,2,0,8'
     $pb.Foreground = $bc.ConvertFromString('#3DDC84'); $pb.Background = $bc.ConvertFromString('#1E2622'); $pb.BorderThickness = 0; [void]$sp.Children.Add($pb)
@@ -8412,10 +9995,10 @@ if ($RemoteView) {
 
 # ------------------------------------------------------------------------------------
 #  Обслуживание по сети (-RemoteJob): запускается на удалённом ПК от имени SYSTEM,
-#  без окна. Главный ПК читает C:\ProgramData\Syswell\reports\status.json и забирает отчёт.
+#  без окна. Главный ПК читает C:\ProgramData\Supernova\reports\status.json и забирает отчёт.
 # ------------------------------------------------------------------------------------
 if ($RemoteJob) {
-    $repDir = Join-Path $env:ProgramData 'Syswell\reports'
+    $repDir = Join-Path $env:ProgramData 'Supernova\reports'
     [void](New-Item -ItemType Directory -Force -Path $repDir)
     $logPath = Join-Path $repDir 'log.txt'
     $stPath = Join-Path $repDir 'status.json'
@@ -8437,13 +10020,13 @@ if ($RemoteJob) {
         $va = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $PSCommandPath + '" -RemoteView')
         $vp = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
         $vs = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 5)
-        Register-ScheduledTask -TaskName 'Syswell view' -Action $va -Principal $vp -Settings $vs -Force | Out-Null
-        Start-ScheduledTask -TaskName 'Syswell view'
+        Register-ScheduledTask -TaskName 'Supernova view' -Action $va -Principal $vp -Settings $vs -Force | Out-Null
+        Start-ScheduledTask -TaskName 'Supernova view'
     } catch {}
     $steps = @()
     $stepsFor = { param($ids) $r = @(); foreach ($id in $ids) { $a = $script:Actions | Where-Object { $_.Id -eq $id } | Select-Object -First 1; if ($a) { $r += @($a.Steps) } }; $r }
-    # Сертификат подписи Syswell (если главный ПК его прислал): доверять подписанным файлам Syswell.
-    $cerF = Join-Path $env:ProgramData 'Syswell\syswell.cer'
+    # Сертификат подписи Supernova (если главный ПК его прислал): доверять подписанным файлам Supernova.
+    $cerF = Join-Path $env:ProgramData 'Supernova\syswell.cer'
     if (Test-Path -LiteralPath $cerF) { try { [void](& certutil.exe -addstore -f Root $cerF 2>&1); [void](& certutil.exe -addstore -f TrustedPublisher $cerF 2>&1) } catch {} }
     $steps += S-Fn 'Invoke-Stage' @('Диагностика до обслуживания', 5)
     $steps += S-Fn 'Invoke-QuickDiag'
@@ -8465,7 +10048,7 @@ if ($RemoteJob) {
     $steps += S-Fn 'Invoke-Stage' @('Инвентаризация и отчёт', 97)
     $steps += S-Fn 'Invoke-BitLockerExport' @((Join-Path $repDir 'bitlocker.json'))
     $steps += S-Fn 'Invoke-Inventory' @((Join-Path $repDir 'inventory.json'))
-    $steps += S-Fn 'Invoke-MasterReport' @(('Syswell ' + $script:AppVersion), (Join-Path $repDir 'report.html'))
+    $steps += S-Fn 'Invoke-MasterReport' @(('Supernova ' + $script:AppVersion), (Join-Path $repDir 'report.html'))
     $q = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
     $c = [hashtable]::Synchronized(@{ Stop = $false })
     $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
@@ -8475,7 +10058,7 @@ if ($RemoteJob) {
     [void]$ps.AddScript($script:WorkerCode).AddArgument($steps).AddArgument($q).AddArgument($c)
     $h = $ps.BeginInvoke()
     $sw = New-Object System.IO.StreamWriter($logPath, $false, (New-Object System.Text.UTF8Encoding $true))
-    $sw.WriteLine('Syswell ' + $script:AppVersion + ': обслуживание ' + $env:COMPUTERNAME + ', начало ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'))
+    $sw.WriteLine('Supernova ' + $script:AppVersion + ': обслуживание ' + $env:COMPUTERNAME + ', начало ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'))
     $lastSave = Get-Date
     $drain = {
         $line = $null
@@ -8506,7 +10089,7 @@ if ($RemoteJob) {
     $script:RjState.score = [string]([math]::Max(5, 100 - 15 * $script:RjState.bad - 6 * $script:RjState.warn))
     $script:RjState.state = 'Готово'; $script:RjState.pct = 100; $script:RjState.done = $true
     Save-RjStatus
-    if ($Opts -match 'o') { try { & shutdown.exe /s /t 600 /c 'Syswell закончил обслуживание. Компьютер выключится через 10 минут. Чтобы отменить: Win+R, shutdown /a' } catch {} }
+    if ($Opts -match 'o') { try { & shutdown.exe /s /t 600 /c 'Supernova закончила обслуживание. Компьютер выключится через 10 минут. Чтобы отменить: Win+R, shutdown /a' } catch {} }
     exit 0
 }
 
@@ -8514,16 +10097,16 @@ if ($RemoteJob) {
 #  Удаление программы (-Uninstall, из «Параметры > Приложения»)
 # ------------------------------------------------------------------------------------
 if ($Uninstall) {
-    $r = (Show-SwDialog $null 'Удалить Syswell с этого компьютера? Ярлыки, автозапуск и задания по расписанию тоже будут удалены.' 'Syswell' 'YesNo' 'Question')
+    $r = (Show-SwDialog $null 'Удалить Supernova с этого компьютера? Ярлыки, автозапуск и задания по расписанию тоже будут удалены.' 'Supernova' 'YesNo' 'Question')
     if ($r -ne 'Yes') { exit 0 }
-    $inst = Join-Path $env:LOCALAPPDATA 'Programs\Syswell'
-    foreach ($l in @((Join-Path ([Environment]::GetFolderPath('Programs')) 'Syswell.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Syswell.lnk'))) { Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue }
-    Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Syswell tray' -ErrorAction SilentlyContinue
-    Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Syswell' -Recurse -Force -ErrorAction SilentlyContinue
-    foreach ($tn in 'Syswell weekly check', 'Syswell network') { try { Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop } catch {} }
-    Get-Process -Name Syswell -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c timeout /t 3 /nobreak >nul & rd /s /q "' + $inst + '" & rd /s /q "' + (Join-Path $env:LOCALAPPDATA 'Syswell\app') + '"') -WindowStyle Hidden
-    [void](Show-SwDialog $null 'Syswell удалён. Настройки остались в %LOCALAPPDATA%\Syswell (их можно удалить вручную).' 'Syswell')
+    $inst = Join-Path $env:LOCALAPPDATA 'Programs\Supernova'
+    foreach ($l in @((Join-Path ([Environment]::GetFolderPath('Programs')) 'Supernova.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Supernova.lnk'))) { Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue }
+    Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Supernova tray' -ErrorAction SilentlyContinue
+    Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Supernova' -Recurse -Force -ErrorAction SilentlyContinue
+    foreach ($tn in 'Supernova weekly check', 'Supernova network') { try { Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop } catch {} }
+    Get-Process -Name Supernova -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c timeout /t 3 /nobreak >nul & rd /s /q "' + $inst + '" & rd /s /q "' + (Join-Path $env:SUPERNOVA_ROOT 'Supernova\app') + '"') -WindowStyle Hidden
+    [void](Show-SwDialog $null 'Supernova удалена. Настройки остались в %LOCALAPPDATA%\Supernova (их можно удалить вручную).' 'Supernova')
     exit 0
 }
 
@@ -8531,14 +10114,14 @@ if ($Uninstall) {
 #  Значок у часов (-Tray): тихо следит за ПК и предупреждает о проблемах
 # ------------------------------------------------------------------------------------
 if ($Tray) {
-    $script:TrayMutex = New-Object System.Threading.Mutex($false, 'Local\SyswellTray')
+    $script:TrayMutex = New-Object System.Threading.Mutex($false, 'Local\SupernovaTray')
     if (-not $script:TrayMutex.WaitOne(0)) { exit 0 }
     $ni = New-Object System.Windows.Forms.NotifyIcon
     try {
         $bmp = New-Object System.Drawing.Bitmap (New-Object System.IO.MemoryStream (, [Convert]::FromBase64String($script:IconB64)))
         $ni.Icon = [System.Drawing.Icon]::FromHandle((New-Object System.Drawing.Bitmap $bmp, 32, 32).GetHicon())
     } catch { $ni.Icon = [System.Drawing.SystemIcons]::Information }
-    $ni.Text = 'Syswell: слежу за компьютером'
+    $ni.Text = 'Supernova: слежу за компьютером'
     $script:TrayShown = @{}
     $openApp = {
         if ($script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) { Start-Process -FilePath $script:ExePath }
@@ -8550,15 +10133,15 @@ if ($Tray) {
         if ($t -and ((Get-Date) - $t).TotalHours -lt 12) { return }
         $script:TrayShown[$key] = Get-Date
         $ni.ShowBalloonTip(15000, $title, $text, $icon)
-        # Серьёзное - ещё и в Telegram (если он настроен в Syswell): так мастер узнает до того, как пропадут данные.
+        # Серьёзное - ещё и в Telegram (если он настроен в Supernova): так мастер узнает до того, как пропадут данные.
         if ($key -match '^(disk|pd|smart|wear|dtemp|temp|trend)') {
-            try { if ((Get-Cfg)['TrayTg'] -ne $false) { [void](Send-TgMain ('Syswell, ПК ' + $env:COMPUTERNAME + ' (' + $env:USERNAME + '): ' + ($title -replace '^Syswell: ', '') + "`n" + $text)) } } catch {}
+            try { if ((Get-Cfg)['TrayTg'] -ne $false) { [void](Send-TgMain ('Supernova, ПК ' + $env:COMPUTERNAME + ' (' + $env:USERNAME + '): ' + ($title -replace '^Supernova: ', '') + "`n" + $text)) } } catch {}
         }
     }
     # Прогноз места: раз в день запоминаем свободное место и смотрим, как быстро оно уходит.
     $trend = {
         try {
-            $f = Join-Path $env:LOCALAPPDATA 'Syswell\space.txt'
+            $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\space.txt'
             $today = (Get-Date).ToString('yyyy-MM-dd')
             $free = [math]::Round((New-Object System.IO.DriveInfo ($env:SystemDrive)).AvailableFreeSpace / 1GB, 2)
             $rows = @(); if (Test-Path -LiteralPath $f) { $rows = @([IO.File]::ReadAllLines($f) | Where-Object { $_ -match '^\d{4}-\d\d-\d\d;' }) }
@@ -8571,7 +10154,7 @@ if ($Tray) {
             $lost = [double]::Parse($old[1], [Globalization.CultureInfo]::InvariantCulture) - $free
             if ($days -lt 3 -or $lost -le 0.5) { return }
             $left = $free / ($lost / $days)
-            if ($left -lt 14) { & $warn 'trend' 'Syswell: скоро закончится место' ('Место на диске ' + $env:SystemDrive + ' уходит примерно на ' + [math]::Round($lost / $days, 1) + ' ГБ в день, свободно ' + $free + ' ГБ. Хватит примерно на ' + [int][math]::Max(1, $left) + ' дн. Откройте Syswell и очистите диск.') 'Warning' }
+            if ($left -lt 14) { & $warn 'trend' 'Supernova: скоро закончится место' ('Место на диске ' + $env:SystemDrive + ' уходит примерно на ' + [math]::Round($lost / $days, 1) + ' ГБ в день, свободно ' + $free + ' ГБ. Хватит примерно на ' + [int][math]::Max(1, $left) + ' дн. Откройте Supernova и очистите диск.') 'Warning' }
         } catch {}
     }
     $check = {
@@ -8580,42 +10163,42 @@ if ($Tray) {
         try {
             $sd = Get-PSDrive -Name ($env:SystemDrive.TrimEnd(':')) -ErrorAction Stop
             $tot = $sd.Used + $sd.Free
-            if ($tot -gt 0 -and ($sd.Free -lt 5GB -or $sd.Free / $tot -lt 0.07)) { $found++; & $warn 'disk' 'Syswell: мало места' ('На диске ' + $env:SystemDrive + ' осталось ' + [math]::Round($sd.Free / 1GB, 1) + ' ГБ. Откройте Syswell и нажмите «Очистка диска».') 'Warning' }
+            if ($tot -gt 0 -and ($sd.Free -lt 5GB -or $sd.Free / $tot -lt 0.07)) { $found++; & $warn 'disk' 'Supernova: мало места' ('На диске ' + $env:SystemDrive + ' осталось ' + [math]::Round($sd.Free / 1GB, 1) + ' ГБ. Откройте Supernova и нажмите «Очистка диска».') 'Warning' }
         } catch {}
-        try { foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.HealthStatus -ne 'Healthy' })) { $found++; & $warn ('pd' + $d.DeviceId) 'Syswell: диск неисправен' ('Диск «' + $d.FriendlyName + '» в состоянии ' + $d.HealthStatus + '. Срочно сохраните важные файлы (Syswell Pro, плитка «Копия моих файлов»).') 'Error' } } catch {}
+        try { foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.HealthStatus -ne 'Healthy' })) { $found++; & $warn ('pd' + $d.DeviceId) 'Supernova: диск неисправен' ('Диск «' + $d.FriendlyName + '» в состоянии ' + $d.HealthStatus + '. Срочно сохраните важные файлы (Supernova Pro, плитка «Копия моих файлов»).') 'Error' } } catch {}
         # Ранние признаки поломки диска (SMART): ошибки чтения, износ SSD, перегрев диска.
         try {
             foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop)) {
                 $rc = $null; try { $rc = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}
                 if ($null -eq $rc) { continue }
                 $nm = [string]$d.FriendlyName
-                if ($rc.ReadErrorsUncorrected -gt 0) { $found++; & $warn ('smart' + $d.DeviceId) 'Syswell: диск начинает портиться' ('На диске «' + $nm + '» есть ошибки чтения (' + $rc.ReadErrorsUncorrected + '). Скопируйте важные файлы, пока они читаются, и замените диск.') 'Error' }
-                if ($null -ne $rc.Wear -and $rc.Wear -ge 90) { $found++; & $warn ('wear' + $d.DeviceId) 'Syswell: SSD почти изношен' ('Износ диска «' + $nm + '» ' + $rc.Wear + '%. Сделайте копию важных файлов и запланируйте замену.') 'Warning' }
-                if ($rc.Temperature -ge 65 -and $rc.Temperature -lt 120) { $found++; & $warn ('dtemp' + $d.DeviceId) 'Syswell: диск перегревается' ('Диск «' + $nm + '» нагрелся до ' + $rc.Temperature + ' °C. Проверьте вентиляцию корпуса.') 'Warning' }
+                if ($rc.ReadErrorsUncorrected -gt 0) { $found++; & $warn ('smart' + $d.DeviceId) 'Supernova: диск начинает портиться' ('На диске «' + $nm + '» есть ошибки чтения (' + $rc.ReadErrorsUncorrected + '). Скопируйте важные файлы, пока они читаются, и замените диск.') 'Error' }
+                if ($null -ne $rc.Wear -and $rc.Wear -ge 90) { $found++; & $warn ('wear' + $d.DeviceId) 'Supernova: SSD почти изношен' ('Износ диска «' + $nm + '» ' + $rc.Wear + '%. Сделайте копию важных файлов и запланируйте замену.') 'Warning' }
+                if ($rc.Temperature -ge 65 -and $rc.Temperature -lt 120) { $found++; & $warn ('dtemp' + $d.DeviceId) 'Supernova: диск перегревается' ('Диск «' + $nm + '» нагрелся до ' + $rc.Temperature + ' °C. Проверьте вентиляцию корпуса.') 'Warning' }
             }
         } catch {}
         if (-not $manual) { & $trend }
         try {
             $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
             $used = 1 - $os.FreePhysicalMemory / $os.TotalVisibleMemorySize
-            if ($used -gt 0.93) { $found++; & $warn 'ram' 'Syswell: не хватает памяти' ('Занято ' + [int]($used * 100) + '% оперативной памяти. Закройте лишние программы или вкладки браузера.') 'Warning' }
+            if ($used -gt 0.93) { $found++; & $warn 'ram' 'Supernova: не хватает памяти' ('Занято ' + [int]($used * 100) + '% оперативной памяти. Закройте лишние программы или вкладки браузера.') 'Warning' }
             $up = (Get-Date) - $os.LastBootUpTime
-            if ($up.TotalDays -gt 14) { $found++; & $warn 'up' 'Syswell: пора перезагрузить' ('Компьютер работает без перезагрузки ' + [int]$up.TotalDays + ' дней. Перезагрузка ускорит работу и установит обновления.') 'Info' }
+            if ($up.TotalDays -gt 14) { $found++; & $warn 'up' 'Supernova: пора перезагрузить' ('Компьютер работает без перезагрузки ' + [int]$up.TotalDays + ' дней. Перезагрузка ускорит работу и установит обновления.') 'Info' }
         } catch {}
         try {
             $tz = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | ForEach-Object { ($_.CurrentTemperature / 10) - 273.15 })
             $mx = ($tz | Measure-Object -Maximum).Maximum
-            if ($mx -gt 90 -and $mx -lt 130) { $found++; & $warn 'temp' 'Syswell: перегрев' ('Температура ' + [int]$mx + ' °C. Проверьте, что вентиляционные отверстия не закрыты, и почистите ПК от пыли.') 'Warning' }
+            if ($mx -gt 90 -and $mx -lt 130) { $found++; & $warn 'temp' 'Supernova: перегрев' ('Температура ' + [int]$mx + ' °C. Проверьте, что вентиляционные отверстия не закрыты, и почистите ПК от пыли.') 'Warning' }
         } catch {}
         # Срок ЭЦП: предупреждаем за 30 дней и после истечения (ещё 60 дней).
         try {
             foreach ($e in @(Get-EdsExpiry)) {
                 $left = [int]($e.Until.Date - (Get-Date).Date).TotalDays; $nm = $(if ($e.Name) { ' (' + $e.Name + ')' } else { '' })
-                if ($left -lt 0 -and $left -ge -60) { $found++; & $warn ('eds' + $nm) 'Syswell: ЭЦП истекла' ('Срок ключа ЭЦП' + $nm + ' закончился ' + $e.Until.ToString('dd.MM.yyyy') + '. Перевыпустите его на pki.gov.kz или в ЦОН. Пока можно подписывать через QR-код в eGov Mobile.') 'Warning' }
-                elseif ($left -ge 0 -and $left -le 30) { $found++; & $warn ('eds' + $nm) 'Syswell: скоро истечёт ЭЦП' ('Ключ ЭЦП' + $nm + ' действует до ' + $e.Until.ToString('dd.MM.yyyy') + ', осталось ' + $left + ' дн. Перевыпустите его заранее на pki.gov.kz, иначе не получится входить на egov.kz и подписывать документы.') 'Warning' }
+                if ($left -lt 0 -and $left -ge -60) { $found++; & $warn ('eds' + $nm) 'Supernova: ЭЦП истекла' ('Срок ключа ЭЦП' + $nm + ' закончился ' + $e.Until.ToString('dd.MM.yyyy') + '. Перевыпустите его на pki.gov.kz или в ЦОН. Пока можно подписывать через QR-код в eGov Mobile.') 'Warning' }
+                elseif ($left -ge 0 -and $left -le 30) { $found++; & $warn ('eds' + $nm) 'Supernova: скоро истечёт ЭЦП' ('Ключ ЭЦП' + $nm + ' действует до ' + $e.Until.ToString('dd.MM.yyyy') + ', осталось ' + $left + ' дн. Перевыпустите его заранее на pki.gov.kz, иначе не получится входить на egov.kz и подписывать документы.') 'Warning' }
             }
         } catch {}
-        if ($manual -and $found -eq 0) { $ni.ShowBalloonTip(6000, 'Syswell', 'Всё в порядке: места достаточно, диски здоровы, память и температура в норме.', 'Info') }
+        if ($manual -and $found -eq 0) { $ni.ShowBalloonTip(6000, 'Supernova', 'Всё в порядке: места достаточно, диски здоровы, память и температура в норме.', 'Info') }
     }
     # «Сообщить о проблеме»: снимок экрана, короткая диагностика и текст уходят на главный ПК (и в Telegram, если он настроен).
     $snap = {
@@ -8648,7 +10231,7 @@ if ($Tray) {
     $sendReport = {
         param($o)
         $json = $o | ConvertTo-Json -Depth 4 -Compress
-        $mf = Join-Path $env:ProgramData 'Syswell\master.json'
+        $mf = Join-Path $env:ProgramData 'Supernova\master.json'
         if (Test-Path -LiteralPath $mf) {
             try {
                 $m = [System.IO.File]::ReadAllText($mf) | ConvertFrom-Json
@@ -8660,9 +10243,9 @@ if ($Tray) {
                 return 'sent'
             } catch {}
         }
-        if ((Send-TgMain ('Syswell: проблема на ПК ' + $o.pc + ' (' + $o.user + ')' + "`n" + $o.text)) -eq 'ok') { return 'tg' }
+        if ((Send-TgMain ('Supernova: проблема на ПК ' + $o.pc + ' (' + $o.user + ')' + "`n" + $o.text)) -eq 'ok') { return 'tg' }
         # Не дошло: сохраняем, главный ПК заберёт сообщение при следующем обслуживании.
-        foreach ($dir in @((Join-Path $env:ProgramData 'Syswell\inbox'), (Join-Path $env:LOCALAPPDATA 'Syswell\inbox'))) {
+        foreach ($dir in @((Join-Path $env:ProgramData 'Supernova\inbox'), (Join-Path $env:SUPERNOVA_ROOT 'Supernova\inbox'))) {
             try { [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop); [System.IO.File]::WriteAllText((Join-Path $dir ((Get-Date).ToString('yyyyMMdd-HHmmss') + '_' + $o.pc + '.json')), $json, (New-Object System.Text.UTF8Encoding $false)); return 'saved' } catch {}
         }
         return 'fail'
@@ -8670,7 +10253,7 @@ if ($Tray) {
     $reportForm = {
         $img = & $snap
         $f = New-Object System.Windows.Forms.Form
-        $f.Text = 'Syswell: сообщить о проблеме'; $f.Width = 480; $f.Height = 340; $f.StartPosition = 'CenterScreen'; $f.TopMost = $true
+        $f.Text = 'Supernova: сообщить о проблеме'; $f.Width = 480; $f.Height = 340; $f.StartPosition = 'CenterScreen'; $f.TopMost = $true
         $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
         $l = New-Object System.Windows.Forms.Label; $l.Text = 'Что случилось? Например: «не печатает принтер», «нет интернета», «не открывается Word».'; $l.SetBounds(14, 12, 440, 42)
         $tb = New-Object System.Windows.Forms.TextBox; $tb.Multiline = $true; $tb.ScrollBars = 'Vertical'; $tb.SetBounds(14, 56, 436, 130)
@@ -8683,17 +10266,17 @@ if ($Tray) {
         $o = [ordered]@{ pc = $env:COMPUTERNAME; user = $env:USERNAME; time = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); text = $tb.Text.Trim(); diag = (& $quickDiag); img = $(if ($cb.Checked) { $img } else { '' }) }
         $r = & $sendReport $o
         switch ($r) {
-            'sent' { $ni.ShowBalloonTip(8000, 'Syswell', 'Сообщение отправлено ответственному за компьютеры. Спасибо!', 'Info') }
-            'tg' { $ni.ShowBalloonTip(8000, 'Syswell', 'Сообщение отправлено в Telegram. Спасибо!', 'Info') }
-            'saved' { $ni.ShowBalloonTip(10000, 'Syswell', 'Главный компьютер сейчас недоступен. Сообщение сохранено и будет передано при следующем обслуживании.', 'Warning') }
-            default { $ni.ShowBalloonTip(10000, 'Syswell', 'Не удалось отправить сообщение. Расскажите о проблеме ответственному за компьютеры.', 'Warning') }
+            'sent' { $ni.ShowBalloonTip(8000, 'Supernova', 'Сообщение отправлено ответственному за компьютеры. Спасибо!', 'Info') }
+            'tg' { $ni.ShowBalloonTip(8000, 'Supernova', 'Сообщение отправлено в Telegram. Спасибо!', 'Info') }
+            'saved' { $ni.ShowBalloonTip(10000, 'Supernova', 'Главный компьютер сейчас недоступен. Сообщение сохранено и будет передано при следующем обслуживании.', 'Warning') }
+            default { $ni.ShowBalloonTip(10000, 'Supernova', 'Не удалось отправить сообщение. Расскажите о проблеме ответственному за компьютеры.', 'Warning') }
         }
     }
     $menu = New-Object System.Windows.Forms.ContextMenuStrip
     [void]$menu.Items.Add('Сообщить о проблеме...', $null, { & $reportForm })
-    [void]$menu.Items.Add('Открыть Syswell', $null, { & $openApp })
+    [void]$menu.Items.Add('Открыть Supernova', $null, { & $openApp })
     [void]$menu.Items.Add('Проверить сейчас', $null, { $script:TrayShown = @{}; & $check $true })
-    [void]$menu.Items.Add('Не следить (убрать значок)', $null, { Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Syswell tray' -ErrorAction SilentlyContinue; $ni.Visible = $false; [System.Windows.Forms.Application]::Exit() })
+    [void]$menu.Items.Add('Не следить (убрать значок)', $null, { Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Supernova tray' -ErrorAction SilentlyContinue; $ni.Visible = $false; [System.Windows.Forms.Application]::Exit() })
     [void]$menu.Items.Add('Выход', $null, { $ni.Visible = $false; [System.Windows.Forms.Application]::Exit() })
     $ni.ContextMenuStrip = $menu
     $ni.add_DoubleClick({ & $openApp })
@@ -8712,7 +10295,18 @@ Mark-Boot '61'
 #  Тема (тёмная / светлая) и язык интерфейса (RU / KZ / EN): применяются к окну до его загрузки
 # ------------------------------------------------------------------------------------
 $script:UiCfg = Get-Cfg
-$script:Theme = [string]$script:UiCfg['Theme']; if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
+$script:Theme = [string]$script:UiCfg['Theme']
+# «Как в Windows»: берём тёмную или светлую из настроек Windows (Персонализация > Цвета).
+if ($script:Theme -eq 'system') { $script:Theme = 'dark'; try { if ((Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction Stop).AppsUseLightTheme -eq 1) { $script:Theme = 'light' } } catch {} }
+if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
+# Режим высокой контрастности Windows: системные цвета, без фона и анимаций (SUPERNOVA_HC=1 включает для проверки).
+$script:HighContrast = [bool][System.Windows.SystemParameters]::HighContrast -or $env:SUPERNOVA_HC -eq '1'
+# Фон: живая «туманность» или строгий неподвижный градиент (по умолчанию). Старое значение 'mica' = строгий.
+$script:Bg = [string]$script:UiCfg['Bg']
+if ($script:Bg -eq 'mica' -or -not $script:Bg) { $script:Bg = 'plain' }
+# Значки плиток: обычные (по умолчанию, спокойные, одного цвета) или цветные (по смыслу).
+$script:IconsPlain = ([string]$script:UiCfg['Icons'] -ne 'color')
+$script:BgPlain = $script:HighContrast -or $script:Bg -eq 'plain'
 $script:Lang = [string]$script:UiCfg['Lang']; if ($script:Lang -notin 'en', 'kk') { $script:Lang = 'ru' }
 $script:LightMap = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 foreach ($pair in @(
@@ -8724,12 +10318,88 @@ foreach ($pair in @(
     '#2A0F0F=#FDEAEA', '#0C1F14=#E1F2E8', '#A3E635=#5E8F0A', '#22D3EE=#0E8FA6', '#38BDF8=#0B7FB8', '#0EA5E9=#0B7FB8')) {
     $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
 }
+# Дизайн 2026, светлая тема: серо-зелёный фон окна, белые стеклянные карточки и меню.
+foreach ($pair in @('#040A09=#E3EAE7', '#071311=#E9F0ED', '#030706=#DFE7E3', '#102521=#FFFFFF', '#0A1714=#FAFCFB', '#0C1A17=#FFFFFF', '#081110=#FAFCFB', '#123826=#E6F5EC', '#0A1D15=#F2FAF5')) {
+    $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
+}
+# Светлая тема, стекло: карточки и меню полупрозрачные белые, сквозь них виден фон (точное совпадение #AARRGGBB).
+$script:LightMapA = @{ '#B8102521' = '#8CFFFFFF'; '#A60A1714' = '#70FAFCFB'; '#C80C1A17' = '#94FFFFFF'; '#C8081110' = '#78FAFCFB'; '#4D0A1714' = '#52FFFFFF' }
+# Светлая тема для цветов, которых нет в таблице (дизайн 2026, в том числе полупрозрачные #AARRGGBB):
+# тёмные фоны становятся светлыми, светлый текст - тёмным, яркие акценты остаются как есть.
+function Convert-HueToRgb([double]$p, [double]$q, [double]$t) {
+    if ($t -lt 0.0) { $t = $t + 1.0 }
+    if ($t -gt 1.0) { $t = $t - 1.0 }
+    if ($t -lt (1.0 / 6.0)) { return ($p + ($q - $p) * 6.0 * $t) }
+    if ($t -lt 0.5) { return $q }
+    if ($t -lt (2.0 / 3.0)) { return ($p + ($q - $p) * ((2.0 / 3.0) - $t) * 6.0) }
+    return $p
+}
+function Convert-ToLightColor([string]$rgb) {
+    $r = [Convert]::ToInt32($rgb.Substring(0, 2), 16) / 255.0; $g = [Convert]::ToInt32($rgb.Substring(2, 2), 16) / 255.0; $b = [Convert]::ToInt32($rgb.Substring(4, 2), 16) / 255.0
+    $mx = [Math]::Max($r, [Math]::Max($g, $b)); $mn = [Math]::Min($r, [Math]::Min($g, $b)); $l = ($mx + $mn) / 2
+    $h = 0.0; $s = 0.0
+    if ($mx -ne $mn) {
+        $d = $mx - $mn; $s = $(if ($l -gt 0.5) { $d / (2 - $mx - $mn) } else { $d / ($mx + $mn) })
+        if ($mx -eq $r) { $h = ($g - $b) / $d + $(if ($g -lt $b) { 6 } else { 0 }) } elseif ($mx -eq $g) { $h = ($b - $r) / $d + 2 } else { $h = ($r - $g) / $d + 4 }
+        $h = $h / 6
+    }
+    if ($l -lt 0.36) { $l = 0.985 - $l * 0.55; $s = [Math]::Min($s, 0.35) }
+    elseif ($l -gt 0.84 -or ($l -gt 0.62 -and $s -lt 0.45)) { $l = [Math]::Max(0.10, 1.04 - $l); $s = [Math]::Min($s, 0.3) }
+    elseif ($s -ge 0.45) { $l = [Math]::Max(0.30, [Math]::Min(0.42, $l - 0.12)); $s = [Math]::Min($s, 0.62) }
+    else { return $rgb }
+    $q = $(if ($l -lt 0.5) { $l * (1 + $s) } else { $l + $s - $l * $s }); $p = 2 * $l - $q
+    $o = @((Convert-HueToRgb $p $q ($h + (1.0 / 3.0))), (Convert-HueToRgb $p $q $h), (Convert-HueToRgb $p $q ($h - (1.0 / 3.0))))
+    $o = foreach ($c0 in $o) { [int][Math]::Round(255.0 * [Math]::Max(0.0, [Math]::Min(1.0, [double]$c0))) }
+    return ('{0:X2}{1:X2}{2:X2}' -f $o[0], $o[1], $o[2])
+}
+# Цвета прежних версий, которых нет в таблице, в светлой теме не меняются (как раньше).
+foreach ($c0 in @('#030504', '#03140B', '#0B7A3B', '#0B7FB8', '#0E8FA6', '#0F1412', '#13201A', '#138A4A', '#15803D', '#17944F', '#1B3427', '#1E3A2A', '#1F2A44', '#1F9D55', '#1FBF64', '#1FBF68', '#22C55E', '#2BB866', '#2E7D32', '#3B4942', '#47564F', '#4A5952', '#56655E', '#5E6E66', '#5E8F0A', '#65736C', '#66746D', '#6B7488', '#6F8A7C', '#7A4800', '#7F9A8B', '#9AD3B1', '#9FB5A8', '#A86400', '#C0392B', '#C2410C', '#C3CFC8', '#C55A11', '#C62828', '#C9D6CF', '#D2DCD6', '#D3EFDF', '#D9534A', '#D9F7E5', '#DAE3DD', '#DDE3EE', '#E1EDE6', '#E1F2E8', '#E3EBE6', '#E5484D', '#E5C285', '#E8EEEA', '#E8F5EE', '#EEF1F6', '#F3F5F9', '#F3F6F4', '#F3F7F4', '#F7FAF8', '#FDEAEA', '#FFF2D9', '#FFFFFF')) { if (-not $script:LightMap.ContainsKey($c0)) { $script:LightMap[$c0] = $c0 } }
+# Цвет в режиме высокой контрастности: зависит от того, где он используется (текст, фон, рамка).
+function Get-HcColor([string]$hex, [string]$role = '') {
+    $a = 255; $rgb = $hex.Substring(1)
+    if ($rgb.Length -eq 8) { $a = [Convert]::ToInt32($rgb.Substring(0, 2), 16); $rgb = $rgb.Substring(2) }
+    $r = [Convert]::ToInt32($rgb.Substring(0, 2), 16) / 255.0; $g = [Convert]::ToInt32($rgb.Substring(2, 2), 16) / 255.0; $b = [Convert]::ToInt32($rgb.Substring(4, 2), 16) / 255.0
+    $mx = [Math]::Max($r, [Math]::Max($g, $b)); $mn = [Math]::Min($r, [Math]::Min($g, $b)); $l = ($mx + $mn) / 2
+    $s = 0.0; if ($mx -ne $mn) { $s = ($mx - $mn) / $(if ($l -gt 0.5) { 2 - $mx - $mn } else { $mx + $mn }) }
+    $accent = $s -ge 0.45 -and $l -ge 0.25
+    $sc = [System.Windows.SystemColors]
+    if ($role -eq 'Stroke' -and $a -lt 64) { return '#00' + $sc::WindowColor.ToString().Substring(3) }
+    if ($role -match 'Border|Stroke') { if ($a -eq 0) { return $hex }; return $sc::WindowTextColor.ToString() }
+    if ($role -eq 'Foreground') { if ($l -lt 0.25) { return $sc::HighlightTextColor.ToString() }; return $sc::WindowTextColor.ToString() }
+    # Полупрозрачные подсветки и стекло убираем совсем.
+    if ($a -lt 64) { return '#00' + $sc::WindowColor.ToString().Substring(3) }
+    if ($accent) { return $sc::HighlightColor.ToString() }
+    if ($l -lt 0.36) { return $sc::WindowColor.ToString() }
+    return $sc::WindowTextColor.ToString()
+}
+function Convert-XamlHighContrast([string]$xaml) {
+    $ev = [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups['pre'].Value + (Get-HcColor $m.Groups['hex'].Value $m.Groups['role'].Value) + '"' }
+    # Рамки-градиенты почти прозрачны: заменяем сплошной кистью. Белый текст стоит на акцентных кнопках.
+    $xaml = [regex]::Replace($xaml, '(?s)<LinearGradientBrush x:Key="(\w*Border\w*)".*?</LinearGradientBrush>', '<SolidColorBrush x:Key="$1" Color="#FFFFFF"/>')
+    $xaml = $xaml -replace '(Foreground(?:" Value)?=")White"', '${1}#000000"'
+    # Один проход: иначе уже подставленный системный цвет заменится ещё раз.
+    $rx = '(?<pre>(?:Property="(?<role>\w+)"\s+Value|x:Key="(?<role>\w+)"\s+Color|\b(?<role>Foreground|Background|BorderBrush|Stroke|Fill|Color|CaretBrush))=")(?<hex>#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6})"'
+    return [regex]::Replace($xaml, $rx, $ev)
+}
 function Get-ThemeColor([string]$hex) {
-    if ($script:Theme -eq 'light') { $k = $hex.ToUpperInvariant(); if ($script:LightMap.ContainsKey($k)) { return $script:LightMap[$k] } }
+    if ($script:HighContrast) { return (Get-HcColor $hex) }
+    if ($script:Theme -eq 'light') {
+        $k = $hex.ToUpperInvariant()
+        if ($script:LightMapA.ContainsKey($k)) { return $script:LightMapA[$k] }
+        if ($k.Length -eq 9) {
+            $rgb = '#' + $k.Substring(3)
+            if ($script:LightMap.ContainsKey($rgb)) { return '#' + $k.Substring(1, 2) + $script:LightMap[$rgb].Substring(1) }
+            return '#' + $k.Substring(1, 2) + (Convert-ToLightColor $k.Substring(3))
+        }
+        if ($script:LightMap.ContainsKey($k)) { return $script:LightMap[$k] }
+        if ($k.Length -eq 7) { return '#' + (Convert-ToLightColor $k.Substring(1)) }
+    }
     return $hex
 }
-if ($script:Theme -eq 'light') {
-    $script:Xaml = [regex]::Replace($script:Xaml, '#[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
+if ($script:HighContrast) {
+    $script:Xaml = Convert-XamlHighContrast $script:Xaml
+} elseif ($script:Theme -eq 'light') {
+    $script:Xaml = [regex]::Replace($script:Xaml, '#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
 }
 # Раздел словаря переводов (например 'kk' или 'actions_en') копируется в словарь $to (ключ -> значение).
 # Ускорение: JavaScriptSerializer разбирает lang.json в разы быстрее, чем ConvertFrom-Json в Windows PowerShell 5.1
@@ -8786,9 +10456,9 @@ if ($script:Lang -ne 'ru') { try { Set-ActionsLang } catch {} }
 
 [xml]$xamlDoc = $script:Xaml
 $xmlReader = New-Object System.Xml.XmlNodeReader $xamlDoc
-# Своя группа на панели задач: без этого Windows показывает значок powershell.exe, а не Syswell.
+# Своя группа на панели задач: без этого Windows показывает значок powershell.exe, а не Supernova.
 # Компиляция C# при каждом запуске занимает до секунды, поэтому готовая библиотека
-# сохраняется в %LOCALAPPDATA%\Syswell\cache и со второго запуска просто загружается.
+# сохраняется в %LOCALAPPDATA%\Supernova\cache и со второго запуска просто загружается.
 # Имя пользователя на любом языке: пути с буквами не из латиницы компилятору C# (Add-Type) отдаём
 # в коротком виде 8.3 (C:\Users\9B4F~1\...). Если короткого имени нет, кэш не используется.
 function Get-AsciiPath([string]$p) {
@@ -8800,7 +10470,7 @@ try { foreach ($v in 'TEMP', 'TMP') { $tv = [Environment]::GetEnvironmentVariabl
 function Get-TypeCachePath([string]$name, [string]$code) {
     $md5 = [System.Security.Cryptography.MD5]::Create()
     $h = ([BitConverter]::ToString($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($code))) -replace '-', '').Substring(0, 12)
-    $dir = Join-Path $env:LOCALAPPDATA 'Syswell\cache'
+    $dir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\cache'
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
     $dir = Get-AsciiPath $dir; if (-not $dir) { return $null }
     return (Join-Path $dir ($name + '_' + $h + '.dll'))
@@ -8815,7 +10485,7 @@ $script:LoadCachedType = {
     }
     $p = @{ ErrorAction = 'Stop' }
     if ($refs) { $p['ReferencedAssemblies'] = $refs }
-    if ($isMember) { $p['Namespace'] = 'Syswell'; $p['Name'] = 'Shell'; $p['MemberDefinition'] = $code } else { $p['TypeDefinition'] = $code }
+    if ($isMember) { $p['Namespace'] = 'Supernova'; $p['Name'] = 'Shell'; $p['MemberDefinition'] = $code } else { $p['TypeDefinition'] = $code }
     if ($dll) {
         try { Add-Type @p -OutputAssembly $dll -OutputType Library } catch { $dll = $null }
         if ($dll -and -not ($typeName -as [type]) -and (Test-Path -LiteralPath $dll)) { try { Add-Type -Path $dll -ErrorAction Stop } catch {} }
@@ -8824,17 +10494,137 @@ $script:LoadCachedType = {
     Add-Type @p
     return 'собран без кэша'
 }
-$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'
+$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size);'
 try {
     $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
-    [void](& $script:LoadCachedType 'Syswell.Shell' $dllShell $script:ShellCs $null $true)
-    [void][Syswell.Shell]::SetCurrentProcessExplicitAppUserModelID('Syswell.App')
+    [void](& $script:LoadCachedType 'Supernova.Shell' $dllShell $script:ShellCs $null $true)
+    [void][Supernova.Shell]::SetCurrentProcessExplicitAppUserModelID('Supernova.App')
+    # Чёткий текст на любом мониторе: программа сама масштабируется под каждый экран (Per-Monitor v2),
+    # а не растягивается Windows картинкой (из-за этого шрифт был размыт на втором мониторе с другим масштабом).
+    # Работает в паре с переключателем DoNotScaleForDpiChanges=false в начале программы.
+    $script:DpiMode = 'system'
+    try { if ([Supernova.Shell]::SetProcessDpiAwarenessContext([IntPtr](-4))) { $script:DpiMode = 'pmv2' } } catch {}
+    if ($script:DpiMode -eq 'system') { try { if ([Supernova.Shell]::SetProcessDpiAwareness(2) -eq 0) { $script:DpiMode = 'pm' } } catch {} }
 } catch {}
 Mark-Boot 'shell'
+# Тёмная полоса заголовка окна (Windows 10 20H1+ и 11) в тёмной теме, чтобы окно не выглядело белым сверху.
+function Set-DarkTitleBar($win) {
+    if ($script:Theme -eq 'light' -or $script:HighContrast) { return }
+    try {
+        $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+        $v = 1; if ([Supernova.Shell]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) -ne 0) { [void][Supernova.Shell]::DwmSetWindowAttribute($h, 19, [ref]$v, 4) }
+        $c = 0x00090A04; [void][Supernova.Shell]::DwmSetWindowAttribute($h, 35, [ref]$c, 4)
+    } catch {}
+}
+# Прозрачная верхняя полоса окна: фон приложения идёт до самого верха, системная полоса скрыта.
+# Свои кнопки-кружки справа: жёлтая сворачивает, синяя разворачивает, красная закрывает.
+$script:CapH = 40
+$script:CapBtnXaml = @'
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Border x:Name="bd" Width="34" Height="32" CornerRadius="10" Margin="3,0" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="bd" Property="Background" Value="HOVERBG"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="White" BlurRadius="14" ShadowDepth="0" Opacity="0.18"/></Setter.Value></Setter>
+    </Trigger>
+    <MultiTrigger>
+      <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="close"/></MultiTrigger.Conditions>
+      <Setter TargetName="bd" Property="Background" Value="#E8484D"/>
+      <Setter TargetName="bd" Property="BorderBrush" Value="#F06A6E"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#E8484D" BlurRadius="18" ShadowDepth="0" Opacity="0.55"/></Setter.Value></Setter>
+    </MultiTrigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.8"/></Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+'@
+function Set-GlassChrome($win) {
+    try {
+        $wc = New-Object System.Windows.Shell.WindowChrome
+        $wc.CaptionHeight = $script:CapH - 4; $wc.ResizeBorderThickness = '6'; $wc.GlassFrameThickness = '0,0,0,1'
+        $wc.UseAeroCaptionButtons = $false; $wc.CornerRadius = '0'
+        [System.Windows.Shell.WindowChrome]::SetWindowChrome($win, $wc)
+        return $true
+    } catch { return $false }
+}
+function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
+    # В режиме высокой контрастности оставляем системную полосу окна.
+    if ($script:HighContrast -or -not ($root -is [System.Windows.Controls.Grid])) { return }
+    if (-not (Set-GlassChrome $win)) { return }
+    # Содержимое опускаем на высоту полосы, фон (прямоугольники и туманность) остаётся во всё окно.
+    foreach ($c in @($root.Children)) {
+        if ($c -is [System.Windows.Shapes.Rectangle] -or ($c -is [System.Windows.Controls.ContentControl] -and $c.Name -eq 'AuroraHost') -or $c.GetType().FullName -like 'SupernovaUi.*') { continue }
+        $m = $c.Margin; $c.Margin = New-Object System.Windows.Thickness($m.Left, ($m.Top + $script:CapH - 8), $m.Right, $m.Bottom)
+    }
+    $bar = New-Object System.Windows.Controls.DockPanel
+    $bar.Height = $script:CapH; $bar.VerticalAlignment = 'Top'; $bar.LastChildFill = $true
+    [System.Windows.Controls.Panel]::SetZIndex($bar, 1000)
+    if ($root.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($bar, $root.ColumnDefinitions.Count) }
+    if ($root.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($bar, $root.RowDefinitions.Count) }
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,4,10,0'; $btns.VerticalAlignment = 'Center'
+    [System.Windows.Controls.DockPanel]::SetDock($btns, 'Right')
+    $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml.Replace('HOVERBG', $(if ($script:Theme -eq 'light') { '#F2FFFFFF' } else { '#3DFFFFFF' })))
+    # Стеклянные квадратные кнопки со значками (нейтральное стекло, без оттенка); «Закрыть» краснеет при наведении.
+    $defs = @(@('min', [string][char]0xE921, 'Свернуть', 'Убрать окно вниз, на панель задач'), @('max', [string][char]0xE922, 'Развернуть', 'Развернуть окно на весь экран'), @('close', [string][char]0xE8BB, 'Закрыть', 'Закрыть окно'))
+    $lightCap = ($script:Theme -eq 'light')
+    $capBg = $script:BC.ConvertFromString($(if ($lightCap) { '#A6FFFFFF' } else { '#1FFFFFFF' }))
+    $capBd = $script:BC.ConvertFromString($(if ($lightCap) { '#E6FFFFFF' } else { '#33FFFFFF' }))
+    $capFg = $script:BC.ConvertFromString($(if ($lightCap) { '#1E2A25' } else { '#E6F0EB' }))
+    foreach ($d in $defs) {
+        if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
+        if ($d[0] -eq 'max' -and $win.ResizeMode -eq 'CanMinimize') { continue }
+        $b = New-Object System.Windows.Controls.Button
+        $b.Template = $tpl; $b.Background = $capBg; $b.BorderBrush = $capBd; $b.Foreground = $capFg; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
+        $hasT = [bool](Get-Command T -ErrorAction SilentlyContinue)
+        $cp = New-Object System.Windows.Controls.StackPanel; $cp.Orientation = 'Horizontal'
+        $gi = New-Object System.Windows.Controls.TextBlock; $gi.Text = $d[1]; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.FontSize = 11; $gi.VerticalAlignment = 'Center'
+        $lt = New-Object System.Windows.Controls.TextBlock; $lt.Text = $(if ($hasT) { T $d[2] } else { $d[2] }); $lt.Visibility = 'Collapsed'
+        [void]$cp.Children.Add($gi); [void]$cp.Children.Add($lt); $b.Content = $cp
+        $b.ToolTip = $(if ($hasT) { T $d[3] } else { $d[3] })
+        [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
+        $b.Add_Click({ param($s, $e)
+            $w = [System.Windows.Window]::GetWindow($s)
+            switch ([string]$s.Tag) {
+                'min' { $w.WindowState = 'Minimized' }
+                'max' { if ($w.WindowState -eq 'Maximized') { $w.WindowState = 'Normal' } else { $w.WindowState = 'Maximized' } }
+                'close' { $w.Close() }
+            } })
+        [void]$btns.Children.Add($b)
+    }
+    [void]$bar.Children.Add($btns)
+    # Заголовок: искра, «Supernova» крупно и название окна.
+    $tp = New-Object System.Windows.Controls.StackPanel; $tp.Orientation = 'Horizontal'; $tp.VerticalAlignment = 'Center'; $tp.Margin = '16,2,0,0'; $tp.IsHitTestVisible = $false
+    if ($showTitle) {
+        $light = ($script:Theme -eq 'light')
+        $star = New-Object System.Windows.Shapes.Path; $star.Width = 15; $star.Height = 15; $star.Stretch = 'Fill'; $star.Margin = '0,0,8,0'; $star.VerticalAlignment = 'Center'
+        $star.Data = [System.Windows.Media.Geometry]::Parse('M 50,0 L 55.7,44.3 L 100,50 L 55.7,55.7 L 50,100 L 44.3,55.7 L 0,50 L 44.3,44.3 Z')
+        $sg = New-Object System.Windows.Media.LinearGradientBrush; $sg.StartPoint = '0,0'; $sg.EndPoint = '1,1'
+        [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#33F28C').Color), 0)); [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#996BFF').Color), 1))
+        $star.Fill = $sg; [void]$tp.Children.Add($star)
+        $name = New-Object System.Windows.Controls.TextBlock; $name.Text = 'Supernova'; $name.FontSize = 14; $name.FontWeight = 'SemiBold'; $name.VerticalAlignment = 'Center'
+        $name.Foreground = $script:BC.ConvertFromString($(if ($light) { '#1A2420' } else { '#F2FBF6' })); [void]$tp.Children.Add($name)
+        $rest = [string]$win.Title
+        foreach ($pre in @(($script:AppTitle + ': '), 'Supernova: ', 'Supernova')) { if ($rest.StartsWith($pre)) { $rest = $rest.Substring($pre.Length); break } }
+        if ($rest) {
+            $rest = $rest.Substring(0, 1).ToUpper() + $rest.Substring(1)
+            $sub = New-Object System.Windows.Controls.TextBlock; $sub.Text = '   ' + [char]0x2022 + '   ' + $rest; $sub.FontSize = 14; $sub.VerticalAlignment = 'Center'; $sub.TextTrimming = 'CharacterEllipsis'
+            $sub.Foreground = $script:BC.ConvertFromString($(if ($light) { '#3F4E48' } else { '#B9CCC2' })); [void]$tp.Children.Add($sub)
+        }
+    }
+    [void]$bar.Children.Add($tp)
+    [void]$root.Children.Add($bar)
+    # Развёрнутое окно Windows выдвигает за край экрана на толщину рамки: отступаем, чтобы ничего не обрезалось.
+    $win.Add_StateChanged({ param($s, $e)
+        try { foreach ($c in $s.Content.Children) { if ($c -is [System.Windows.Controls.DockPanel] -and $c.Height -eq $script:CapH) { foreach ($bb in $c.Children[0].Children) { if ([string]$bb.Tag -eq 'max') { $bb.Content.Children[0].Text = $(if ($s.WindowState -eq 'Maximized') { [string][char]0xE923 } else { [string][char]0xE922 }); $bb.Content.Children[1].Text = $(if ($s.WindowState -eq 'Maximized') { T 'Уменьшить' } else { T 'Развернуть' }) } } } } } catch {}
+        try { $r = $s.Content; if ($s.WindowState -eq 'Maximized') { $t = [System.Windows.SystemParameters]::WindowResizeBorderThickness; $r.Margin = New-Object System.Windows.Thickness(($t.Left + 4), ($t.Top + 4), ($t.Right + 4), ($t.Bottom + 4)) } else { $r.Margin = '0' } } catch {} })
+}
 # Сведения о Windows (WMI, до полсекунды) запрашиваем заранее в фоне: главная Pro открывается без задержки.
 $script:OsPs = $null
 try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
 $script:Window = [Windows.Markup.XamlReader]::Load($xmlReader)
+$script:Window.Add_SourceInitialized({ Set-DarkTitleBar $script:Window })
 Mark-Boot 'xaml'
 $script:UI = @{}
 foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="([^"]+)"')) {
@@ -8947,11 +10737,17 @@ function Open-Win([string]$cmd) {
 #  Запуск задач в фоне
 # ------------------------------------------------------------------------------------
 $script:dtChecks = New-DT -Names @('Level', 'Title', 'Details', 'Brush', 'ActionId', 'ActionLabel', 'ActionVis')
-$script:UI.LbChecks.ItemsSource = $script:dtChecks.DefaultView
+# В Pro свой вид списка: после проверки он сворачивается до замечаний и проблем.
+$script:dvChecksPro = New-Object System.Data.DataView($script:dtChecks)
+$script:UI.LbChecks.ItemsSource = $script:dvChecksPro
+# «Обзор»: только проблемы и замечания, сначала проблемы.
+$script:dvOv = New-Object System.Data.DataView($script:dtChecks)
+$script:dvOv.RowFilter = "Level='bad' OR Level='warn'"; $script:dvOv.Sort = 'Level ASC'
+$script:UI.IcProblems.ItemsSource = $script:dvOv
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
 # Понятные подписи кнопок для частых действий (вместо общего «Исправить»).
-$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину' }
+$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину'; 'events-errors' = 'Показать ошибки'; 'defender-update' = 'Обновить базы'; 'dns-public' = 'Исправить DNS'; 'net-reset' = 'Сбросить сеть'; 'services-fix' = 'Включить службы'; 'kz-timezone' = 'Исправить пояс'; 'winget-fix' = 'Установить winget'; 'battery-report' = 'Отчёт о батарее' }
 # Что делать дальше: по тексту итога задачи подбираем кнопки следующих шагов.
 $script:NextSteps = @(
     @{ Re = 'проверьте диск|ошибки дисков|ошибки файловой системы'; Id = 'chkdsk-scan' },
@@ -8963,7 +10759,9 @@ function Invoke-NextStep([string]$aid, [string]$checkTitle = '') {
     if ($aid -eq 'ui:clean') { Start-CleanScan; return }
     if ($aid -eq 'ui:eds') { Show-EdsDialog; return }
     if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)); return }
-    # Исправление из списка проверки: после него Syswell проверяет ещё раз и честно говорит, ушла ли проблема.
+    # Просмотр (ошибки журнала, следы перезагрузок) ничего не исправляет: показываем результат в журнале, без повторной проверки.
+    if ($aid -eq 'events-errors' -or $aid -eq 'bsod-trace') { Invoke-FixAction $aid; try { Set-NavTo 'Log' } catch {}; return }
+    # Исправление из списка проверки: после него Supernova проверяет ещё раз и честно говорит, ушла ли проблема.
     if ($checkTitle -and $aid -ne 'reboot-now') { $script:FixBefore = @($checkTitle); $script:RecheckAfterJob = $true }
     Invoke-FixAction $aid
     if (-not ($script:Job -and -not $script:Job.Done)) { $script:FixBefore = $null; $script:RecheckAfterJob = $false }
@@ -8984,6 +10782,22 @@ function Show-FixResult {
     } else {
         $txt = (T 'Проверено повторно: исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $before.Count + '. ' + (T 'Не исправилось:') + ' ' + ($left -join '; ') + '.'
         Show-Verdict 'warn' $txt ((T 'Что можно сделать: перезагрузите компьютер и проверьте ещё раз. Если не помогло - откройте мастер «Что-то не работает» или раздел «Исправление Windows».'))
+        # Быстрое исправление не помогло: предлагаем глубокую починку по шагам (мастер под эту проблему).
+        try {
+            $deep = 'wiz-deep'
+            foreach ($t in $left) {
+                if ($t -match 'интернет|DNS|прокси') { $deep = 'wiz-noinet'; break }
+                if ($t -match 'перезагрузк|синие экраны|дампы') { $deep = 'wiz-bsod'; break }
+                if ($t -match 'принтер|печат') { $deep = 'wiz-noprint'; break }
+            }
+            $b = New-Object System.Windows.Controls.Button
+            $b.Style = $script:Window.FindResource('BtnGreen'); $b.Padding = '14,6'; $b.Margin = '0,0,8,0'
+            $b.Content = T 'Глубокая починка'; $b.Tag = $deep
+            $b.ToolTip = T 'Пошагово: разбор причин, драйверы, службы и восстановление файлов Windows. Каждый шаг объяснён в журнале.'
+            $b.Add_Click({ param($s, $e) Start-Wizard ([string]$s.Tag); try { Set-NavTo 'Log' } catch {} })
+            $script:UI.VerdictActions.Children.Clear()
+            [void]$script:UI.VerdictActions.Children.Add($b); $script:UI.VerdictActions.Visibility = 'Visible'
+        } catch {}
         if (@($left | Where-Object { $_ -like 'Свободное место*' }).Count) {
             $script:UI.TbHints.Text = (T 'Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.') + "`r`n" + $script:UI.TbHints.Text
             $script:UI.TbHints.Visibility = 'Visible'
@@ -9046,7 +10860,7 @@ function Process-Line([string]$s) {
 }
 
 # ------------------------------------------------------------------------------------
-#  Анимация «паутина» (src/web/SyswellWeb.cs): компилируется в фоне, чтобы не тормозить запуск.
+#  Анимация «паутина» (src/web/SupernovaWeb.cs): компилируется в фоне, чтобы не тормозить запуск.
 #  Если ещё не готова или не скомпилировалась - просто нет анимации, работа идёт как обычно.
 # ------------------------------------------------------------------------------------
 $script:WebView = $null
@@ -9054,19 +10868,21 @@ try {
     $script:WebRs = [runspacefactory]::CreateRunspace(); $script:WebRs.Open()
     $script:WebPs = [powershell]::Create(); $script:WebPs.Runspace = $script:WebRs
     $dllWeb = $null; try { $dllWeb = Get-TypeCachePath 'web' $script:WebCs } catch {}
-    [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SyswellUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
+    [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SupernovaUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
     $script:WebH = $script:WebPs.BeginInvoke()
 } catch {}
 # Журнал-паутина: создаётся, как только анимация скомпилировалась; уже написанные строки переносятся в неё.
-$script:AnimOn = ($script:UiCfg['Anim'] -ne $false)
+$script:AnimOn = ($script:UiCfg['Anim'] -ne $false) -and -not $script:HighContrast
 function Enable-WebLog {
     if ($null -ne $script:WebView -or -not $script:AnimOn) { return }
-    if (-not ('SyswellUi.WebView' -as [type])) { return }
+    if (-not ('SupernovaUi.WebView' -as [type])) { return }
     try {
-        $v = New-Object SyswellUi.WebView
+        $v = New-Object SupernovaUi.WebView
         # Высота журнала растёт со строками: короткая проверка - низкая полоса, длинная задача - до 230 px, дальше прокрутка.
-        $v.LogMode = $true; $v.Fill = $false; $v.MinH = 96; $v.MaxH = 230; $v.Height = 96
+        $v.LogMode = $true; $v.Fill = $true; $v.MinH = 96; $v.MaxH = 4000; $v.Height = [double]::NaN
         $v.Top = 16; $v.MaxSteps = 3000
+        # Только цепочка у строк, без летающих точек справа.
+        $v.AmbientCount = 0
         $v.Accent = (Br '#3DDC84').Color
         $v.TextColor = (Br '#E6EFEA').Color
         $script:UI.WebHost.Content = $v
@@ -9083,9 +10899,9 @@ function New-WebLogBox([double]$height, [string[]]$lines) {
     $g = New-Object System.Windows.Controls.Grid
     $g.Height = $height; $g.Background = Br '#030504'; $g.ClipToBounds = $true
     $box = @{ Host = $g; View = $null; Tb = $null }
-    if ($script:AnimOn -and ('SyswellUi.WebView' -as [type])) {
+    if ($script:AnimOn -and ('SupernovaUi.WebView' -as [type])) {
         try {
-            $v = New-Object SyswellUi.WebView
+            $v = New-Object SupernovaUi.WebView
             $v.LogMode = $true; $v.Fill = $true; $v.Height = [double]::NaN; $v.Top = 16; $v.MaxSteps = 3000
             $v.Accent = (Br '#3DDC84').Color; $v.TextColor = (Br '#E6EFEA').Color
             foreach ($l in $lines) { $v.AddNode([string]$l) }
@@ -9122,7 +10938,7 @@ function Stop-WebAnim {
 $script:WebBoot = New-Object System.Windows.Threading.DispatcherTimer
 $script:WebBoot.Interval = [TimeSpan]::FromMilliseconds(150)
 $script:WebBoot.Add_Tick({
-    if ('SyswellUi.WebView' -as [type]) { $script:WebBoot.Stop(); Enable-WebLog }
+    if ('SupernovaUi.WebView' -as [type]) { $script:WebBoot.Stop(); Enable-WebLog }
     elseif ($script:WebH -and $script:WebH.IsCompleted) { $script:WebBoot.Stop() }
 })
 if ($script:AnimOn) { $script:WebBoot.Start() }
@@ -9152,6 +10968,8 @@ function Complete-Job {
         $script:RecheckAfterJob = $false
         Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
         Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
+        $script:OvChecking = $false
+        try { Add-RecentAction $j.Title 'stop'; Update-Overview } catch {}
         return
     }
     $v = $j.Verdict
@@ -9175,13 +10993,18 @@ function Complete-Job {
         $ui.BtnUndoLast.Visibility = 'Collapsed'
     }
     Append-Log ('=== Завершено: ' + $j.Title + ' ===')
+    # «Последние действия» на экране «Обзор».
+    try {
+        $rl = 'info'; if ($null -ne $v) { $rl = [string]$v.Level }
+        if ($j.ActionId -ne 'quick') { Add-RecentAction $j.Title $rl }
+    } catch {}
     if ($null -ne $j.OnDone) {
         try { & $j.OnDone $text $j.Exits } catch { Append-Log ('Ошибка обработки результата: ' + $_.Exception.Message) }
     }
     # После исправления из списка проверки - повторная проверка (кроме пробного прогона).
     if ($script:RecheckAfterJob) {
         $script:RecheckAfterJob = $false
-        if ($j.IsDryRun) { $script:FixBefore = $null }
+        if ($j.IsDryRun) { $script:FixBefore = $null; $script:FixSummary = $null }
         else { [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { try { Start-QuickDiag } catch {} }) }
     }
 }
@@ -9250,13 +11073,41 @@ function Abandon-Job {
     Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
     Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
 }
+# Долгая пауза без новых строк (DISM на 55-65 %, SFC, CHKDSK): строка состояния объясняет, что это нормально,
+# и показывает, сколько прошло с последнего движения, чтобы задачу не останавливали зря.
+function Update-StallHint($j) {
+    if ($j.StopAt) { return }
+    $lm = $j.LastMove; if (-not $lm) { $lm = $j.Start }
+    $idle = ((Get-Date) - $lm).TotalSeconds
+    if ($idle -lt 60) {
+        if ($j.StallShown) { $j.StallShown = $false; Set-Status ('Выполняется: ' + $j.Title); try { $script:UI.TbStatus.ToolTip = $null } catch {} }
+        return
+    }
+    $min = [int][math]::Floor($idle / 60)
+    $c = [string]$j.CurCmd
+    $why = 'Задача работает, просто давно не писала в журнал.'
+    if ($c -match '(?i)dism') { $why = 'DISM проверяет файлы Windows. На 55-65 % он часто думает 10-20 минут, это нормально.' }
+    elseif ($c -match '(?i)sfc') { $why = 'SFC проверяет системные файлы, это может занять 10-20 минут.' }
+    elseif ($c -match '(?i)chkdsk') { $why = 'Проверка диска идёт долго на больших дисках, это нормально.' }
+    elseif ($c -match '(?i)winget') { $why = 'Идёт загрузка или установка программ, скорость зависит от интернета.' }
+    elseif ($c -match '(?i)mpcmdrun') { $why = 'Защитник Windows проверяет файлы, это может занять несколько минут.' }
+    if (-not $j.StallShown) { Append-Log ((T 'Пауза в журнале:') + ' ' + (T $why) + ' ' + (T 'Не останавливайте задачу, она продолжится сама.')) }
+    Set-Status ((T 'Выполняется:') + ' ' + $j.Title + ' ' + [char]0x00B7 + ' ' + (T 'без изменений') + ' ' + $min + ' ' + (T 'мин.') + ' ' + [char]0x00B7 + ' ' + (T 'это нормально, не останавливайте'))
+    try { $script:UI.TbStatus.ToolTip = (T $why) } catch {}
+    $j.StallShown = $true
+}
 function Tick-Job {
     try {
         $j = $script:Job
         if ($null -eq $j -or $j.Done) { return }
         $line = $null
         $n = 0
-        while ($n -lt 500 -and $j.Queue.TryDequeue([ref]$line)) { $n++; Process-Line $line }
+        while ($n -lt 500 -and $j.Queue.TryDequeue([ref]$line)) {
+            $n++
+            if (-not $line.StartsWith('@@')) { $j.LastMove = Get-Date; if ($line.StartsWith('> ')) { $j.CurCmd = $line } }
+            Process-Line $line
+        }
+        Update-StallHint $j
         if (-not $j.RealProg -and $j.Est -and -not $j.Done) {
             $el = ((Get-Date) - $j.Start).TotalSeconds
             Set-JobProg ([int](95 * (1 - [math]::Exp(-1.6 * $el / $j.Est)))) $false
@@ -9377,6 +11228,7 @@ function Start-WorkJob {
 # ------------------------------------------------------------------------------------
 # Базы (ошибки, Win+R, каталог программ) готовились в фоне, пока строилось окно: забираем результат.
 Wait-SwData
+Mark-Boot 'data'
 function Update-HomeInfo {
     $ui = $script:UI
     try {
@@ -9398,22 +11250,40 @@ function Update-HomeInfo {
         $v = New-Object System.IO.DriveInfo ($env:SystemDrive)
         $ui.TbDisk.Text = $env:SystemDrive + ' свободно ' + [math]::Round($v.AvailableFreeSpace / 1GB, 1) + ' ГБ из ' + [math]::Round($v.TotalSize / 1GB, 1) + ' ГБ'
     } catch { $ui.TbDisk.Text = '-' }
-    if ($script:IsAdmin) { $ui.TbAdmin.Text = 'Администратор: доступны все функции' } else { $ui.TbAdmin.Text = 'Обычный пользователь: часть функций недоступна' }
+    if ($script:IsAdmin) { $ui.TbAdmin.Text = (T 'Администратор: доступны все функции') } else { $ui.TbAdmin.Text = (T 'Обычный пользователь: часть функций недоступна') }
     $wg = 'winget не найден'
     if (Get-WingetPath) { $wg = 'winget есть' }
     $sp = 'печать: служба не найдена'
     try { $s = Get-Service Spooler -ErrorAction Stop; $sp = 'служба печати: ' + $s.Status } catch {}
     $ui.TbTools.Text = $wg + '; ' + $sp
     if (-not $script:IsAdmin) {
-        $ui.TbBanner.Text = 'Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.'
+        $ui.TbBanner.Text = (T 'Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.')
         $ui.BannerAdmin.Visibility = 'Visible'
     }
 }
 
 $script:UI.BtnElevate.Add_Click({ Restart-AsAdmin })
 
+# Результаты в Pro: свёрнуто - только замечания и проблемы, развёрнуто - все проверки.
+function Set-ChecksCollapsed([bool]$on) {
+    $ui = $script:UI; $script:ChecksCollapsed = $on
+    $all = $script:dtChecks.Rows.Count
+    $bad = @($script:dtChecks.Select("Level='bad'")).Count; $warn = @($script:dtChecks.Select("Level='warn'")).Count
+    try { if ($on) { $script:dvChecksPro.RowFilter = "Level='bad' OR Level='warn'" } else { $script:dvChecksPro.RowFilter = '' } } catch {}
+    if ($on) { $ui.BtnChecksToggle.Content = (T 'Показать все') + ' (' + $all + ')' } else { $ui.BtnChecksToggle.Content = (T 'Свернуть') }
+    $ui.BtnChecksToggle.Visibility = $(if ($all -gt 0 -and -not $script:OvChecking) { 'Visible' } else { 'Collapsed' })
+    if ($script:OvChecking) { $ui.TbChecksSum.Text = (T 'Идёт проверка...') + ' ' + (T 'Проверено:') + ' ' + $all }
+    elseif ($bad + $warn -eq 0) { $ui.TbChecksSum.Text = (T 'Всё в порядке: проверок') + ' ' + $all + '.' }
+    else { $ui.TbChecksSum.Text = (T 'Проверок') + ' ' + $all + '. ' + (T 'Проблем:') + ' ' + $bad + ', ' + (T 'замечаний:') + ' ' + $warn + '.' }
+    $ui.LbChecks.Visibility = $(if ($on -and $bad + $warn -eq 0) { 'Collapsed' } else { 'Visible' })
+}
+$script:UI.BtnChecksToggle.Add_Click({ Set-ChecksCollapsed (-not $script:ChecksCollapsed) })
+$script:UI.BtnChecksClose.Add_Click({ $script:UI.ProChecksCard.Visibility = 'Collapsed' })
+$script:UI.BtnSimpleResultsHide.Add_Click({ $script:UI.SimpleResults.Visibility = 'Collapsed' })
+$script:dtChecks.Add_RowChanged({ if (-not $script:ChecksCollapsed) { try { Set-ChecksCollapsed $false } catch {} } })
 function Start-QuickDiag {
     $script:dtChecks.Rows.Clear()
+    $script:ChecksCollapsed = $false
     # В простом помощнике результаты показываются над плитками, чтобы их было сразу видно.
     $script:UI.SimpleResults.Visibility = 'Visible'
     if ($script:Mode -eq 'pro') { $script:UI.ProChecksCard.Visibility = 'Visible' }
@@ -9422,9 +11292,13 @@ function Start-QuickDiag {
     Reset-Score
     [void](Start-WorkJob -Title 'Быстрая диагностика' -Steps @( (S-Fn 'Invoke-QuickDiag') ) -ActionId 'quick' -SkipVerdict $true -OnDone {
         param($t, $x)
+        $script:OvChecking = $false
+        try { Set-ChecksCollapsed $true } catch {}
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
+        try { Add-RecentAction (T 'Проверка системы завершена') $(if ($bad -gt 0) { 'bad' } elseif ($warn -gt 0) { 'warn' } else { 'ok' }) } catch {}
+        if ($script:FixSummary) { $script:FixBefore = $null; try { Show-FixSummary } catch { Append-Log ('Итог: ' + $_.Exception.Message) }; return }
         if (Show-FixResult) { return }
         # В простом режиме оценка и список уже на карточке «Результаты проверки»: плашка внизу её только дублирует.
         if ($script:Mode -eq 'simple') { Hide-Verdict; return }
@@ -9455,11 +11329,11 @@ function Save-ChecksReport {
     $meta.Add('Компьютер', $env:COMPUTERNAME)
     try { $os = Get-CimInstance Win32_OperatingSystem; $meta.Add('Система', $os.Caption + ' (сборка ' + $os.BuildNumber + ')') } catch {}
     $meta.Add('Права программы', $(if ($script:IsAdmin) { 'администратор' } else { 'обычный пользователь' }))
-    $meta.Add('Syswell', 'версия ' + $script:AppVersion)
+    $meta.Add('Supernova', 'версия ' + $script:AppVersion)
     try {
         $html = ConvertTo-ReportHtml -Checks $checks -Meta $meta
         $desk = [Environment]::GetFolderPath('Desktop')
-        $path = Join-Path $desk ('Syswell_report_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.html')
+        $path = Join-Path $desk ('Supernova_report_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.html')
         [System.IO.File]::WriteAllText($path, $html, (New-Object System.Text.UTF8Encoding $true))
         Set-Status ('Отчёт сохранён: ' + $path)
         Show-Msg ('Отчёт сохранён на рабочем столе:' + "`r`n" + $path + "`r`n`r`nЕго можно открыть в браузере, сохранить или отправить.")
@@ -9498,6 +11372,7 @@ function Get-WizardSteps($acts) {
     $steps = @()
     foreach ($a in $acts) {
         $steps += ,(S-Ps ("Emit '--- " + ([string]$a.Title -replace "'", "''") + "'"))
+        if ($a.Desc) { $steps += ,(S-Ps ("Emit 'Зачем: " + ([string]$a.Desc -replace "'", "''") + "'")) }
         foreach ($st in @($a.Steps)) { $steps += ,$st }
     }
     $steps += ,(S-Ps "Emit '--- Проверяю, стало ли лучше...'")
@@ -9528,6 +11403,8 @@ function Start-Wizard([string]$id) {
     $warnMsg = 'Мастер «' + $w.Title + '» выполнит ' + $acts.Count + ' действий подряд без вопросов между ними: ' + ($titles -join '; ') + '. В конце покажет, стало ли лучше.'
     [void](Start-WorkJob -Title ('Мастер: ' + $w.Title) -Steps $steps -ActionId ('wiz-' + $w.Id) -NeedAdmin $needAdmin -Risk 'medium' -Warn $warnMsg -SkipVerdict $true -OnDone {
         param($t, $x)
+        $script:OvChecking = $false
+        try { Set-ChecksCollapsed $true } catch {}
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
@@ -9984,7 +11861,10 @@ function Fill-WingetGrid([string]$text, $dt, [string]$mode) {
         [void]$dt.Rows.Add($r)
         $count++
     }
-    if ($count -eq 0) { Show-Verdict 'warn' 'Список пуст или не удалось разобрать вывод winget. Смотрите журнал ниже.' '' }
+    if ($count -eq 0) {
+        if ($mode -eq 'upgrade') { Show-Verdict 'ok' 'Доступных обновлений нет — все программы актуальны.' '' }
+        else { Show-Verdict 'warn' 'Список пуст или не удалось разобрать вывод winget. Смотрите журнал ниже.' '' }
+    }
     else { Show-Verdict 'ok' ('Найдено: ' + $count + '. Отметьте нужные галочкой.') '' }
 }
 
@@ -10289,10 +12169,10 @@ $script:UI.BtnLogFolder.Add_Click({ try { Start-Process explorer.exe -ArgumentLi
 function New-BugReport {
     try {
         $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
-        $tmp = Join-Path $env:TEMP ('Syswell_report_' + $ts)
+        $tmp = Join-Path $env:TEMP ('Supernova_report_' + $ts)
         [void](New-Item -ItemType Directory -Force -Path $tmp)
         $lines = New-Object System.Collections.ArrayList
-        [void]$lines.Add('Syswell ' + $script:AppVersion)
+        [void]$lines.Add('Supernova ' + $script:AppVersion)
         [void]$lines.Add('Date: ' + (Get-Date).ToString('s'))
         try {
             $os = Get-CimInstance Win32_OperatingSystem
@@ -10318,7 +12198,7 @@ function New-BugReport {
             Set-Content -Path (Join-Path $tmp 'last_task_output.txt') -Value (Protect-Text $script:Job.Text.ToString()) -Encoding UTF8
         }
         $desk = [Environment]::GetFolderPath('Desktop')
-        $zip = Join-Path $desk ('Syswell_report_' + $ts + '.zip')
+        $zip = Join-Path $desk ('Supernova_report_' + $ts + '.zip')
         Compress-Archive -Path (Join-Path $tmp '*') -DestinationPath $zip -Force
         Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
         Append-Log ('Отчёт об ошибке сохранён: ' + $zip)
@@ -10336,15 +12216,34 @@ $script:UI.BtnReport.Add_Click({ New-BugReport })
 $script:Panels = @{
     Simple = $script:UI.P_Simple; Home = $script:UI.P_Home; Fix = $script:UI.P_Fix; Disks = $script:UI.P_Disks; Print = $script:UI.P_Print
     Winget = $script:UI.P_Winget; Err = $script:UI.P_Err; WinR = $script:UI.P_WinR; Net = $script:UI.P_Net
+    Overview = $script:UI.P_Overview; Tools = $script:UI.P_Tools; Log = $script:UI.P_Log
 }
 $script:Loaded = @{}
+$script:PrevNav = 'Overview'
+# Повторное нажатие на «Журнал» закрывает журнал: возврат на страницу, где был пользователь.
+function Switch-LogPage {
+    $cur = $null; try { $cur = [string]$script:UI.Nav.SelectedItem.Tag } catch {}
+    if ($cur -eq 'Log') { $back = [string]$script:PrevNav; if (-not $back -or $back -eq 'Log') { $back = 'Overview' }; Set-NavTo $back } else { Set-NavTo 'Log' }
+}
+$script:UI.Nav.Add_PreviewMouseLeftButtonDown({
+    param($s, $e)
+    try {
+        $it = [System.Windows.Controls.ItemsControl]::ContainerFromElement($s, $e.OriginalSource)
+        if ($it -and $it.IsSelected -and [string]$it.Tag -eq 'Log') { $e.Handled = $true; Switch-LogPage }
+    } catch {}
+})
 $script:UI.Nav.Add_SelectionChanged({
+    param($s, $e)
+    try { foreach ($r in $e.RemovedItems) { if ([string]$r.Tag -and [string]$r.Tag -ne 'Log') { $script:PrevNav = [string]$r.Tag } } } catch {}
     $sel = $script:UI.Nav.SelectedItem
     if ($null -eq $sel) { return }
     $tag = [string]$sel.Tag
+    # «Диагностика» в меню: в простом режиме это простой помощник, в Pro - главная Pro со всеми плитками.
+    if ($tag -eq 'Diag') { if ($script:Mode -eq 'pro') { $tag = 'Home' } else { $tag = 'Simple' } }
     foreach ($k in @($script:Panels.Keys)) {
         if ($k -eq $tag) { $script:Panels[$k].Visibility = 'Visible' } else { $script:Panels[$k].Visibility = 'Collapsed' }
     }
+    try { Update-Greeting } catch {}
     if (-not $script:Loaded.ContainsKey($tag)) {
         $script:Loaded[$tag] = $true
         try {
@@ -10353,6 +12252,7 @@ $script:UI.Nav.Add_SelectionChanged({
                 'Print'  { Refresh-Printers; Refresh-Drivers }
                 'Winget' { Update-WingetState; Update-CatCount }
                 'Home'   { if ($script:StartupDone -and -not $script:HomeReady) { $script:HomeReady = $true; Update-HomeInfo } }
+                'Overview' { try { Update-Overview } catch {} }
                 'Fix'    { if (-not $script:FixReady) { $script:FixReady = $true; Build-FixList } }
                 'Net'    { try { Update-NetSchedText } catch {}; if (-not $script:NetAutoRun -and -not $script:UI.TbNetIps.Text.Trim() -and -not ($script:Job -and -not $script:Job.Done)) { Start-NetAutoScan } }
             }
@@ -10361,7 +12261,7 @@ $script:UI.Nav.Add_SelectionChanged({
 })
 
 function Set-NavTo([string]$key) {
-    if ($script:Mode -eq 'simple' -and $key -ne 'Simple') {
+    if ($script:Mode -eq 'simple' -and $key -notin @('Simple', 'Overview', 'Diag', 'Tools', 'Log')) {
         Set-AppMode 'pro'
     }
     foreach ($item in $script:UI.Nav.Items) {
@@ -10384,6 +12284,7 @@ $script:ChecksClick = [System.Windows.RoutedEventHandler]{
 }
 $script:UI.LbChecks.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
 $script:UI.LbChecksSimple.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
+$script:UI.IcProblems.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
 Mark-Boot '63'
 # ------------------------------------------------------------------------------------
 #  Два режима: «простой» (для тех, кто не разбирается в Windows) и «Pro» (все инструменты).
@@ -10394,30 +12295,41 @@ function Set-AppMode([string]$mode) {
     $script:ModeSw = [System.Diagnostics.Stopwatch]::StartNew()
     if ($mode -ne 'pro') { $mode = 'simple' }
     $script:Mode = $mode
+    # Дизайн 2026: в меню всегда четыре пункта (Обзор, Диагностика, Инструменты, Журнал),
+    # остальные разделы открываются из «Инструментов» (их пункты в меню скрыты, но работают).
     foreach ($item in $ui.Nav.Items) {
-        if (($mode -eq 'pro') -ne ([string]$item.Tag -eq 'Simple')) { $item.Visibility = 'Visible' } else { $item.Visibility = 'Collapsed' }
+        if ([string]$item.Tag -in @('Overview', 'Diag', 'Tools', 'Log')) { $item.Visibility = 'Visible' } else { $item.Visibility = 'Collapsed' }
     }
+    Update-ModeCard
+    $sel = $ui.Nav.SelectedItem
+    $cur = ''; if ($null -ne $sel) { $cur = [string]$sel.Tag }
     if ($mode -eq 'simple') {
         # В простом режиме нет пробного прогона, а точка восстановления перед изменениями создаётся всегда.
         $ui.ChkDryRun.IsChecked = $false
         $ui.ChkRestore.IsChecked = $true
-        $ui.TbModeName.Text = (T 'Режим: простой. Большие кнопки и только безопасные действия.')
-        $ui.BtnMode.Content = (T 'Перейти в режим Pro')
-        $ui.ExpLog.IsExpanded = $false
-        # Сначала снимаем выбор, чтобы переключение раздела сработало даже при повторном выборе.
-        $ui.Nav.SelectedItem = $null
-        foreach ($item in $ui.Nav.Items) { if ([string]$item.Tag -eq 'Simple') { $ui.Nav.SelectedItem = $item } }
     } else {
-        $ui.TbModeName.Text = (T 'Режим: Pro. Доступны все инструменты.')
-        $ui.BtnMode.Content = (T 'Перейти в простой режим')
         # Переход в Pro: результаты проверки из простого режима закрываются, открывается чистая главная Pro.
         $ui.ProChecksCard.Visibility = 'Collapsed'
         try { if (-not ($script:Job -and -not $script:Job.Done)) { Hide-Verdict } } catch {}
         # Точка восстановления перед изменениями: как в настройках («Безопасность»).
         try { if ((Get-Cfg)['RestorePoint'] -eq $false) { $ui.ChkRestore.IsChecked = $false } } catch {}
-        $sel = $ui.Nav.SelectedItem
-        if ($null -eq $sel -or [string]$sel.Tag -eq 'Simple') { foreach ($item in $ui.Nav.Items) { if ([string]$item.Tag -eq 'Home') { $ui.Nav.SelectedItem = $item } } }
     }
+    # Сначала снимаем выбор, чтобы переключение раздела сработало даже при повторном выборе.
+    $ui.Nav.SelectedItem = $null
+    $to = 'Overview'
+    if ($cur -in @('Diag', 'Tools', 'Log')) { $to = $cur }
+    elseif ($mode -eq 'pro' -and $cur -and $cur -notin @('Simple', 'Home', 'Overview')) { $to = $cur }
+    foreach ($item in $ui.Nav.Items) { if ([string]$item.Tag -eq $to) { $ui.Nav.SelectedItem = $item } }
+}
+# Карточка режима внизу меню: в простом режиме зовёт в Pro, в Pro - обратно в простой.
+function Update-ModeCard {
+    $ui = $script:UI
+    $pro = ($script:Mode -eq 'pro')
+    if ($pro) { $ui.TbLogoSub.Text = 'ENGINE  ' + [char]0x2022 + '  PRO'; $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы') }
+    else { $ui.TbLogoSub.Text = 'ENGINE'; $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.') }
+    $ui.BtnMode.Style = $script:Window.FindResource($(if ($pro) { 'BtnGreen' } else { 'BtnGhost' }))
+    $ui.BtnModeSimple.Style = $script:Window.FindResource($(if ($pro) { 'BtnGhost' } else { 'BtnGreen' }))
+    foreach ($b in $ui.BtnMode, $ui.BtnModeSimple) { $b.Margin = '0,0,3,0'; $b.Padding = '4,8'; $b.HorizontalContentAlignment = 'Center' }
 }
 # Переключение режимов мгновенное, без перезапуска программы.
 # Права администратора запрашиваются только когда действие действительно их требует.
@@ -10432,7 +12344,8 @@ function Switch-ModeTimed([string]$mode) {
 }
 function Switch-ToPro { Switch-ModeTimed 'pro' }
 function Switch-ToSimple { Switch-ModeTimed 'simple' }
-$script:UI.BtnMode.Add_Click({ if ($script:Mode -eq 'simple') { Switch-ToPro } else { Switch-ToSimple } })
+$script:UI.BtnMode.Add_Click({ if ($script:Mode -ne 'pro') { Switch-ToPro } })
+$script:UI.BtnModeSimple.Add_Click({ if ($script:Mode -ne 'simple') { Switch-ToSimple } })
 
 # В Pro пункт «Простой помощник» в меню скрыт: в простой режим ведёт кнопка внизу.
 # --- Кнопки простого помощника ---
@@ -10493,7 +12406,7 @@ $script:UI.BtnSimpleLicense.Add_Click({ Invoke-FixAction 'license-check' })
 $script:UI.BtnSimpleDevices.Add_Click({ Invoke-FixAction 'devices-problems' })
 $script:UI.BtnSimpleReport.Add_Click({ Start-MasterReport })
 # ------------------------------------------------------------------------------------
-#  Syswell 2.0: оценка, «Исправить всё», автозагрузка, очистка, монитор, безопасность,
+#  Supernova 2.0: оценка, «Исправить всё», автозагрузка, очистка, монитор, безопасность,
 #  сведения о ПК, копия драйверов, проверка раз в неделю, обновления, отчёт мастеру
 # ------------------------------------------------------------------------------------
 function Get-JobData([string]$prefix) {
@@ -10517,29 +12430,77 @@ function New-Tb([string]$text, [double]$size = 13, [string]$color = '#E6EFEA', [
 function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     $win = New-Object System.Windows.Window
     $win.Title = $script:AppTitle + ': ' + $title
-    $win.Width = $w; $win.Height = $h
+    # Содержимое лежит в стеклянной карточке: окно чуть больше, чтобы ничего не сжалось.
+    $win.Width = $w + 24; $win.Height = $h + 16
     if ($script:Window -and $script:Window.IsVisible) { $win.WindowStartupLocation = 'CenterOwner'; $win.Owner = $script:Window } else { $win.WindowStartupLocation = 'CenterScreen' }
-    $win.Background = Br '#030504'; $win.Foreground = Br '#E6EFEA'
+    $win.Background = Br '#040A09'; $win.Foreground = Br '#E6EFEA'
+    $win.Add_SourceInitialized({ param($s, $e) Set-DarkTitleBar $s })
     $win.FontFamily = $script:Window.FontFamily; $win.FontSize = $script:Window.FontSize
     try { $win.Icon = $script:Window.Icon } catch {}
     # Тёмные стили кнопок, галочек и списков берём из главного окна.
     try { foreach ($k in @($script:Window.Resources.Keys)) { $win.Resources[$k] = $script:Window.Resources[$k] } } catch {}
-    # Во всех окнах Syswell на фоне живая «паутина», как в окнах-вопросах.
-    $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {} })
+    # Во всех окнах Supernova на фоне живая «паутина», как в окнах-вопросах.
+    $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {}
+        try { if ($s.Content -is [System.Windows.Controls.Grid] -and [string]$s.Content.Tag -eq 'swweb' -and -not $s.Content.Uid) { $s.Content.Uid = 'cap'; Add-GlassCaption $s $s.Content } } catch {} })
     return $win
 }
 # Живая «паутина» на фоне окна (как в окнах-вопросах): видна в пустых местах под содержимым.
-function Set-WebBackground($win, $content) {
-    $g = New-Object System.Windows.Controls.Grid; $g.ClipToBounds = $true; $g.Tag = 'swweb'
-    if ($script:AnimOn -ne $false -and ('SyswellUi.WebView' -as [type])) {
+$script:BgGrids = New-Object System.Collections.ArrayList
+# Смена фона во всех открытых окнах: строгий прячет туманность, «Туманность» возвращает её.
+function Update-WindowBackgrounds {
+    foreach ($g in @($script:BgGrids)) {
         try {
-            $v = New-Object SyswellUi.WebView
+            $neb = $null; foreach ($c in $g.Children) { $tn = $c.GetType().FullName; if ($tn -eq 'SupernovaUi.Nebula' -or $tn -eq 'SupernovaUi.WebView') { $neb = $c } }
+            if ($script:BgPlain) { if ($neb) { $neb.Visibility = 'Collapsed' } }
+            elseif ($neb) { $neb.Visibility = 'Visible' }
+            elseif ('SupernovaUi.Nebula' -as [type]) {
+                $au = New-Object SupernovaUi.Nebula
+                $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
+                if ($au.Light) { $au.Opacity = 0.9 } else { $au.Opacity = 1.0 }
+                $g.Children.Insert([math]::Min(1, $g.Children.Count), $au)
+            }
+        } catch {}
+    }
+}
+function Set-WebBackground($win, $content) {
+    # Содержимое - в стеклянной карточке, как в главном окне (кроме окон со своими карточками).
+    if ($content -is [System.Windows.FrameworkElement] -and [string]$content.Tag -ne 'noglass') {
+        try {
+            $card = New-Object System.Windows.Controls.Border; $card.Margin = '12,4,12,12'; $card.CornerRadius = '20'; $card.BorderThickness = '1'; $card.Padding = '4'
+            $card.Background = $script:Window.FindResource('GlassBg'); $card.BorderBrush = $script:Window.FindResource('GlassBorder')
+            $card.Child = $content; $content = $card
+        } catch {}
+    }
+    $g = New-Object System.Windows.Controls.Grid; $g.ClipToBounds = $true; $g.Tag = 'swweb'
+    # Запоминаем открытые окна, чтобы смена «Фон» сразу меняла и их.
+    [void]$script:BgGrids.Add($g); $win.Add_Closed({ param($s, $e) try { [void]$script:BgGrids.Remove($s.Content) } catch {} })
+    # Дизайн 2026: тёмно-зелёный фон и живое северное сияние, как в главном окне.
+    try {
+        $bg = New-Object System.Windows.Shapes.Rectangle; $bg.IsHitTestVisible = $false
+        $lg = New-Object System.Windows.Media.LinearGradientBrush; $lg.StartPoint = '0,0'; $lg.EndPoint = '1,1'
+        foreach ($st in @(@('#071311', 0), @('#040A09', 0.55), @('#030706', 1))) { $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Br $st[0]).Color, $st[1]))) }
+        $bg.Fill = $lg; [void]$g.Children.Add($bg)
+    } catch {}
+    if (-not $script:BgPlain -and ('SupernovaUi.Nebula' -as [type])) {
+        try {
+            $au = New-Object SupernovaUi.Nebula
+            $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
+            if ($au.Light) { $au.Opacity = 0.9 } else { $au.Opacity = 1.0 }
+            [void]$g.Children.Add($au)
+            [void]$g.Children.Add($content)
+            $win.Content = $g
+            return
+        } catch {}
+    }
+    if (-not $script:BgPlain -and $script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
+        try {
+            $v = New-Object SupernovaUi.WebView
             $v.AmbientCount = 34; $v.LinkDistance = 120
             $v.Accent = (Br '#3DDC84').Color
             $v.IsHitTestVisible = $false; $v.Opacity = 0.75
             [void]$g.Children.Add($v)
             $v.Start(); $v.Height = [double]::NaN; $v.Finish()
-            $win.Add_Closed({ param($s, $e) try { foreach ($c in $s.Content.Children) { if ($c.GetType().FullName -eq 'SyswellUi.WebView') { $c.Stop() } } } catch {} })
+            $win.Add_Closed({ param($s, $e) try { foreach ($c in $s.Content.Children) { if ($c.GetType().FullName -eq 'SupernovaUi.WebView') { $c.Stop() } } } catch {} })
         } catch { $g.Children.Clear() }
     }
     [void]$g.Children.Add($content)
@@ -10585,6 +12546,9 @@ function Update-Score {
     $ui.TbScore.Foreground = Br $c
     $ui.TbScoreText.Text = $word + ' (проблем: ' + $bad + ', замечаний: ' + $warn + ')'
     if (@(Get-FixAllIds).Count -gt 0) { $ui.BtnFixAll.Visibility = 'Visible' } else { $ui.BtnFixAll.Visibility = 'Collapsed' }
+    # Экран «Обзор»: кольцо и главная карточка показывают настоящую оценку последней проверки.
+    $script:OvChecking = $false
+    try { Save-LastScore $score $bad $warn; Update-Overview } catch {}
     return $score
 }
 function Reset-Score {
@@ -10592,6 +12556,8 @@ function Reset-Score {
     $script:UI.TbScore.Foreground = Br '#8C9A93'
     $script:UI.TbScoreText.Text = 'Идёт проверка, подождите...'
     $script:UI.BtnFixAll.Visibility = 'Collapsed'
+    $script:OvChecking = $true
+    try { Update-Overview } catch {}
 }
 
 # --- 2. «Исправить всё» ---
@@ -10608,14 +12574,114 @@ function Start-FixAll {
     $list = ($acts | ForEach-Object { '- ' + $_.Title }) -join "`r`n"
     $script:FixAllReboot = $needReboot
     $script:FixBefore = @(Get-FixableProblems)
+    # Для итога «до и после»: оценка, все замечания и свободное место до исправлений.
+    $script:FixSummary = @{ Score = $script:LastScore; Problems = @(Get-CheckProblems); Free = (Get-FreeBytesC); Boot = (Get-BootSeconds); At = (Get-Date) }
     $started = (Start-WorkJob -Title 'Исправить всё' -Steps @(Get-ActionSteps $ids) -NeedAdmin $admin -Risk 'medium' -Warn ('По очереди будут выполнены исправления (' + $acts.Count + '):' + "`r`n" + $list) -SkipVerdict $true -OnDone {
         param($t, $x)
-        $msg = 'Исправления выполнены. Сейчас Syswell проверит компьютер ещё раз.'
+        $msg = 'Исправления выполнены. Сейчас Supernova проверит компьютер ещё раз.'
         if ($script:FixAllReboot) { $msg += ' После этого перезагрузите компьютер.' }
         Set-Status $msg
         Start-QuickDiag
     })
-    if (-not $started) { $script:FixBefore = $null }
+    if (-not $started) { $script:FixBefore = $null; $script:FixSummary = $null }
+}
+# --- Итог «Исправить всё» простыми словами и «до и после» ---
+function Get-FreeBytesC {
+    try { $d = New-Object System.IO.DriveInfo ($env:SystemDrive.Substring(0, 1)); return [double]$d.AvailableFreeSpace } catch { return -1.0 }
+}
+# Время запуска Windows по журналу «Diagnostics-Performance» (событие 100), в секундах. -1, если журнал недоступен.
+function Get-BootSeconds {
+    try {
+        $e = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction Stop
+        $x = [xml]$e.ToXml()
+        foreach ($d in $x.Event.EventData.Data) { if ($d.Name -eq 'BootTime') { return [math]::Round([double]$d.'#text' / 1000.0) } }
+    } catch {}
+    return -1
+}
+function Format-Gb([double]$b) { return ('{0:0.0}' -f ($b / 1GB)) + ' ' + (T 'ГБ') }
+function Show-FixSummary {
+    $s = $script:FixSummary; $script:FixSummary = $null
+    if (-not $s) { return }
+    $now = @(Get-CheckProblems)
+    $fixed = @($s.Problems | Where-Object { $now -notcontains $_ })
+    $left = @($s.Problems | Where-Object { $now -contains $_ })
+    $free = Get-FreeBytesC
+    $score = $script:LastScore
+    # Запоминаем время запуска: после перезагрузки Supernova скажет, стал ли запуск быстрее.
+    if ($s.Boot -gt 0) { try { Set-CfgValue 'BootBefore' $s.Boot } catch {} }
+    $rep = New-Object System.Collections.ArrayList
+    [void]$rep.Add('Supernova ' + $script:AppVersion + ' · ' + (T 'Итог исправлений') + ' · ' + (Get-Date).ToString('yyyy-MM-dd HH:mm'))
+    $win = New-DarkWindow (T 'Итог') 560 560
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '22,14,22,14'
+    [void]$sp.Children.Add((New-Tb (T 'Итог исправлений') 22 '#E6EFEA' $true))
+    $sub = New-Tb (T 'Что было, что исправлено и что осталось.') 13 '#8C9A93'; $sub.Margin = '0,4,0,14'; [void]$sp.Children.Add($sub)
+    # Плитки «до и после».
+    $g = New-Object System.Windows.Controls.Primitives.UniformGrid; $g.Columns = 2; $g.Margin = '0,0,0,12'
+    $tile = {
+        param($cap, $big, $small, $good)
+        $b = New-Object System.Windows.Controls.Border; $b.CornerRadius = '14'; $b.Padding = '14,10'; $b.Margin = '0,0,8,8'; $b.BorderThickness = '1'
+        try { $b.Background = $script:Window.FindResource('GlassBg'); $b.BorderBrush = $script:Window.FindResource('GlassBorder') } catch {}
+        $p = New-Object System.Windows.Controls.StackPanel
+        [void]$p.Children.Add((New-Tb $cap 12 '#8C9A93'))
+        $t = New-Tb $big 20 $(if ($good) { '#3DDC84' } else { '#E6EFEA' }) $true; $t.Margin = '0,2,0,0'; [void]$p.Children.Add($t)
+        if ($small) { [void]$p.Children.Add((New-Tb $small 12 '#8C9A93')) }
+        $b.Child = $p; return $b
+    }
+    $sb = [int]$s.Score; $sa = [int]$score
+    [void]$g.Children.Add((& $tile (T 'Оценка компьютера') ([string]$sb + ' → ' + [string]$sa) ((T 'из 100')) ($sa -gt $sb)))
+    [void]$rep.Add((T 'Оценка компьютера') + ': ' + $sb + ' → ' + $sa)
+    if ($s.Free -ge 0 -and $free -ge 0) {
+        $gain = $free - $s.Free
+        $small = $(if ($gain -ge 50MB) { (T 'освободилось') + ' ' + (Format-Gb $gain) } else { (T 'свободно сейчас') })
+        [void]$g.Children.Add((& $tile ((T 'Свободно на диске') + ' ' + $env:SystemDrive) (Format-Gb $free) $small ($gain -ge 50MB)))
+        [void]$rep.Add((T 'Свободно на диске') + ' ' + $env:SystemDrive + ': ' + (Format-Gb $s.Free) + ' → ' + (Format-Gb $free))
+    }
+    [void]$sp.Children.Add($g)
+    if ($s.Boot -gt 0) {
+        $bt = New-Tb ((T 'Запуск Windows сейчас занимает') + ' ' + $s.Boot + ' ' + (T 'с. После перезагрузки Supernova покажет, стал ли он быстрее.')) 12.5 '#8C9A93'; $bt.Margin = '0,0,0,12'
+        [void]$sp.Children.Add($bt); [void]$rep.Add((T 'Запуск Windows') + ': ' + $s.Boot + ' ' + (T 'с'))
+    }
+    $sec = {
+        param($title, $items, $mark, $color)
+        if (-not $items.Count) { return }
+        $h = New-Tb $title 15 '#E6EFEA' $true; $h.Margin = '0,6,0,6'; [void]$sp.Children.Add($h)
+        [void]$rep.Add(''); [void]$rep.Add($title)
+        foreach ($it in $items) {
+            $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,4'
+            $m = New-Tb $mark 14 $color $true; $m.Width = 22; [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [void]$row.Children.Add($m)
+            [void]$row.Children.Add((New-Tb (T $it) 13.5 '#E6EFEA')); [void]$sp.Children.Add($row)
+            [void]$rep.Add($mark + ' ' + (T $it))
+        }
+    }
+    & $sec ((T 'Исправлено') + ' (' + $fixed.Count + ')') $fixed '✓' '#3DDC84'
+    & $sec ((T 'Осталось') + ' (' + $left.Count + ')') $left '!' '#F5A524'
+    if (-not $fixed.Count -and -not $left.Count) { [void]$sp.Children.Add((New-Tb (T 'Замечаний не было.') 13.5 '#E6EFEA')) }
+    $adv = $(if ($left.Count) { T 'Что делать дальше: перезагрузите компьютер и проверьте ещё раз. Если не помогло, откройте «Что-то не работает» или отправьте этот отчёт мастеру.' } else { T 'Всё, что Supernova умеет исправлять сама, исправлено. Перезагрузите компьютер, чтобы изменения вступили в силу.' })
+    $at = New-Tb $adv 13 '#B9C7C0'; $at.Margin = '0,12,0,0'; [void]$sp.Children.Add($at); [void]$rep.Add(''); [void]$rep.Add($adv)
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.HorizontalAlignment = 'Right'; $btns.Margin = '0,16,0,0'
+    $bSave = New-DlgButton (T 'Сохранить отчёт'); $bClose = New-DlgButton (T 'Закрыть') 'BtnGreen'
+    $bSave.Tag = ($rep -join "`r`n")
+    $bSave.Add_Click({
+        try {
+            $f = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_итог_' + (Get-Date).ToString('yyyy-MM-dd_HH-mm') + '.txt')
+            [System.IO.File]::WriteAllText($f, [string]$this.Tag, (New-Object System.Text.UTF8Encoding $true))
+            $this.Content = (T 'Сохранено на рабочий стол'); $this.IsEnabled = $false
+        } catch { Show-Msg ((T 'Ошибка:') + ' ' + $_.Exception.Message) '' 'Warning' }
+    })
+    $bClose.Add_Click({ try { [System.Windows.Window]::GetWindow($this).Close() } catch {} })
+    [void]$btns.Children.Add($bSave); [void]$btns.Children.Add($bClose); [void]$sp.Children.Add($btns)
+    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Content = $sp
+    $win.Content = $sv
+    try { Add-RecentAction ((T 'Исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $s.Problems.Count) $(if ($left.Count) { 'warn' } else { 'ok' }) } catch {}
+    if ($script:ShotNoModal) { $script:ShotWin = $win; $win.Show() } else { [void]$win.ShowDialog() }
+}
+# После перезагрузки: стал ли запуск Windows быстрее, чем до исправлений.
+function Test-BootImproved {
+    $c = Get-Cfg; $before = 0; try { $before = [int]$c['BootBefore'] } catch {}
+    if ($before -le 0) { return }
+    $now = Get-BootSeconds; if ($now -le 0 -or $now -eq $before) { return }
+    Set-CfgValue 'BootBefore' 0
+    if ($now -lt $before) { Add-RecentAction ((T 'Windows запускается быстрее:') + ' ' + $before + ' → ' + $now + ' ' + (T 'с')) 'ok'; Append-Log ('Запуск Windows стал быстрее: было ' + $before + ' с, стало ' + $now + ' с.') }
 }
 $script:UI.BtnFixAll.Add_Click({ Start-FixAll })
 
@@ -10678,7 +12744,7 @@ function Set-StartupFromCheck($cb) {
     $owner = [System.Windows.Window]::GetWindow($cb)
     if ($e.Admin -and -not $script:IsAdmin) {
         $cb.IsChecked = -not $on
-        [void](Show-SwDialog $owner ('«' + $e.Name + '» запускается для всех пользователей компьютера. Чтобы изменить это, нужны права администратора: закройте окно и запустите Syswell от имени администратора.') $script:AppTitle 'OK' 'Information')
+        [void](Show-SwDialog $owner ('«' + $e.Name + '» запускается для всех пользователей компьютера. Чтобы изменить это, нужны права администратора: закройте окно и запустите Supernova от имени администратора.') $script:AppTitle 'OK' 'Information')
         return
     }
     try {
@@ -10689,8 +12755,30 @@ function Set-StartupFromCheck($cb) {
         [void](Show-SwDialog $owner ('Не удалось изменить: ' + $_.Exception.Message) $script:AppTitle 'OK' 'Warning')
     }
 }
+# Насколько программа замедляет включение: Windows сама пишет это в журнал Diagnostics-Performance
+# (событие 101: приложение замедлило загрузку, DegradationTime в мс). Берём максимум за 60 дней по имени exe.
+function Get-StartupSlowdown {
+    $m = @{}
+    try {
+        foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 101; StartTime = (Get-Date).AddDays(-60) } -MaxEvents 300 -ErrorAction Stop)) {
+            $nm = ''; $deg = 0
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'Name') { $nm = [string]$x.'#text' }; if ($x.Name -eq 'DegradationTime') { $deg = [int]('0' + [string]$x.'#text') } } } catch {}
+            $k = [System.IO.Path]::GetFileNameWithoutExtension($nm).ToLowerInvariant()
+            if ($k -and (-not $m.ContainsKey($k) -or $m[$k] -lt $deg)) { $m[$k] = $deg }
+        }
+    } catch {}
+    return $m
+}
+function Get-StartupExeKey([string]$cmd) {
+    $c = [System.Net.WebUtility]::HtmlDecode($cmd).Trim()
+    if ($c -match '^"([^"]+)"') { $c = $Matches[1] } elseif ($c -match '^(\S+\.(exe|lnk))') { $c = $Matches[1] } else { $c = ($c -split '\s')[0] }
+    try { return [System.IO.Path]::GetFileNameWithoutExtension($c).ToLowerInvariant() } catch { return '' }
+}
 function Show-StartupManager {
     $entries = @(Get-StartupEntries)
+    $slow = @{}; try { $slow = Get-StartupSlowdown } catch {}
+    $bootS = -1; try { $bootS = Get-BootSeconds } catch {}
+    foreach ($e in $entries) { $e.Slow = 0; $k = Get-StartupExeKey ([string]$e.Command); if (-not $k) { $k = [System.IO.Path]::GetFileNameWithoutExtension([string]$e.Name).ToLowerInvariant() }; if ($k -and $slow.ContainsKey($k)) { $e.Slow = [int]$slow[$k] } }
     $win = New-DarkWindow 'автозагрузка' 820 640
     $dock = New-Object System.Windows.Controls.DockPanel
     $dock.Margin = '20'
@@ -10698,8 +12786,14 @@ function Show-StartupManager {
     [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb 'Что запускается вместе с Windows' 20 '#E6EFEA' $true))
     $sub = New-Tb ('Найдено программ: ' + $entries.Count + '. Снимите галочку, чтобы программа не запускалась сама. Программа не удаляется, галочку можно вернуть в любой момент. Изменения заработают после перезагрузки.') 13 '#8C9A93'
-    $sub.Margin = '0,4,0,12'
+    $sub.Margin = '0,4,0,6'
     [void]$head.Children.Add($sub)
+    $bt = if ($bootS -gt 0) { (T 'Windows сейчас загружается за') + ' ' + $bootS + ' ' + (T 'с.') + ' ' } else { '' }
+    if ($slow.Count) { $bt += T 'Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.' }
+    elseif (-not $script:IsAdmin) { $bt += T 'Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.' }
+    else { $bt += T 'Windows не замечала программ, которые заметно замедляют включение.' }
+    $btTb = New-Tb $bt 12 '#9FB3AC'; $btTb.TextWrapping = 'Wrap'; $btTb.Margin = '0,0,0,12'
+    [void]$head.Children.Add($btTb)
     [void]$dock.Children.Add($head)
     $bottom = New-Object System.Windows.Controls.StackPanel
     $bottom.Orientation = 'Horizontal'; $bottom.HorizontalAlignment = 'Right'; $bottom.Margin = '0,12,0,0'
@@ -10712,7 +12806,7 @@ function Show-StartupManager {
     $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel
     $order = @{ 'можно отключить' = 0; 'по желанию' = 1; 'лучше оставить' = 2 }
-    $rows = @($entries | ForEach-Object { $h = Get-StartupHint $_.Name $_.Command; @{ E = $_; H = $h; O = $order[$h[0]] } } | Sort-Object { $_.O }, { $_.E.Name })
+    $rows = @($entries | ForEach-Object { $h = Get-StartupHint $_.Name $_.Command; @{ E = $_; H = $h; O = $order[$h[0]] } } | Sort-Object { -[int]$_.E.Slow }, { $_.O }, { $_.E.Name })
     if ($rows.Count -eq 0) { [void]$sp.Children.Add((New-Tb 'В автозагрузке ничего нет.' 14 '#8C9A93')) }
     foreach ($r in $rows) {
         $e = $r.E; $h = $r.H
@@ -10741,6 +12835,7 @@ function Show-StartupManager {
         [void]$right.Children.Add((New-Tb $h[0] 13 $h[1] $true))
         $whereTb = New-Tb ([string]$e.Where) 11 '#6E7C75'
         [void]$right.Children.Add($whereTb)
+        if ($e.Slow -ge 500) { [void]$right.Children.Add((New-Tb ((T 'замедляет включение на') + ' ' + [math]::Round($e.Slow / 1000, 1) + ' ' + (T 'с')) 11 '#F5A524' $true)) }
         $right.ToolTip = $h[2]
         [System.Windows.Controls.Grid]::SetColumn($right, 2); [void]$g.Children.Add($right)
         $bd.Child = $g
@@ -10774,8 +12869,14 @@ function Show-CleanDialog($items) {
     [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb 'Что удалить?' 20 '#E6EFEA' $true))
     $sub = New-Tb 'Отмечено то, что точно безопасно удалить. Личные файлы, документы и пароли браузеров не затрагиваются.' 13 '#8C9A93'
-    $sub.Margin = '0,4,0,12'
+    $sub.Margin = '0,4,0,6'
     [void]$head.Children.Add($sub)
+    $bt = if ($bootS -gt 0) { (T 'Windows сейчас загружается за') + ' ' + $bootS + ' ' + (T 'с.') + ' ' } else { '' }
+    if ($slow.Count) { $bt += T 'Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.' }
+    elseif (-not $script:IsAdmin) { $bt += T 'Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.' }
+    else { $bt += T 'Windows не замечала программ, которые заметно замедляют включение.' }
+    $btTb = New-Tb $bt 12 '#9FB3AC'; $btTb.TextWrapping = 'Wrap'; $btTb.Margin = '0,0,0,12'
+    [void]$head.Children.Add($btTb)
     [void]$dock.Children.Add($head)
     $bottom = New-Object System.Windows.Controls.DockPanel
     $bottom.Margin = '0,12,0,0'
@@ -10819,7 +12920,7 @@ function Show-CleanDialog($items) {
         [void]$sp.Children.Add($cb)
     }
     if (-not $script:IsAdmin) {
-        $n = New-Tb 'Чтобы очистить и системные папки, запустите Syswell от имени администратора.' 12 '#8C9A93'
+        $n = New-Tb 'Чтобы очистить и системные папки, запустите Supernova от имени администратора.' 12 '#8C9A93'
         $n.Margin = '0,6,0,0'
         [void]$sp.Children.Add($n)
     }
@@ -11002,7 +13103,7 @@ function Start-HardwareInfo {
 }
 
 # --- 8. Проверка раз в неделю с уведомлением ---
-$script:AutoTaskName = 'Syswell weekly check'
+$script:AutoTaskName = 'Supernova weekly check'
 function Switch-AutoCheck {
     $t = $null
     try { $t = Get-ScheduledTask -TaskName $script:AutoTaskName -ErrorAction Stop } catch {}
@@ -11019,29 +13120,29 @@ function Switch-AutoCheck {
         }
         $trg = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At '12:00'
         $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-        [void](Register-ScheduledTask -TaskName $script:AutoTaskName -Action $act -Trigger $trg -Settings $set -Description 'Syswell: еженедельная проверка компьютера с уведомлением' -Force -ErrorAction Stop)
+        [void](Register-ScheduledTask -TaskName $script:AutoTaskName -Action $act -Trigger $trg -Settings $set -Description 'Supernova: еженедельная проверка компьютера с уведомлением' -Force -ErrorAction Stop)
         Show-Verdict 'ok' 'Проверка раз в неделю включена: по понедельникам в 12:00 придёт уведомление с оценкой. Нажмите плитку ещё раз, чтобы выключить.' ''
     } catch { Show-Msg ('Не удалось включить: ' + $_.Exception.Message) '' 'Warning' }
 }
 
-# --- 9. Проверка обновлений Syswell ---
+# --- 9. Проверка обновлений Supernova ---
 function Start-UpdateCheck {
     if (-not $script:UpdateUrl) {
-        Show-Msg ('У вас Syswell ' + $script:AppVersion + '.' + "`r`n`r`n" + 'Автоматическая проверка обновлений заработает, когда у программы появится страница для скачивания (например, на GitHub). Тогда эта кнопка будет сама сообщать о новой версии.')
+        Show-Msg ('У вас Supernova ' + $script:AppVersion + '.' + "`r`n`r`n" + 'Автоматическая проверка обновлений заработает, когда у программы появится страница для скачивания (например, на GitHub). Тогда эта кнопка будет сама сообщать о новой версии.')
         return
     }
-    [void](Start-WorkJob -Title 'Проверка обновлений Syswell' -Steps @( (S-Fn 'Invoke-UpdateCheck' @($script:UpdateUrl, $script:AppVersion)) ) -OnDone {
+    [void](Start-WorkJob -Title 'Проверка обновлений Supernova' -Steps @( (S-Fn 'Invoke-UpdateCheck' @($script:UpdateUrl, $script:AppVersion)) ) -OnDone {
         param($t, $x)
         $u = @(Get-JobData 'UPDATE')
         if ($u.Count -gt 0) { $u = @(, $u[0].Split('|')) }
         if ($u.Count -gt 0) {
             $notes = ''; if ($u[0].Count -gt 3 -and $u[0][3]) { $notes = "`r`n`r`nЧто нового: " + $u[0][3] }
-            # Обновление ставит сам Syswell.exe при запуске (с проверкой подписи): просто перезапускаем программу.
+            # Обновление ставит сам Supernova.exe при запуске (с проверкой подписи): просто перезапускаем программу.
             if ($script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) {
-                $r = (Show-SwDialog $script:Window ('Вышла новая версия Syswell ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nПерезапустить Syswell и обновить сейчас?") $script:AppTitle 'YesNo' 'Question')
+                $r = (Show-SwDialog $script:Window ('Вышла новая версия Supernova ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nПерезапустить Supernova и обновить сейчас?") $script:AppTitle 'YesNo' 'Question')
                 if ($r -eq 'Yes') { try { Start-Process -FilePath $script:ExePath -ArgumentList '--update-now'; $script:Window.Close() } catch {} }
             } else {
-                $r = (Show-SwDialog $script:Window ('Вышла новая версия Syswell ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nОткрыть страницу скачивания?") $script:AppTitle 'YesNo' 'Question')
+                $r = (Show-SwDialog $script:Window ('Вышла новая версия Supernova ' + $u[0][1] + ' (у вас ' + $script:AppVersion + ').' + $notes + "`r`n`r`nОткрыть страницу скачивания?") $script:AppTitle 'YesNo' 'Question')
                 if ($r -eq 'Yes' -and $u[0][2]) { try { Start-Process -FilePath $u[0][2] } catch {} }
             }
         }
@@ -11072,7 +13173,7 @@ function Show-ProblemDialog {
     $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb (T 'Что-то не работает') 18 '#3DDC84' $true))
-    $h = New-Tb (T 'Выберите, что случилось. Syswell выполнит все исправления подряд и в конце покажет, стало ли лучше.') 13 '#8C9A93'; $h.Margin = '0,6,0,12'; [void]$sp.Children.Add($h)
+    $h = New-Tb (T 'Выберите, что случилось. Supernova выполнит все исправления подряд и в конце покажет, стало ли лучше.') 13 '#8C9A93'; $h.Margin = '0,6,0,12'; [void]$sp.Children.Add($h)
     $items = @($script:Wizards | ForEach-Object { ,@($_.Id, $_.Title) }) + ,@('reboot', 'Просто перезагрузить компьютер')
     foreach ($it in $items) {
         $b = New-DlgButton (T $it[1]); $b.Margin = '0,0,0,8'; $b.HorizontalAlignment = 'Stretch'; $b.HorizontalContentAlignment = 'Left'; $b.Tag = $it[0]
@@ -11097,7 +13198,7 @@ function Initialize-StressKit {
 }
 function Start-GpuLoad {
     $w = New-Object System.Windows.Window
-    $w.Title = 'Syswell: нагрузка на видеокарту (закроется сама в конце теста)'
+    $w.Title = 'Supernova: нагрузка на видеокарту (закроется сама в конце теста)'
     $w.Width = 1000; $w.Height = 640; $w.Background = Br '#000000'
     $w.WindowStartupLocation = 'CenterScreen'
     try { $w.Icon = $script:Window.Icon } catch {}
@@ -11311,7 +13412,7 @@ $script:UI.BtnNetMode.Add_Click({ Set-NavTo 'Net' })
 
 # ------------------------------------------------------------------------------------
 #  Редактор реестра: просмотр веток и значений, изменение с резервной копией.
-#  Перед каждым изменением ветка сохраняется (reg export) в %LOCALAPPDATA%\Syswell\reg-backup,
+#  Перед каждым изменением ветка сохраняется (reg export) в %LOCALAPPDATA%\Supernova\reg-backup,
 #  кнопка «Отменить последнее» возвращает её (reg import). HKLM меняется только с правами администратора.
 # ------------------------------------------------------------------------------------
 $script:RegFav = @(
@@ -11365,7 +13466,7 @@ function Show-RegKey([string]$path) {
 }
 # Резервная копия ветки перед изменением. Возвращает путь к .reg или $null.
 function Backup-RegKey([string]$path) {
-    $dir = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'
+    $dir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'
     [void](New-Item -ItemType Directory -Path $dir -Force)
     $safe = ($path -replace '[\\/:*?"<>|]', '_') -replace '_+', '_'
     if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80) }
@@ -11479,7 +13580,7 @@ function Show-RegEditor {
         try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Applets\Regedit' -Name LastKey -Value ('Компьютер\' + (ConvertTo-RegExePath $script:Reg.Path)) -ErrorAction SilentlyContinue } catch {}
         try { Start-Process regedit.exe } catch { Show-Msg ((T 'Не удалось открыть regedit:') + ' ' + $_.Exception.Message) '' 'Warning' }
     })
-    $bBk.Add_Click({ $d = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
+    $bBk.Add_Click({ $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
     $win.Add_ContentRendered({ Show-RegKey 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' })
     [void]$win.ShowDialog()
 }
@@ -11489,7 +13590,7 @@ Mark-Boot '64'
 # ------------------------------------------------------------------------------------
 # Мгновенное переключение языка (кнопки RU / KZ / EN рядом с версией), без перезапуска.
 # Обходим все элементы окна; для каждого текста помним русский оригинал и ставим перевод.
-$script:LangOrig = New-Object System.Collections.Hashtable
+$script:LangOrig = @{}
 function Get-LangReverse([string]$lang) {
     $rev = New-Object 'System.Collections.Generic.Dictionary[string,string]'
     if ($lang -eq 'ru') { return $rev }
@@ -11539,6 +13640,12 @@ function Set-UiTextsLang([string]$from, [string]$to) {
         }
     }
 }
+# Имена полей и кнопок без подписи для экранного диктора.
+$script:A11yNames = @{ BtnGearTop = 'Настройки'; TbToolSearch = 'Поиск инструментов'; TbNetIps = 'Компьютеры'; CbNetGroup = 'Обслужить'; TbNetUser = 'Логин'; PbNetPass = 'Пароль'; TbNetApps = 'Установить программы'; TbNetStudents = 'Учётные записи учеников'; TbNetPrinters = 'Принтеры'; TbNetPar = 'Обслуживать одновременно'; TbNetMsg = 'Сообщение на экран'; CbNetDay = 'День недели'; TbNetTime = 'Время'; TbErrPaste = 'Текст ошибки'; CmbErrGroup = 'Группа'; CmbRGroup = 'Группа'; TbRFilter = 'Поиск'; TbFixFilter = 'Поиск'; CmbScope = 'Для кого'; CmbCat = 'Каталог'; CmbDrivers = 'Драйверы' }
+function Set-A11yNames {
+    foreach ($k in $script:A11yNames.Keys) { $el = $script:UI[$k]; if ($el) { [System.Windows.Automation.AutomationProperties]::SetName($el, (T $script:A11yNames[$k])) } }
+}
+try { Set-A11yNames } catch {}
 function Set-AppLang([string]$lang) {
     if ($lang -eq $script:Lang) { return }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -11553,16 +13660,16 @@ function Set-AppLang([string]$lang) {
     try { Set-UiTextsLang $from $lang } catch { Append-Log ('Смена языка: ' + $_.Exception.Message) }
     try { Set-ActionsLang } catch {}
     # Тексты, которые программа ставит сама.
-    try { $script:UI.TbAppVersionFooter.Text = (T 'Версия') + ' ' + $script:AppVersion } catch {}
-    try {
-        if ($script:Mode -eq 'pro') { $script:UI.TbModeName.Text = (T 'Режим: Pro. Доступны все инструменты.'); $script:UI.BtnMode.Content = (T 'Перейти в простой режим') }
-        else { $script:UI.TbModeName.Text = (T 'Режим: простой. Большие кнопки и только безопасные действия.'); $script:UI.BtnMode.Content = (T 'Перейти в режим Pro') }
-    } catch {}
+    try { $script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + $(if ($script:Portable) { ' Portable' } else { '' }) + '  ' + [char]0x2022 + '  Windows 10/11' } catch {}
+    try { Update-ModeCard } catch {}
+    try { Set-A11yNames } catch {}
+    $script:SearchIdx = $null
+    try { Update-Overview } catch {}
     try { if ($script:FixReady) { Build-FixList } } catch {}
     foreach ($p in @(@('BtnLangRu', 'ru'), @('BtnLangKk', 'kk'), @('BtnLangEn', 'en'))) {
         $b = $script:UI[$p[0]]
         if ($p[1] -eq $lang) { $b.Foreground = Br '#3DDC84'; $b.BorderBrush = Br '#3DDC84'; $b.FontWeight = 'Bold' }
-        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.ClearValue([System.Windows.Controls.Control]::FontWeightProperty) }
+        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.FontWeight = 'SemiBold' }
     }
     try { Write-SpeedLog ('смена языка ' + $from + ' -> ' + $lang + ': ' + $sw.ElapsedMilliseconds + ' мс') } catch {}
 }
@@ -11609,7 +13716,8 @@ function Find-MoveCopies {
     $found = New-Object System.Collections.ArrayList
     $roots = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady } | ForEach-Object { $_.Name }) + @([Environment]::GetFolderPath('Desktop'))
     foreach ($r in $roots) {
-        foreach ($d in @(Get-ChildItem -LiteralPath $r -Directory -Filter 'Syswell-*' -ErrorAction SilentlyContinue)) {
+        # Копии прежних версий назывались Syswell-..., их тоже находим.
+        foreach ($d in @(Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Supernova-*' -or $_.Name -like 'Syswell-*' })) {
             if (Test-Path -LiteralPath (Join-Path $d.FullName 'syswell-move.json')) { [void]$found.Add($d) }
         }
     }
@@ -11638,7 +13746,7 @@ function Start-MoveSave([string]$dest, [string[]]$what) {
     })
 }
 function Start-MoveRestore([string]$dir, [string[]]$what) {
-    if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Show-Msg (T 'Выберите папку с копией Syswell (Syswell-Переезд-...).') '' 'Warning'; return $false }
+    if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir 'syswell-move.json'))) { Show-Msg (T 'Выберите папку с копией Supernova (Supernova-Переезд-...).') '' 'Warning'; return $false }
     if ($what.Count -eq 0) { Show-Msg (T 'Отметьте хотя бы один пункт.') '' 'Warning'; return $false }
     return [bool](Start-WorkJob -Title (T 'Переезд: возврат') -Steps @( (S-Fn 'Invoke-MoveRestore' @($dir, ($what -join ','))) ) -NeedAdmin $true -Risk 'medium' -Warn (T 'Будут добавлены драйверы и сети Wi-Fi, файлы вернутся в папки пользователя (более новые файлы не перезаписываются).'))
 }
@@ -11651,7 +13759,7 @@ function Show-MoveDialog {
     $root = New-Object System.Windows.Controls.DockPanel; $root.Margin = '20'
     $head = New-Object System.Windows.Controls.StackPanel; [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb (T 'Переезд на новую Windows') 18 '#3DDC84' $true))
-    $tb = New-Tb (T 'Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Syswell и верните всё одной кнопкой.') 13 '#9FB5A8'; $tb.Margin = '0,6,0,12'; [void]$head.Children.Add($tb)
+    $tb = New-Tb (T 'Перед переустановкой сохраните всё важное на флешку или другой диск. После переустановки запустите Supernova и верните всё одной кнопкой.') 13 '#9FB5A8'; $tb.Margin = '0,6,0,12'; [void]$head.Children.Add($tb)
     $tabs = New-Object System.Windows.Controls.StackPanel; $tabs.Orientation = 'Horizontal'; $tabs.Margin = '0,0,0,12'
     $bSave = New-DlgButton (T '1. Сохранить перед переустановкой') 'BtnGreen'; $bSave.Margin = '0,0,8,0'
     $bBack = New-DlgButton (T '2. Вернуть после переустановки'); $bBack.Margin = '0'
@@ -11705,7 +13813,7 @@ function Show-MoveDialog {
     $st.FillBack = {
         $s = $script:Mv; $s.RList.Children.Clear(); $s.RChecks = @{}
         $i = $s.Cmb2.SelectedIndex
-        if ($i -lt 0 -or $i -ge $s.Copies.Count) { [void]$s.RList.Children.Add((New-Tb (T 'Копия не найдена. Подключите флешку или диск с папкой Syswell-Переезд-... и нажмите «Другая папка...».') 13 '#F5A524')); return }
+        if ($i -lt 0 -or $i -ge $s.Copies.Count) { [void]$s.RList.Children.Add((New-Tb (T 'Копия не найдена. Подключите флешку или диск с папкой Supernova-Переезд-... и нажмите «Другая папка...».') 13 '#F5A524')); return }
         $dir = [string]$s.Copies[$i]; $s.Src = $dir
         $have = Get-MoveCopyParts $dir
         $names = @{}; foreach ($it in $script:MoveItems) { $names[$it[0]] = $it[1] }; foreach ($f in Get-UiMoveFolders) { $names[$f[0]] = $f[1] }
@@ -11733,9 +13841,9 @@ function Show-MoveDialog {
     })
     $bPick2.Add_Click({
         $s = $script:Mv
-        $fd = New-Object System.Windows.Forms.FolderBrowserDialog; $fd.Description = (T 'Папка с копией Syswell-Переезд-...')
+        $fd = New-Object System.Windows.Forms.FolderBrowserDialog; $fd.Description = (T 'Папка с копией Supernova-Переезд-...')
         if ($fd.ShowDialog() -eq 'OK') {
-            if (-not (Test-Path -LiteralPath (Join-Path $fd.SelectedPath 'syswell-move.json'))) { Show-Msg (T 'В этой папке нет копии Syswell. Выберите папку Syswell-Переезд-...') '' 'Warning'; return }
+            if (-not (Test-Path -LiteralPath (Join-Path $fd.SelectedPath 'syswell-move.json'))) { Show-Msg (T 'В этой папке нет копии Supernova. Выберите папку Supernova-Переезд-...') '' 'Warning'; return }
             $s.Copies = @($s.Copies) + @($fd.SelectedPath); [void]$s.Cmb2.Items.Add($fd.SelectedPath); $s.Cmb2.SelectedIndex = $s.Cmb2.Items.Count - 1
         }
     })
@@ -11837,16 +13945,16 @@ $script:SetSections = @(
     @('about', [string][char]0xE946, 'О программе')
 )
 $script:Faq = @(
-    @('С чего начать?', 'Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Syswell проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.'),
+    @('С чего начать?', 'Нажмите большую зелёную кнопку «Проверить компьютер». За минуту Supernova проверит диски, память, интернет, обновления и службы и покажет оценку из 100. Проверка ничего не меняет.'),
     @('Что значат цвета?', 'Зелёный - всё в порядке. Оранжевый - замечание, стоит посмотреть. Красный - проблема. Рядом с проблемой есть кнопка, которая её исправляет, а «Исправить всё» исправит всё по очереди.'),
-    @('Это безопасно? Можно ли отменить?', 'Перед изменениями Syswell создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Syswell сначала спрашивает.'),
-    @('Что делать, если что-то не работает?', 'Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Syswell пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.'),
+    @('Это безопасно? Можно ли отменить?', 'Перед изменениями Supernova создаёт точку восстановления Windows. Последнее действие можно отменить кнопкой «Отменить это действие», а все изменения за день - плиткой «Отменить изменения». Опасные действия (удаление программ, перезагрузка) Supernova сначала спрашивает.'),
+    @('Что делать, если что-то не работает?', 'Нажмите «Что-то не работает» и выберите, что случилось: тормозит, нет интернета, не печатает, синий экран. Supernova пойдёт по шагам от простого к сложному и после каждого шага спросит, помогло ли.'),
     @('Чем простой режим отличается от Pro?', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть и обслуживание ПК, программы, реестр, «Переезд», паспорт компьютера. Переключаются они кнопкой внизу меню.'),
-    @('Зачем права администратора?', 'Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Syswell сам попросит их, когда они понадобятся.'),
-    @('Как обновляется программа?', 'Syswell проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Syswell вернёт прошлую.'),
-    @('Как переустановить Windows и ничего не потерять?', 'В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Syswell и нажмите «Вернуть всё».'),
+    @('Зачем права администратора?', 'Проверять компьютер можно без них. Исправления Windows (SFC, DISM, сброс сети и обновлений) требуют прав администратора: Supernova сама попросит их, когда они понадобятся.'),
+    @('Как обновляется программа?', 'Supernova проверяет обновления при запуске и ставит их сам. Каждое обновление подписано, поэтому подменить его нельзя. Если новая версия не запустится, Supernova вернёт прошлую.'),
+    @('Как переустановить Windows и ничего не потерять?', 'В режиме Pro откройте «Переезд», нажмите «Сохранить» и выберите флешку или другой диск. После переустановки запустите Supernova и нажмите «Вернуть всё».'),
     @('Где журнал и как сообщить об ошибке?', 'Внизу окна - журнал. Кнопка «Сообщить об ошибке» соберёт сведения для мастера, «Папка журналов» откроет все журналы.'),
-    @('Кто сделал эту программу?', 'Syswell создал Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.')
+    @('Кто сделал эту программу?', 'Supernova создала Альберт Краснов: программа для проверки и ремонта Windows 10 и 11, чтобы обычный человек мог сам решить частые проблемы, а мастер - обслуживать много компьютеров сразу.')
 )
 
 # «Что нового» по версиям: whatsnew.txt разбит заголовками «## 2.1.0».
@@ -11868,7 +13976,7 @@ function Get-WhatsNewText([string]$since = '') {
     return ($out -join "`r`n")
 }
 function New-SetRow([string]$title, [string]$sub, $control) {
-    $row = New-Object System.Windows.Controls.Border; $row.BorderBrush = Br '#1E2622'; $row.BorderThickness = '0,0,0,1'; $row.Padding = '0,10'
+    $row = New-Object System.Windows.Controls.Border; $row.BorderBrush = Br '#14FFFFFF'; $row.BorderThickness = '0,0,0,1'; $row.Padding = '0,14'
     $dp = New-Object System.Windows.Controls.DockPanel
     if ($control) { [System.Windows.Controls.DockPanel]::SetDock($control, 'Right'); $control.VerticalAlignment = 'Center'; $control.Margin = '16,0,0,0'; [void]$dp.Children.Add($control) }
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
@@ -11902,13 +14010,23 @@ function New-SetButton([string]$text, [string]$tag, [string]$style = 'BtnGhost')
     $b.Add_Click({ Invoke-SetButton ([string]$this.Tag) })
     return $b
 }
-function Test-TrayOn { try { return [bool](Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch { return $false } }
-function Test-WeeklyOn { try { return [bool](Get-ScheduledTask -TaskName 'Syswell weekly check' -ErrorAction Stop) } catch { return $false } }
+function Test-TrayOn { try { return [bool](Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch { return $false } }
+function Test-WeeklyOn { try { return [bool](Get-ScheduledTask -TaskName 'Supernova weekly check' -ErrorAction Stop) } catch { return $false } }
 
 function Set-SetOption([string]$key, $val) {
     # Всё применяется сразу; тема, шрифт и анимация - после перезапуска (появляется кнопка).
     switch ($key) {
-        'Theme' { Set-CfgValue 'Theme' $val; Show-SetRestart }
+        'Theme' {
+            $prevTh = [string](Get-Cfg)['Theme']; if (-not $prevTh) { $prevTh = 'dark' }
+            if ($prevTh -eq [string]$val) { return }
+            Set-CfgValue 'Theme' $val
+            # Тема меняется сразу: Supernova быстро перезапускается и снова открывает настройки.
+            if ($script:Job -and -not $script:Job.Done) { Show-SetRestart; return }
+            if ($script:SetW) { try { $script:SetW.Win.Close() } catch {} }
+            Restart-Self 'settings'
+        }
+        'Icons' { Set-CfgValue 'Icons' $val; try { Set-IconStyle ([string]$val -eq 'plain') } catch {} }
+        'Bg' { Set-CfgValue 'Bg' $val; $script:Bg = [string]$val; $script:BgPlain = $script:HighContrast -or $val -eq 'plain'; try { Show-Nebula } catch {} }
         'BigFont' { Set-CfgValue 'BigFont' $val; Show-SetRestart }
         'Anim' { Set-CfgValue 'Anim' $val; Show-SetRestart }
         'Voice' { Set-CfgValue 'Voice' $val; $script:Voice = [bool]$val }
@@ -11929,13 +14047,13 @@ function Invoke-SetButton([string]$tag) {
     switch ($tag) {
         'telegram' { try { Show-TelegramDialog } catch {} }
         'checkupd' { if ($s) { $s.Win.Close() }; try { Start-UpdateCheck } catch {} }
-        'whatsnew' { Show-SwDialog $null ('Syswell ' + $script:AppVersion + "`r`n`r`n" + (Get-WhatsNewText '')) (T 'Что нового') 'OK' 'Information' | Out-Null }
+        'whatsnew' { Show-SwDialog $null ('Supernova ' + $script:AppVersion + "`r`n`r`n" + (Get-WhatsNewText '')) (T 'Что нового') 'OK' 'Information' | Out-Null }
         'undo' { if ($s) { $s.Win.Close() }; try { Invoke-FixAction 'undo-today' } catch {} }
         'logs' { try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $script:LogDir + '"') } catch {} }
-        'regbak' { $d = Join-Path $env:LOCALAPPDATA 'Syswell\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
-        'cfgdir' { $d = Join-Path $env:LOCALAPPDATA 'Syswell'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'regbak' { $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'cfgdir' { $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
         'reset' {
-            if ((Show-SwDialog $null (T 'Сбросить все настройки Syswell (тема, уведомления, Telegram, сеть)? Программа перезапустится.') (T 'Сброс настроек') 'YesNo' 'Warning') -ne 'Yes') { return }
+            if ((Show-SwDialog $null (T 'Сбросить все настройки Supernova (тема, уведомления, Telegram, сеть)? Программа перезапустится.') (T 'Сброс настроек') 'YesNo' 'Warning') -ne 'Yes') { return }
             try { Remove-Item -LiteralPath $script:CfgPath -Force -ErrorAction Stop } catch {}
             if ($s) { $s.Win.Close() }; Restart-Self
         }
@@ -11950,15 +14068,19 @@ function Invoke-SetButton([string]$tag) {
 function Build-SetSection([string]$id) {
     $sp = New-Object System.Windows.Controls.StackPanel
     $title = ($script:SetSections | Where-Object { $_[0] -eq $id } | Select-Object -First 1)[2]
-    $h = New-Tb (T $title) 20 '#3DDC84' $true; $h.Margin = '0,0,0,10'; [void]$sp.Children.Add($h)
+    $h = New-Tb (T $title) 22 '#F2FBF6' $true; $h.Margin = '0,0,0,12'; [void]$sp.Children.Add($h)
     $c = Get-Cfg
     switch ($id) {
         'general' {
-            [void]$sp.Children.Add((New-SetRow 'Тема' '' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая')) $(if ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            [void]$sp.Children.Add((New-SetRow 'Тема' 'меняется сразу, Supernova перезапустится за пару секунд' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая'), @('system', 'Как в Windows')) $(if ([string](Get-Cfg)['Theme'] -eq 'system') { 'system' } elseif ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            $bgOpts = @(@('nebula', 'Туманность'), @('plain', 'Строгий'))
+            $bgCur = $script:Bg; if ($bgCur -ne 'plain') { $bgCur = 'nebula' }
+            [void]$sp.Children.Add((New-SetRow 'Фон' 'живая туманность или строгий неподвижный фон' (New-SetChoice 'Bg' $bgOpts $bgCur)))
+            [void]$sp.Children.Add((New-SetRow 'Значки' 'цветные по смыслу или обычные, одного цвета' (New-SetChoice 'Icons' @(@('color', 'Цветные'), @('plain', 'Обычные')) $(if ($script:IconsPlain) { 'plain' } else { 'color' }))))
             [void]$sp.Children.Add((New-SetRow 'Крупный шрифт' 'для тех, кому мелко' (New-SetCheck 'BigFont' ([bool]$c['BigFont']))))
             [void]$sp.Children.Add((New-SetRow 'Анимация «паутина»' 'журнал и окна-вопросы с живым фоном' (New-SetCheck 'Anim' ($c['Anim'] -ne $false))))
-            [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Syswell прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))
-            $sm = [string]$c['StartMode']; if (-not $sm) { $sm = 'simple' }
+            [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Supernova прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))
+            $sm = [string]$c['StartMode']; if (-not $sm) { $sm = 'last' }
             [void]$sp.Children.Add((New-SetRow 'При запуске открывать' 'простой режим, Pro или как в прошлый раз' (New-SetChoice 'StartMode' @(@('simple', 'Простой'), @('pro', 'Pro'), @('last', 'Как в прошлый раз')) $sm)))
             $n = New-Tb (T 'Язык меняется кнопками RU / KZ / EN внизу меню.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
         }
@@ -11971,23 +14093,23 @@ function Build-SetSection([string]$id) {
         }
         'updates' {
             [void]$sp.Children.Add((New-SetRow 'Ставить обновления автоматически' 'проверка при запуске, каждое обновление подписано' (New-SetCheck 'AutoUpdate' ($c['AutoUpdate'] -ne $false))))
-            [void]$sp.Children.Add((New-SetRow ((T 'Версия') + ' ' + $script:AppVersion) 'если новая версия не запустится, Syswell вернёт прошлую' (New-SetButton 'Проверить сейчас' 'checkupd')))
+            [void]$sp.Children.Add((New-SetRow ((T 'Версия') + ' ' + $script:AppVersion) 'если новая версия не запустится, Supernova вернёт прошлую' (New-SetButton 'Проверить сейчас' 'checkupd')))
             [void]$sp.Children.Add((New-SetRow 'Что нового в этой версии' '' (New-SetButton 'Показать' 'whatsnew')))
         }
         'security' {
             [void]$sp.Children.Add((New-SetRow 'Точка восстановления перед изменениями' 'в простом режиме создаётся всегда' (New-SetCheck 'RestorePoint' ($c['RestorePoint'] -ne $false))))
-            [void]$sp.Children.Add((New-SetRow 'Отменить все изменения Syswell за сегодня' 'вернёт настройки, которые программа меняла сегодня' (New-SetButton 'Отменить' 'undo')))
-            $n = New-Tb (T 'Опасные действия (удаление программ, перезагрузка) Syswell всегда сначала спрашивает.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
+            [void]$sp.Children.Add((New-SetRow 'Отменить все изменения Supernova за сегодня' 'вернёт настройки, которые программа меняла сегодня' (New-SetButton 'Отменить' 'undo')))
+            $n = New-Tb (T 'Опасные действия (удаление программ, перезагрузка) Supernova всегда сначала спрашивает.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
         }
         'data' {
             $wp = New-Object System.Windows.Controls.WrapPanel; $wp.Margin = '0,6,0,0'
-            [void]$wp.Children.Add((New-SetButton 'Папка журналов' 'logs')); [void]$wp.Children.Add((New-SetButton 'Резервные копии реестра' 'regbak')); [void]$wp.Children.Add((New-SetButton 'Папка настроек Syswell' 'cfgdir'))
+            [void]$wp.Children.Add((New-SetButton 'Папка журналов' 'logs')); [void]$wp.Children.Add((New-SetButton 'Резервные копии реестра' 'regbak')); [void]$wp.Children.Add((New-SetButton 'Папка настроек Supernova' 'cfgdir'))
             [void]$sp.Children.Add($wp)
             [void]$sp.Children.Add((New-SetRow 'Сбросить все настройки' 'тема, уведомления, Telegram и сеть вернутся к начальным' (New-SetButton 'Сбросить...' 'reset' 'BtnWarn')))
         }
         'extra' {
             [void]$sp.Children.Add((New-SetRow 'Стресс-тест' 'нагрузка на процессор, память, видеокарту и диск с наблюдением за температурой' (New-SetButton 'Открыть' 'stress')))
-            [void]$sp.Children.Add((New-SetRow 'Подпись программы' 'чтобы Windows и антивирусы доверяли Syswell в вашей сети' (New-SetButton 'Открыть' 'sign')))
+            [void]$sp.Children.Add((New-SetRow 'Подпись программы' 'чтобы Windows и антивирусы доверяли Supernova в вашей сети' (New-SetButton 'Открыть' 'sign')))
         }
         'help' {
             $bt = New-SetButton 'Пройти обучение снова' 'tour' 'BtnGreen'; $bt.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($bt)
@@ -11997,7 +14119,8 @@ function Build-SetSection([string]$id) {
             }
         }
         'about' {
-            $lg = New-Tb 'Syswell' 28 '#3DDC84' $true; [void]$sp.Children.Add($lg)
+            $lg = New-Tb 'SUPERNOVA ENGINE' 28 '#3DDC84' $true; [void]$sp.Children.Add($lg)
+            $tl = New-Tb 'Advanced System Optimization & Repair' 14 '#B58CFF'; $tl.Margin = '0,2,0,8'; [void]$sp.Children.Add($tl)
             [void]$sp.Children.Add((New-Tb ((T 'Версия') + ' ' + $script:AppVersion) 14 '#E6EFEA'))
             $d = New-Tb (T 'Проверка и ремонт Windows 10 и 11: для обычных пользователей и для мастеров, которые обслуживают много компьютеров.') 13 '#9FB5A8'; $d.Margin = '0,10,0,10'; [void]$sp.Children.Add($d)
             [void]$sp.Children.Add((New-Tb (T 'Автор: Альберт Краснов') 14 '#E6EFEA' $true))
@@ -12009,40 +14132,52 @@ function Build-SetSection([string]$id) {
 function Select-SetSection([string]$id) {
     $s = $script:SetW; if (-not $s) { return }
     $s.Host.Content = (Build-SetSection $id); $s.Host.ScrollToTop()
-    foreach ($b in $s.Nav.Children) { if ($b -is [System.Windows.Controls.Button]) { try { $b.Style = $script:Window.FindResource($(if ([string]$b.Tag -eq $id) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} } }
+    # Выбранный пункт меню отмечается Tag='sel' (стиль NavBtn подсвечивает его, как в главном окне).
+    foreach ($b in $s.Nav.Children) { if ($b -is [System.Windows.Controls.Button]) { if ([string]$b.Uid -eq $id) { $b.Tag = 'sel' } else { $b.Tag = '' } } }
     $s.Cur = $id
 }
 function New-SettingsWindow([string]$section = 'general') {
-    $win = New-DarkWindow (T 'настройки') 900 640
-    $g = New-Object System.Windows.Controls.Grid
-    $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '230'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
+    $win = New-DarkWindow (T 'настройки') 960 680
+    $g = New-Object System.Windows.Controls.Grid; $g.Tag = 'noglass'
+    $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '244'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
     [void]$g.ColumnDefinitions.Add($c0); [void]$g.ColumnDefinitions.Add($c1)
-    $nb = New-Object System.Windows.Controls.Border; $nb.Background = Br '#050706'; $nb.BorderBrush = Br '#1E2622'; $nb.BorderThickness = '0,0,1,0'
-    $nav = New-Object System.Windows.Controls.StackPanel; $nav.Margin = '12,16,12,12'
-    $hd = New-Object System.Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = '6,0,0,14'
-    $gi = New-Tb ([string][char]0xE713) 18 '#3DDC84' $true; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.Margin = '0,0,8,0'; $gi.VerticalAlignment = 'Center'
-    [void]$hd.Children.Add($gi); [void]$hd.Children.Add((New-Tb (T 'Настройки') 18 '#3DDC84' $true)); [void]$nav.Children.Add($hd)
+    # Левое меню: стеклянная панель, как в главном окне.
+    $nb = New-Object System.Windows.Controls.Border; $nb.Margin = '14,14,0,14'; $nb.CornerRadius = '22'; $nb.BorderThickness = '1'
+    try { $nb.BorderBrush = $script:Window.FindResource('GlassBorder'); $nb.Background = $script:Window.FindResource('GlassBg') } catch { $nb.Background = Br '#C80C1A17' }
+    $nav = New-Object System.Windows.Controls.StackPanel; $nav.Margin = '14,20,14,14'
+    $hd = New-Object System.Windows.Controls.StackPanel; $hd.Orientation = 'Horizontal'; $hd.Margin = '6,0,0,22'
+    $gb = New-Object System.Windows.Controls.Border; $gb.Width = 40; $gb.Height = 40; $gb.CornerRadius = '12'; $gb.Margin = '0,0,12,0'
+    try { $gb.Background = $script:Window.FindResource('AccentGrad'); $gb.Effect = $script:Window.FindResource('GlowSoft') } catch { $gb.Background = Br '#22C55E' }
+    $gi = New-Tb ([string][char]0xE713) 18 '#04150C' $true; $gi.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $gi.HorizontalAlignment = 'Center'; $gi.VerticalAlignment = 'Center'
+    $gb.Child = $gi; [void]$hd.Children.Add($gb)
+    $ht = New-Tb (T 'Настройки') 20 '#F2FBF6' $true; $ht.VerticalAlignment = 'Center'; [void]$hd.Children.Add($ht)
+    [void]$nav.Children.Add($hd)
     foreach ($sec in $script:SetSections) {
-        $b = New-Object System.Windows.Controls.Button; try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
-        $b.HorizontalContentAlignment = 'Left'; $b.Margin = '0,0,0,6'; $b.Padding = '10,8'; $b.Tag = $sec[0]
+        $b = New-Object System.Windows.Controls.Button; try { $b.Style = $script:Window.FindResource('NavBtn') } catch {}
+        $b.Margin = '0,0,0,4'; $b.Uid = $sec[0]
         $bp = New-Object System.Windows.Controls.StackPanel; $bp.Orientation = 'Horizontal'
-        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $sec[1]; $ic.FontFamily = 'Segoe MDL2 Assets'; $ic.Width = 24; $ic.VerticalAlignment = 'Center'
+        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $sec[1]; $ic.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $ic.FontSize = 15; $ic.Width = 30; $ic.VerticalAlignment = 'Center'
         $tx = New-Object System.Windows.Controls.TextBlock; $tx.Text = (T $sec[2]); $tx.VerticalAlignment = 'Center'
         [void]$bp.Children.Add($ic); [void]$bp.Children.Add($tx); $b.Content = $bp
-        $b.Add_Click({ Select-SetSection ([string]$this.Tag) })
+        $b.Add_Click({ Select-SetSection ([string]$this.Uid) })
         [void]$nav.Children.Add($b)
     }
     $nb.Child = $nav; [void]$g.Children.Add($nb)
-    $right = New-Object System.Windows.Controls.DockPanel; [System.Windows.Controls.Grid]::SetColumn($right, 1)
-    $rb = New-Object System.Windows.Controls.Border; $rb.Background = Br '#0C1A12'; $rb.BorderBrush = Br '#1D4A31'; $rb.BorderThickness = '0,1,0,0'; $rb.Padding = '20,10'; $rb.Visibility = 'Collapsed'
+    $right = New-Object System.Windows.Controls.DockPanel; [System.Windows.Controls.Grid]::SetColumn($right, 1); $right.Margin = '14,14,14,14'
+    $rb = New-Object System.Windows.Controls.Border; $rb.CornerRadius = '16'; $rb.Margin = '0,12,0,0'; $rb.Padding = '18,10'; $rb.Visibility = 'Collapsed'
+    $rb.Background = Br '#B8123826'; $rb.BorderBrush = Br '#5534D399'; $rb.BorderThickness = '1'
     [System.Windows.Controls.DockPanel]::SetDock($rb, 'Bottom')
     $rdp = New-Object System.Windows.Controls.DockPanel
     $rbtn = New-SetButton 'Перезапустить сейчас' 'restart' 'BtnGreen'; $rbtn.Margin = '12,0,0,0'; [System.Windows.Controls.DockPanel]::SetDock($rbtn, 'Right')
     $rtx = New-Tb (T 'Тема, шрифт и анимация применятся после перезапуска программы.') 13 '#4BE38A'; $rtx.VerticalAlignment = 'Center'
     [void]$rdp.Children.Add($rbtn); [void]$rdp.Children.Add($rtx); $rb.Child = $rdp
     [void]$right.Children.Add($rb)
-    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Padding = '26,20,26,20'
-    [void]$right.Children.Add($sv); [void]$g.Children.Add($right)
+    # Содержимое раздела - в стеклянной карточке.
+    $card = New-Object System.Windows.Controls.Border; $card.CornerRadius = '22'; $card.BorderThickness = '1'; $card.Padding = '6'
+    try { $card.BorderBrush = $script:Window.FindResource('GlassBorder'); $card.Background = $script:Window.FindResource('GlassBg') } catch { $card.Background = Br '#B8102521' }
+    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Padding = '22,18,22,18'
+    $card.Child = $sv
+    [void]$right.Children.Add($card); [void]$g.Children.Add($right)
     $win.Content = $g
     $script:SetW = @{ Win = $win; Host = $sv; Nav = $nav; Restart = $rb; Cur = '' }
     $win.Add_Closed({ $script:SetW = $null })
@@ -12060,20 +14195,20 @@ $script:UI.BtnHelpTop.Add_Click({ try { Show-SettingsWindow 'help' } catch { Sho
 #  Обучение: затемнение всего окна, кроме одного элемента, и подсказка рядом
 # ------------------------------------------------------------------------------------
 $script:TourSteps = @(
-    @('', 'Какой режим вам удобнее?', 'Простой - большие кнопки и только безопасные действия, если вы не разбираетесь в компьютерах. Pro - все инструменты для мастера: диски, принтеры, сеть, реестр. Выбор можно поменять в любой момент кнопкой внизу меню или в настройках.'),
-    @('BtnSimpleCheck', 'Проверить компьютер', 'Главная кнопка. За минуту Syswell проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.'),
-    @('BtnSimpleProblem', 'Что-то не работает', 'Выберите, что случилось: тормозит, нет интернета, не печатает. Syswell пойдёт по шагам от простого к сложному и спросит, помогло ли.'),
-    @('ExpLog', 'Журнал', 'Здесь видно, что программа делает прямо сейчас. Если что-то пошло не так, кнопка «Сообщить об ошибке» соберёт сведения для мастера.'),
-    @('BtnMode', 'Простой режим и Pro', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть, реестр, «Переезд».'),
-    @('NavNet', 'Сетевое обслуживание', 'В режиме Pro раздел «Сеть» находит компьютеры вашей сети и обслуживает их все сразу: исправление Windows, драйверы, программы, принтеры, выключение после работы. Можно поставить по расписанию и получать отчёты в Telegram.', 'pro'),
+    @('', 'Добро пожаловать в Supernova', 'Supernova проверяет и чинит Windows простыми кнопками. Сначала выберите режим. Простой: большие кнопки и только безопасные действия. Pro: все инструменты для мастера. Режим можно поменять в любой момент.'),
+    @('BtnHeroCheck', 'Проверить компьютер', 'Главная кнопка. За минуту Supernova проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.'),
+    @('Nav', 'Главное меню', 'Слева четыре раздела: Обзор, Диагностика, Инструменты и Журнал. Если открыть Журнал и нажать на него ещё раз, вы вернётесь туда, где были.'),
+    @('OvTools', 'Быстрые действия', 'Частые дела в один клик: очистка диска, проверка сети, обновления и восстановление. Перед изменениями Supernova сохраняет копию, чтобы всё можно было вернуть.'),
+    @('SearchBox', 'Поиск', 'Не знаете, где нужная кнопка? Напишите слово, например «принтер» или «интернет». Поиск открывается и сочетанием Ctrl+K.'),
+    @('ModeCard', 'Простой режим и Pro', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть, реестр, «Переезд».'),
+    @('BtnGearTop', 'Настройки', 'Шестерёнка справа вверху открывает настройки: тема, фон, цветные или обычные значки, уведомления, обновления и безопасность.'),
     @('LangPanel', 'Язык программы', 'Здесь можно переключить язык: русский, казахский или английский. Язык меняется сразу.'),
-    @('TopIcons', 'Настройки и помощь', 'Значок «⚙» справа вверху открывает настройки: тема, уведомления, обновления и безопасность. Значок «?» рядом - помощь и ответы на частые вопросы.'),
-    @('TbAppVersionFooter', 'Версия и обновления', 'Syswell обновляется сам при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».')
+    @('StatusBar', 'Что происходит сейчас', 'Внизу видно, что Supernova делает прямо сейчас. Программа обновляется сама, а обучение можно пройти снова в «Помощь и FAQ».')
 )
 function Get-TourElement([string]$name) {
     if (-not $name) { return $null }
     if ($name -eq 'LangPanel') { try { return $script:UI.BtnLangRu.Parent } catch { return $null } }
-    if ($name -eq 'NavNet') { foreach ($it in $script:UI.Nav.Items) { if ([string]$it.Tag -eq 'Net') { return $it } }; return $null }
+    if ($name -eq 'NavNet') { foreach ($it in $script:UI.Nav.Items) { if ([string]$it.Tag -eq 'Tools') { return $it } }; return $null }
     return $script:UI[$name]
 }
 function Start-Tour([bool]$NoSave = $false) {
@@ -12081,16 +14216,36 @@ function Start-Tour([bool]$NoSave = $false) {
     $w = $script:Window; $root = $w.Content
     if (-not ($root -is [System.Windows.Controls.Grid])) { return }
     $prevMode = $script:Mode
+    # Обучение всегда идёт по главной странице «Обзор».
+    try { Set-NavTo 'Overview' } catch {}
     $cv = New-Object System.Windows.Controls.Canvas; $cv.Background = [System.Windows.Media.Brushes]::Transparent
     [System.Windows.Controls.Panel]::SetZIndex($cv, 1000)
     if ($root.ColumnDefinitions.Count -gt 0) { [System.Windows.Controls.Grid]::SetColumnSpan($cv, $root.ColumnDefinitions.Count) }
     if ($root.RowDefinitions.Count -gt 0) { [System.Windows.Controls.Grid]::SetRowSpan($cv, $root.RowDefinitions.Count) }
-    $dim = New-Object System.Windows.Shapes.Path; $dim.Fill = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(200, 0, 0, 0))
-    $ring = New-Object System.Windows.Controls.Border; $ring.BorderBrush = Br '#3DDC84'; $ring.BorderThickness = '2'; $ring.CornerRadius = '8'; $ring.IsHitTestVisible = $false
-    $box = New-Object System.Windows.Controls.Border; $box.Background = Br '#111513'; $box.BorderBrush = Br '#3DDC84'; $box.BorderThickness = '1'; $box.CornerRadius = '12'; $box.Padding = '18,14'; $box.Width = 380
-    $box.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 24; ShadowDepth = 0; Opacity = 0.7; Color = [System.Windows.Media.Colors]::Black }
+    # Стекло Supernova: мягкое затемнение, светящаяся рамка (зелёный -> фиолетовый), полупрозрачная карточка.
+    $lt = ($script:Theme -eq 'light'); $cs = { param($h) $script:BC.ConvertFromString($h) }
+    $dim = New-Object System.Windows.Shapes.Path
+    $dim.Fill = New-Object System.Windows.Media.SolidColorBrush ($(if ($lt) { [System.Windows.Media.Color]::FromArgb(120, 24, 44, 38) } else { [System.Windows.Media.Color]::FromArgb(175, 2, 8, 7) }))
+    $rg = New-Object System.Windows.Media.LinearGradientBrush; $rg.StartPoint = '0,0'; $rg.EndPoint = '1,1'
+    [void]$rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString('#34F08E')), 0))
+    [void]$rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString('#8B7CFF')), 1))
+    $ring = New-Object System.Windows.Controls.Border; $ring.BorderBrush = $rg; $ring.BorderThickness = '2'; $ring.CornerRadius = '14'; $ring.IsHitTestVisible = $false
+    $ring.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 22; ShadowDepth = 0; Opacity = 0.85; Color = [System.Windows.Media.ColorConverter]::ConvertFromString('#22E07A') }
+    $bg = New-Object System.Windows.Media.LinearGradientBrush; $bg.StartPoint = '0,0'; $bg.EndPoint = '1,1'
+    [void]$bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString($(if ($lt) { '#F5FFFFFF' } else { '#EC132A24' }))), 0))
+    [void]$bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString($(if ($lt) { '#E8F3FAF7' } else { '#E60A1714' }))), 1))
+    $box = New-Object System.Windows.Controls.Border; $box.Background = $bg; $box.BorderThickness = '1'; $box.CornerRadius = '18'; $box.Padding = '22,18'; $box.Width = 400
+    $box.BorderBrush = $(if ($lt) { & $cs '#FFFFFFFF' } else { $script:Window.FindResource('GlassBorder') })
+    $box.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 30; ShadowDepth = 6; Opacity = $(if ($lt) { 0.25 } else { 0.6 }); Color = [System.Windows.Media.Colors]::Black }
     $bsp = New-Object System.Windows.Controls.StackPanel
-    $tStep = New-Tb '' 12 '#7F9A8B'; $tTitle = New-Tb '' 17 '#3DDC84' $true; $tTitle.Margin = '0,4,0,6'; $tText = New-Tb '' 13 '#E6EFEA'
+    # Верх карточки: искра, «Шаг N из M» и точки прогресса.
+    $head = New-Object System.Windows.Controls.DockPanel
+    $spk = New-Object System.Windows.Shapes.Path; $spk.Data = [System.Windows.Media.Geometry]::Parse('M 50,0 L 57,43 L 100,50 L 57,57 L 50,100 L 43,57 L 0,50 L 43,43 Z'); $spk.Stretch = 'Uniform'; $spk.Width = 14; $spk.Height = 14; $spk.Fill = $rg; $spk.Margin = '0,0,8,0'; $spk.VerticalAlignment = 'Center'
+    [System.Windows.Controls.DockPanel]::SetDock($spk, 'Left')
+    $tStep = New-Tb '' 12 '#7F9A8B'; $tStep.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($tStep, 'Left')
+    $dots = New-Object System.Windows.Controls.StackPanel; $dots.Orientation = 'Horizontal'; $dots.HorizontalAlignment = 'Right'; $dots.VerticalAlignment = 'Center'
+    [void]$head.Children.Add($spk); [void]$head.Children.Add($tStep); [void]$head.Children.Add($dots)
+    $tTitle = New-Tb '' 19 '#3DDC84' $true; $tTitle.Margin = '0,10,0,6'; $tText = New-Tb '' 13.5 '#E6EFEA'; $tText.LineHeight = 20
     $btns = New-Object System.Windows.Controls.DockPanel; $btns.Margin = '0,14,0,0'
     $bSkip = New-DlgButton (T 'Пропустить'); $bSkip.Margin = '0'; [System.Windows.Controls.DockPanel]::SetDock($bSkip, 'Left')
     $bNext = New-DlgButton (T 'Далее') 'BtnGreen'; [System.Windows.Controls.DockPanel]::SetDock($bNext, 'Right')
@@ -12104,19 +14259,18 @@ function Start-Tour([bool]$NoSave = $false) {
         $cb.Add_Click({
             $t = $script:Tour; if (-not $t) { return }
             $m = [string]$this.Tag; $t.Chosen = $m
-            # Выбор режима в обучении только для текущего запуска; настройка открытия остаётся в «Общих».
-            # Чтобы Syswell всегда открывался в этом режиме, выберите его в «Настройки → Общие → При запуске открывать».
+            # Выбранный режим запоминается: по умолчанию Supernova открывается так же, как в прошлый раз.
             foreach ($x in $this.Parent.Children) { try { $x.Style = $script:Window.FindResource($(if ($x -eq $this) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} }
             Show-TourStep ($t.I + 1)
         })
         [void]$choice.Children.Add($cb)
     }
-    [void]$bsp.Children.Add($tStep); [void]$bsp.Children.Add($tTitle); [void]$bsp.Children.Add($tText); [void]$bsp.Children.Add($choice); [void]$bsp.Children.Add($btns)
+    [void]$bsp.Children.Add($head); [void]$bsp.Children.Add($tTitle); [void]$bsp.Children.Add($tText); [void]$bsp.Children.Add($choice); [void]$bsp.Children.Add($btns)
     $box.Child = $bsp
     [void]$cv.Children.Add($dim); [void]$cv.Children.Add($ring); [void]$cv.Children.Add($box)
     [void]$root.Children.Add($cv)
     $steps = @($script:TourSteps | Where-Object { -not $_[0] -or $null -ne (Get-TourElement $_[0]) })
-    $script:Tour = @{ Canvas = $cv; Dim = $dim; Ring = $ring; Box = $box; Step = $tStep; Title = $tTitle; Text = $tText; Next = $bNext; Back = $bBack; Choice = $choice; I = 0; Steps = $steps; NoSave = $NoSave; PrevMode = $prevMode; Chosen = '' }
+    $script:Tour = @{ Canvas = $cv; Dim = $dim; Ring = $ring; Box = $box; Step = $tStep; Dots = $dots; Grad = $rg; Title = $tTitle; Text = $tText; Next = $bNext; Back = $bBack; Choice = $choice; I = 0; Steps = $steps; NoSave = $NoSave; PrevMode = $prevMode; Chosen = '' }
     $bSkip.Add_Click({ Stop-Tour })
     $bNext.Add_Click({ $t = $script:Tour; if ($t.I -ge $t.Steps.Count - 1) { Stop-Tour } else { Show-TourStep ($t.I + 1) } })
     $bBack.Add_Click({ $t = $script:Tour; if ($t.I -gt 0) { Show-TourStep ($t.I - 1) } })
@@ -12151,14 +14305,14 @@ function Show-TourStep([int]$i) {
         $p = $el.TransformToAncestor($root).Transform((New-Object System.Windows.Point 0, 0))
         $x = $p.X; $y = $p.Y; $ew = [double]$el.ActualWidth; $eh = [double]$el.ActualHeight
     } catch { $noEl = $true } }
-    $pad = 6
+    $pad = 8
     $hx = [math]::Max(0, $x - $pad); $hy = [math]::Max(0, $y - $pad); $hw = $ew + 2 * $pad; $hh = $eh + 2 * $pad
     # Огромные элементы (журнал) подсвечиваем не выше 160 px.
     if ($hh -gt 300 -and $st[0] -eq 'ExpLog') { $hh = 160 }
     $full = New-Object System.Windows.Media.RectangleGeometry (New-Object System.Windows.Rect 0, 0, $W, $H)
     if ($noEl) { $t.Dim.Data = $full; $t.Ring.Visibility = 'Collapsed' }
     else {
-        $hole = New-Object System.Windows.Media.RectangleGeometry ((New-Object System.Windows.Rect $hx, $hy, $hw, $hh), 8, 8)
+        $hole = New-Object System.Windows.Media.RectangleGeometry ((New-Object System.Windows.Rect $hx, $hy, $hw, $hh), 14, 14)
         $t.Dim.Data = New-Object System.Windows.Media.CombinedGeometry ([System.Windows.Media.GeometryCombineMode]::Exclude, $full, $hole)
         $t.Ring.Visibility = 'Visible'
     }
@@ -12166,6 +14320,12 @@ function Show-TourStep([int]$i) {
     [System.Windows.Controls.Canvas]::SetLeft($t.Ring, $hx); [System.Windows.Controls.Canvas]::SetTop($t.Ring, $hy)
     $t.Step.Text = (T 'Шаг') + ' ' + ($i + 1) + ' ' + (T 'из') + ' ' + $t.Steps.Count
     $t.Title.Text = (T $st[1]); $t.Text.Text = (T $st[2])
+    $t.Dots.Children.Clear()
+    for ($d = 0; $d -lt $t.Steps.Count; $d++) {
+        $e = New-Object System.Windows.Controls.Border; $e.Height = 6; $e.CornerRadius = '3'; $e.Margin = '3,0,0,0'
+        if ($d -eq $i) { $e.Width = 18; $e.Background = $t.Grad } else { $e.Width = 6; $e.Background = $script:BC.ConvertFromString($(if ($d -lt $i) { '#9934F08E' } elseif ($script:Theme -eq 'light') { '#33000000' } else { '#40FFFFFF' })) }
+        [void]$t.Dots.Children.Add($e)
+    }
     $t.Back.Visibility = $(if ($i -gt 0) { 'Visible' } else { 'Hidden' })
     $t.Next.Content = $(if ($i -ge $t.Steps.Count - 1) { (T 'Готово') } else { (T 'Далее') })
     $t.Choice.Visibility = $(if (-not $st[0]) { 'Visible' } else { 'Collapsed' })
@@ -12174,15 +14334,15 @@ function Show-TourStep([int]$i) {
         foreach ($x2 in $t.Choice.Children) { try { $x2.Style = $script:Window.FindResource($(if ([string]$x2.Tag -eq $cur) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} }
     }
     # Подсказка: ниже элемента, если помещается, иначе выше; по горизонтали - в пределах окна.
-    $t.Box.Measure((New-Object System.Windows.Size 380, ([double]::PositiveInfinity)))
+    $t.Box.Measure((New-Object System.Windows.Size 400, ([double]::PositiveInfinity)))
     $bh = [double]$t.Box.DesiredSize.Height; if ($bh -le 0) { $bh = 190 }
-    if ($noEl) { $bx = ($W - 380) / 2; $by = ($H - $bh) / 2 }
+    if ($noEl) { $bx = ($W - 400) / 2; $by = ($H - $bh) / 2 }
     else {
         $by = $hy + $hh + 14
         if ($by + $bh -gt $H - 8) { $by = $hy - $bh - 14 }
         if ($by -lt 8) { $by = [math]::Max(8, [math]::Min($H - $bh - 8, $hy + 20)); $bx = $hx + $hw + 16 } else { $bx = $hx }
     }
-    if ($bx + 380 -gt $W - 8) { $bx = $W - 388 }
+    if ($bx + 400 -gt $W - 8) { $bx = $W - 408 }
     if ($bx -lt 8) { $bx = 8 }
     [System.Windows.Controls.Canvas]::SetLeft($t.Box, $bx); [System.Windows.Controls.Canvas]::SetTop($t.Box, $by)
     try { [void]$t.Next.Focus() } catch {}
@@ -12196,29 +14356,19 @@ function Stop-Tour {
     try { [void]$w.Content.Children.Remove($t.Canvas) } catch {}
     $end = $t.PrevMode; if ($t.Chosen) { $end = $t.Chosen }
     if ($end -and $end -ne $script:Mode) { Set-AppMode $end }
-    if (-not $t.NoSave) { Set-CfgValue 'TourDone2' $true }
+    if (-not $t.NoSave) { Set-CfgValue 'TourDone3' $true; try { Set-CfgValue 'LastMode' $script:Mode } catch {} }
 }
 # ------------------------------------------------------------------------------------
 #  Запуск
 # ------------------------------------------------------------------------------------
-$cats = @($script:AppDb | ForEach-Object { [string]$_.k } | Select-Object -Unique)
-[void]$script:UI.CmbCat.Items.Add('Все категории')
-foreach ($c in $cats) { [void]$script:UI.CmbCat.Items.Add($c) }
-$script:UI.CmbCat.SelectedIndex = 0
-
-$grpsE = @($script:ErrorDb | ForEach-Object { [string]$_.g } | Select-Object -Unique)
-[void]$script:UI.CmbErrGroup.Items.Add('Все группы')
-foreach ($g in $grpsE) { [void]$script:UI.CmbErrGroup.Items.Add($g) }
-$script:UI.CmbErrGroup.SelectedIndex = 0
-
-$grpsR = @($script:WinRDb | ForEach-Object { [string]$_.g } | Select-Object -Unique)
-[void]$script:UI.CmbRGroup.Items.Add('Все разделы')
-foreach ($g in $grpsR) { [void]$script:UI.CmbRGroup.Items.Add($g) }
-$script:UI.CmbRGroup.SelectedIndex = 0
+Add-UniqueItems $script:UI.CmbCat $script:AppDb 'k' 'Все категории'
+Add-UniqueItems $script:UI.CmbErrGroup $script:ErrorDb 'g' 'Все группы'
+Add-UniqueItems $script:UI.CmbRGroup $script:WinRDb 'g' 'Все разделы'
 
 Update-CatCount
-$script:Window.Title = $script:AppTitle + ' ' + $script:AppVersion
-$script:UI.TbAppVersionFooter.Text = (T 'Версия') + ' ' + $script:AppVersion
+$script:Window.Title = 'Supernova Engine ' + $script:AppVersion + '  ·  Advanced System Optimization & Repair'
+try { Add-GlassCaption $script:Window $script:UI.RootGrid $false } catch {}
+$script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + $(if ($script:Portable) { ' Portable' } else { '' }) + '  ' + [char]0x2022 + '  Windows 10/11'
 # Сначала показываем окно, а сведения о системе и список исправлений Pro
 # заполняем сразу после первой отрисовки: так окно появляется заметно быстрее.
 $script:StartupDone = $false
@@ -12235,28 +14385,29 @@ $script:Window.Add_ContentRendered({
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { if (-not $script:FixReady) { $script:FixReady = $true; try { Build-FixList } catch { Append-Log ('Список исправлений: ' + $_.Exception.Message) } } })
     # Поток для первой задачи открываем заранее, когда окно свободно: кнопки запускают задачу без задержки.
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { Open-SpareRunspace })
-    try { Start-AutoUpdate } catch {}
+    if (-not $Shot) { try { Start-AutoUpdate } catch {} }
     Append-Log ('Окно открылось через ' + $shownMs + ' мс после запуска, подготовка вкладок ' + $sw.ElapsedMilliseconds + ' мс.')
     Mark-Boot 'shown'
-    $exeMs = -1; try { $t0 = [long]$env:SYSWELL_T0; if ($t0 -gt 0) { $exeMs = [int](([DateTime]::UtcNow.Ticks - $t0) / 10000) } } catch {}
-    Write-SpeedLog ('запуск: от Syswell.exe ' + $exeMs + ' мс; окно ' + $shownMs + ' мс; до скрипта ' + $script:BootPre + ' мс; этапы: ' + ($script:BootMarks -join ', ') + '; вкладки ' + $sw.ElapsedMilliseconds + ' мс; режим ' + $script:Mode)
+    $exeMs = -1; try { $t0 = [long]$env:SUPERNOVA_T0; if ($t0 -gt 0) { $exeMs = [int](([DateTime]::UtcNow.Ticks - $t0) / 10000) } } catch {}
+    Write-SpeedLog ('запуск: от Supernova.exe ' + $exeMs + ' мс; окно ' + $shownMs + ' мс; до скрипта ' + $script:BootPre + ' мс; этапы: ' + ($script:BootMarks -join ', ') + '; вкладки ' + $sw.ElapsedMilliseconds + ' мс; режим ' + $script:Mode)
     # Сигнал запускателю: окно этой версии открылось (иначе после обновления он вернёт прошлую).
-    try { [System.IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'Syswell\started.ok'), $script:AppVersion) } catch {}
+    try { [System.IO.File]::WriteAllText((Join-Path $env:SUPERNOVA_ROOT 'Supernova\started.ok'), $script:AppVersion) } catch {}
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] {
+        if ($Shot) { return }
         try { Show-WhatsNew } catch {}
         # Обучение: один раз при первом запуске (не при самопроверке и не при запуске по расписанию).
-        try { if (-not $SelfTest -and -not $NetAuto -and -not (Get-Cfg)['TourDone2']) { Start-Tour } } catch { Append-Log ('Обучение: ' + $_.Exception.Message) }
+        try { if (-not $SelfTest -and -not $NetAuto -and -not (Get-Cfg)['TourDone3']) { Start-Tour } } catch { Append-Log ('Обучение: ' + $_.Exception.Message) }
     })
 })
 
 # Окно «Что нового» один раз после обновления (при первой установке не показывается).
 function Show-WhatsNew {
-    # Была неудачная новая версия и Syswell вернул эту: сказать об этом один раз.
-    $rbf = Join-Path $env:LOCALAPPDATA 'Syswell\update_rollback.txt'
+    # Была неудачная новая версия и Supernova вернула эту: сказать об этом один раз.
+    $rbf = Join-Path $env:SUPERNOVA_ROOT 'Supernova\update_rollback.txt'
     if (Test-Path -LiteralPath $rbf) {
         $rb = @([System.IO.File]::ReadAllText($rbf) -split "`n"); Remove-Item -LiteralPath $rbf -Force -ErrorAction SilentlyContinue
-        Append-Log ('Обновление до ' + $rb[0].Trim() + ' не запустилось, Syswell вернул версию ' + $script:AppVersion + '.')
-        [void](Show-SwDialog $script:Window ((T 'Новая версия Syswell') + ' ' + $rb[0].Trim() + ' ' + (T 'не запустилась, поэтому возвращена прошлая версия') + ' ' + $script:AppVersion + '.' + "`r`n`r`n" + (T 'Эту версию Syswell больше предлагать не будет, дождитесь следующей.')) (T 'Обновление отменено') 'OK' 'Warning')
+        Append-Log ('Обновление до ' + $rb[0].Trim() + ' не запустилось, Supernova вернула версию ' + $script:AppVersion + '.')
+        [void](Show-SwDialog $script:Window ((T 'Новая версия Supernova') + ' ' + $rb[0].Trim() + ' ' + (T 'не запустилась, поэтому возвращена прошлая версия') + ' ' + $script:AppVersion + '.' + "`r`n`r`n" + (T 'Эту версию Supernova больше предлагать не будет, дождитесь следующей.')) (T 'Обновление отменено') 'OK' 'Warning')
     }
     $c = Get-Cfg
     $last = [string]$c['LastVersion']
@@ -12264,7 +14415,7 @@ function Show-WhatsNew {
     Set-CfgValue 'LastVersion' $script:AppVersion
     if (-not $last -or -not $script:WhatsNew) { return }
     $txt = Get-WhatsNewText $last; if (-not $txt) { return }
-    [void](Show-SwDialog $script:Window ((T 'Syswell обновлён') + ': ' + $last + ' ' + [char]0x2192 + ' ' + $script:AppVersion + "`r`n`r`n" + $txt) (T 'Что нового') 'OK' 'Information')
+    [void](Show-SwDialog $script:Window ((T 'Supernova обновлена') + ': ' + $last + ' ' + [char]0x2192 + ' ' + $script:AppVersion + "`r`n`r`n" + $txt) (T 'Что нового') 'OK' 'Information')
 }
 
 $script:Window.Add_Closing({
@@ -12284,6 +14435,7 @@ $script:Window.Dispatcher.Add_UnhandledException({
 $adminText = 'без прав администратора'; if ($script:IsAdmin) { $adminText = 'с правами администратора' }
 Append-Log ($script:AppTitle + ' ' + $script:AppVersion + ' запущен ' + $adminText + '. Windows сборка ' + $script:OsBuild + '. Журнал: ' + $script:LogFile)
 
+Mark-Boot '65'
 # Самопроверка перенесена в 69z_ui_zstart.ps1: она должна идти после загрузки всех частей интерфейса.
 # ------------------------------------------------------------------------------------
 #  Сеть: обслуживание других ПК по IP (этот ПК главный, отчёты приходят сюда)
@@ -12291,7 +14443,7 @@ Append-Log ($script:AppTitle + ' ' + $script:AppVersion + ' запущен ' + $
 $script:dtNet = New-DT -Names @('Group', 'Ip', 'Name', 'State', 'Pct', 'Fin', 'Score', 'Rep')
 $script:UI.GridNet.ItemsSource = $script:dtNet.DefaultView
 $script:NetOut = ''; $script:NetIdx = ''; $script:NetAutoRun = $false
-$script:NetTask = 'Syswell network'
+$script:NetTask = 'Supernova network'
 $script:MacCache = @{}
 try { $mc = (Get-Cfg)['Macs']; if ($mc) { foreach ($p in $mc.PSObject.Properties) { $script:MacCache[$p.Name] = [string]$p.Value } } } catch {}
 function Save-MacCache { $o = [ordered]@{}; foreach ($k in $script:MacCache.Keys) { $o[$k] = $script:MacCache[$k] }; Set-CfgValue 'Macs' $o }
@@ -12308,7 +14460,7 @@ function Update-NetStat {
     $all = $script:dtNet.Rows.Count; $done = 0; $err = 0; $run = 0
     foreach ($r in $script:dtNet.Rows) {
         $s = [string]$r['State']
-        if ($s -like 'Готово*' -or $s -like 'Syswell *') { $done++ } elseif ($s -like 'Ошибка*' -or $s -like 'Нет ответа*') { $err++ } elseif ($s -and $s -ne 'В очереди' -and $s -notlike 'Это главный*' -and $s -ne 'Найден') { $run++ }
+        if ($s -like 'Готово*' -or $s -like 'Supernova *' -or $s -like 'Syswell *') { $done++ } elseif ($s -like 'Ошибка*' -or $s -like 'Нет ответа*') { $err++ } elseif ($s -and $s -ne 'В очереди' -and $s -notlike 'Это главный*' -and $s -ne 'Найден') { $run++ }
     }
     $script:UI.TbNetStat.Text = 'Всего: ' + $all + '. Готово: ' + $done + '. В работе: ' + $run + '. С ошибкой: ' + $err + '.'
 }
@@ -12376,7 +14528,7 @@ function Get-NetCfgJson {
     if ($ui.ChkNetStudent.IsChecked -and $ui.TbNetStudents.Text.Trim()) { $opts += 's' }
     $src = $script:SelfPath; $exe = $script:ExePath; $cer = ''
     $sd = [string]$c['SignedDir']
-    if ($sd -and (Test-Path -LiteralPath (Join-Path $sd 'Syswell.exe')) -and (Test-Path -LiteralPath (Join-Path $sd 'WinHelper.ps1'))) { $exe = Join-Path $sd 'Syswell.exe'; $src = Join-Path $sd 'WinHelper.ps1' }
+    if ($sd -and (Test-Path -LiteralPath (Join-Path $sd 'Supernova.exe')) -and (Test-Path -LiteralPath (Join-Path $sd 'WinHelper.ps1'))) { $exe = Join-Path $sd 'Supernova.exe'; $src = Join-Path $sd 'WinHelper.ps1' }
     if ($c['SignCer'] -and (Test-Path -LiteralPath ([string]$c['SignCer']))) { $cer = [string]$c['SignCer'] }
     if (-not $opts) { $opts = 'x' }
     $par = 25; [void][int]::TryParse($ui.TbNetPar.Text, [ref]$par); if ($par -lt 1) { $par = 1 }; if ($par -gt 60) { $par = 60 }
@@ -12385,7 +14537,7 @@ function Get-NetCfgJson {
         ips = (Get-NetIpText); user = $ui.TbNetUser.Text.Trim(); pass = $ui.PbNetPass.Password; opts = $opts
         src = $src; exe = $exe; cer = $cer; par = $par; apps = $ui.TbNetApps.Text
         printers = $ui.TbNetPrinters.Text; students = $ui.TbNetStudents.Text; hist = $script:HistPath
-        out = (Join-Path ([Environment]::GetFolderPath('Desktop')) ('Syswell_сеть_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm')))
+        out = (Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_сеть_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm')))
         wol = [bool]$ui.ChkNetWol.IsChecked; macs = $macs; ver = $script:AppVersion
         tgToken = (Unprotect-Secret ([string]$c['TgToken'])); tgChat = [string]$c['TgChat']; rep = (Get-RepTarget)
     }
@@ -12466,10 +14618,10 @@ $script:UI.BtnNetScan.Add_Click({ Start-NetAutoScan })
 $script:UI.BtnNetStart.Add_Click({ Start-NetRun })
 $script:UI.BtnNetInstall.Add_Click({
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
-    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Чтобы разнести Syswell по компьютерам, запустите программу через Syswell.exe.' '' 'Information'; return }
+    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Чтобы разнести Supernova по компьютерам, запустите программу через Supernova.exe.' '' 'Information'; return }
     Save-NetUi
-    Reset-NetProgress 'Установка Syswell на компьютеры...'
-    [void](Start-WorkJob -Title 'Установка Syswell по сети' -Steps @( (S-Fn 'Invoke-NetInstall' @((Get-NetCfgJson))) ) -ActionId 'net-install' -NoRestore $true -OnDone { param($t, $x) Save-MacCache })
+    Reset-NetProgress 'Установка Supernova на компьютеры...'
+    [void](Start-WorkJob -Title 'Установка Supernova по сети' -Steps @( (S-Fn 'Invoke-NetInstall' @((Get-NetCfgJson))) ) -ActionId 'net-install' -NoRestore $true -OnDone { param($t, $x) Save-MacCache })
 })
 $script:UI.TbNetIps.Add_LostFocus({ Update-NetGroups })
 $script:UI.BtnNetOpen.Add_Click({ if ($script:NetOut -and (Test-Path -LiteralPath $script:NetOut)) { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $script:NetOut + '"') } })
@@ -12491,7 +14643,7 @@ function Update-NetSchedText {
     if ($t) {
         $script:UI.BtnNetSchedule.Content = 'Выключить расписание'
         $d = ''; try { $d = [string]$t.Description } catch {}
-        $script:UI.TbNetSched.Text = 'Расписание включено: ' + ($d -replace '^Syswell: ', '') + '.'
+        $script:UI.TbNetSched.Text = 'Расписание включено: ' + ($d -replace '^Supernova: ', '') + '.'
     } else { $script:UI.BtnNetSchedule.Content = 'Включить расписание'; $script:UI.TbNetSched.Text = 'Расписание выключено.' }
 }
 $script:UI.BtnNetSchedule.Add_Click({
@@ -12511,19 +14663,19 @@ $script:UI.BtnNetSchedule.Add_Click({
         if ($day -eq 'Daily') { $trg = New-ScheduledTaskTrigger -Daily -At $tm } else { $trg = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $day -At $tm }
         $pr = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest
         $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 12)
-        $desc = 'Syswell: ' + $dayTxt.ToLower() + ' в ' + $tm + ', группа «' + [string]$ui.CbNetGroup.SelectedItem + '»'
+        $desc = 'Supernova: ' + $dayTxt.ToLower() + ' в ' + $tm + ', группа «' + [string]$ui.CbNetGroup.SelectedItem + '»'
         [void](Register-ScheduledTask -TaskName $script:NetTask -Action $act -Trigger $trg -Principal $pr -Settings $set -Description $desc -Force -ErrorAction Stop)
     } catch { Show-Msg ('Не удалось включить расписание: ' + $_.Exception.Message) '' 'Warning' }
     Update-NetSchedText
 })
 $script:UI.BtnNetHelp.Add_Click({
     $t = 'Что нужно один раз сделать на каждом обслуживаемом ПК:' + "`r`n`r`n" +
-        '1. Скопируйте Syswell на флешку, запустите на ПК, перейдите в режим Pro и выполните в разделе «Исправление Windows» действие «Подготовить этот ПК к обслуживанию по сети». Оно включит общий доступ к файлам, разрешит удалённые задания и вход администратора по сети.' + "`r`n" +
+        '1. Скопируйте Supernova на флешку, запустите на ПК, перейдите в режим Pro и выполните в разделе «Исправление Windows» действие «Подготовить этот ПК к обслуживанию по сети». Оно включит общий доступ к файлам, разрешит удалённые задания и вход администратора по сети.' + "`r`n" +
         '   В домене (Active Directory) то же самое удобнее включить групповой политикой: правило брандмауэра «Общий доступ к файлам и принтерам» и «Удалённое управление назначенными задачами».' + "`r`n`r`n" +
         '2. На всех ПК должна быть одна учётная запись администратора с одинаковым паролем (или доменный администратор). Её логин и пароль вводятся в этом окне.' + "`r`n`r`n" +
         '3. ПК должны быть в одной сети с главным компьютером, порт 445 (SMB) не должен блокироваться.' + "`r`n`r`n" +
-        '4. Для включения по сети (Wake-on-LAN) в BIOS/UEFI ПК должна быть включена функция Wake on LAN. Syswell запоминает MAC-адреса ПК, когда они хотя бы раз были найдены включёнными.' + "`r`n`r`n" +
-        'Что происходит при запуске: главный ПК копирует Syswell в C:\ProgramData\Syswell на каждом компьютере и запускает его от имени системы. Тот проверяет и чинит Windows, ставит драйверы и программы, чинит печать, проверяет диски и пишет отчёт. Главный ПК забирает отчёты в папку Syswell_сеть_<дата> на рабочем столе: сводка, отчёт каждого ПК и таблицы инвентаризации для Excel.'
+        '4. Для включения по сети (Wake-on-LAN) в BIOS/UEFI ПК должна быть включена функция Wake on LAN. Supernova запоминает MAC-адреса ПК, когда они хотя бы раз были найдены включёнными.' + "`r`n`r`n" +
+        'Что происходит при запуске: главный ПК копирует Supernova в C:\ProgramData\Supernova на каждом компьютере и запускает его от имени системы. Тот проверяет и чинит Windows, ставит драйверы и программы, чинит печать, проверяет диски и пишет отчёт. Главный ПК забирает отчёты в папку Supernova_сеть_<дата> на рабочем столе: сводка, отчёт каждого ПК и таблицы инвентаризации для Excel.'
     Show-Msg $t 'Как подготовить ПК' 'Information'
 })
 try { Restore-NetUi } catch {}
@@ -12531,7 +14683,7 @@ try { Restore-NetUi } catch {}
 # ------------------------------------------------------------------------------------
 #  Сеть: удалённые команды, история, веб-панель
 # ------------------------------------------------------------------------------------
-$script:HistPath = Join-Path $env:LOCALAPPDATA 'Syswell\history.json'
+$script:HistPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\history.json'
 function Get-NetSelectedIps { return @($script:UI.GridNet.SelectedItems | ForEach-Object { [string]$_['Ip'] } | Where-Object { $_ }) }
 function Start-NetCmd([string]$kind) {
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
@@ -12603,13 +14755,13 @@ function Update-WebState {
 $script:WebCode = {
     param($W, $port)
     $page = @'
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Syswell</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Supernova</title>
 <style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;margin:0;padding:14px}h1{color:#3DDC84;font-size:20px;margin:0 0 6px}.s{color:#8C9A93;font-size:13px}.bar{height:10px;background:#1E2622;border-radius:6px;margin:10px 0}.bar i{display:block;height:10px;background:#3DDC84;border-radius:6px}table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}td,th{padding:6px;border-bottom:1px solid #1E2622;text-align:left}th{color:#8C9A93}a{color:#3DDC84}</style></head>
-<body><h1 id="big">Syswell</h1><div class="bar"><i id="bar" style="width:0"></i></div><div id="now" class="s"></div><div id="eta"></div><div id="stat" class="s"></div><div id="sum"></div>
+<body><h1 id="big">Supernova</h1><div class="bar"><i id="bar" style="width:0"></i></div><div id="now" class="s"></div><div id="eta"></div><div id="stat" class="s"></div><div id="sum"></div>
 <table><thead><tr><th>Группа</th><th>Компьютер</th><th>Состояние</th><th>Ход</th><th>Закончит</th><th>Оценка</th><th>Экран</th></tr></thead><tbody id="t"></tbody></table><p class="s" id="tm"></p>
 <p class="s">Снимок экрана ПК по IP: <input id="sip" placeholder="192.168.1.25" style="width:130px"> <button onclick="sh(sip.value,sip.value)">Снять</button></p><div id="shw" class="s"></div><img id="shi" style="max-width:100%;display:none;border:1px solid #1E2622;border-radius:8px;margin-top:8px">
 <script>const k=new URLSearchParams(location.search).get('k');function e(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-async function u(){try{const d=await (await fetch('data?k='+k)).json();big.textContent=d.big||'Syswell: ждёт запуска';bar.style.width=(d.pct||0)+'%';now.textContent=d.now||'';eta.textContent=d.eta||'';stat.textContent=d.stat||'';
+async function u(){try{const d=await (await fetch('data?k='+k)).json();big.textContent=d.big||'Supernova: ждёт запуска';bar.style.width=(d.pct||0)+'%';now.textContent=d.now||'';eta.textContent=d.eta||'';stat.textContent=d.stat||'';
 sum.innerHTML=d.sum?'<p><a href="r/Сводка.html?k='+k+'">Открыть сводку</a> · <a href="r/Отчёт для руководства.pdf?k='+k+'">Отчёт для руководства (PDF)</a></p>':'';
 t.innerHTML=(d.rows||[]).map(r=>'<tr><td>'+e(r.g)+'</td><td>'+e(r.n||r.ip)+'</td><td>'+e(r.s)+'</td><td>'+e(r.p)+'</td><td>'+e(r.f)+'</td><td>'+e(r.sc)+'</td></tr>').join('');tm.textContent='Обновлено '+d.time}catch(x){tm.textContent='Нет связи с главным ПК'}}
 async function sh(ip,n){if(!ip)return;shw.textContent='Снимаю экран '+n+', это займёт до минуты...';try{const r=await fetch('shot?k='+k+'&ip='+encodeURIComponent(ip));if(r.ok){const b=await r.blob();shi.src=URL.createObjectURL(b);shi.style.display='block';shw.textContent='Экран '+n+', '+new Date().toLocaleTimeString()}else{shw.textContent=await r.text()}}catch(x){shw.textContent='Нет связи с главным ПК'}}
@@ -12625,7 +14777,7 @@ u();setInterval(u,5000)</script></body></html>
         $c = $t.Result; $rq = $c.Request; $rs = $c.Response
         try {
             $path = [Uri]::UnescapeDataString($rq.Url.AbsolutePath.TrimStart('/'))
-            if ($rq.QueryString['k'] -ne $W.Key) { $rs.StatusCode = 403; $b = [Text.Encoding]::UTF8.GetBytes('Нет доступа: откройте ссылку из Syswell целиком.'); $rs.ContentType = 'text/plain; charset=utf-8' }
+            if ($rq.QueryString['k'] -ne $W.Key) { $rs.StatusCode = 403; $b = [Text.Encoding]::UTF8.GetBytes('Нет доступа: откройте ссылку из Supernova целиком.'); $rs.ContentType = 'text/plain; charset=utf-8' }
             elseif ($path -eq '') { $b = [Text.Encoding]::UTF8.GetBytes($page); $rs.ContentType = 'text/html; charset=utf-8' }
             elseif ($path -eq 'data') { $b = [Text.Encoding]::UTF8.GetBytes([string]$W.Json); $rs.ContentType = 'application/json; charset=utf-8' }
             elseif ($path.StartsWith('r/') -and $W.Out) {
@@ -12660,7 +14812,7 @@ function Switch-WebPanel {
         return
     }
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
-    try { if (-not (Get-NetFirewallRule -DisplayName 'Syswell web' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Syswell web' -Direction Inbound -Protocol TCP -LocalPort $script:WebPort -Action Allow -Profile Domain, Private) } } catch {}
+    try { if (-not (Get-NetFirewallRule -DisplayName 'Supernova web' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Supernova web' -Direction Inbound -Protocol TCP -LocalPort $script:WebPort -Action Allow -Profile Domain, Private) } } catch {}
     $script:Web.Key = -join ((1..10) | ForEach-Object { 'abcdefghjkmnpqrstuvwxyz23456789'[(Get-Random -Maximum 31)] })
     $script:Web.Run = $true; $script:Web.Err = ''
     if ($script:ShotSb) { $script:Web.ShotSb = $script:ShotSb.ToString(); $script:Web.ShotUserPs = $script:ShotUserPs; $script:Web.ShotDir = $script:ShotDir; $script:Web.MyIps = @(Get-MyIpsUi) }
@@ -12684,7 +14836,7 @@ $script:Window.Add_Closed({ $script:Web.Run = $false })
 #  Сообщения о проблемах от ПК (кнопка «Сообщить о проблеме» в значке у часов на каждом ПК)
 # ------------------------------------------------------------------------------------
 $script:RepPort = 8766
-$script:InboxDir = Join-Path $env:LOCALAPPDATA 'Syswell\inbox'
+$script:InboxDir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\inbox'
 $script:Rep = [hashtable]::Synchronized(@{ Run = $false; Key = ''; Err = ''; Dir = $script:InboxDir; New = (New-Object System.Collections.ArrayList) })
 $script:RepCode = {
     param($W, $port)
@@ -12725,7 +14877,7 @@ function Start-RepReceiver {
     if ($script:Rep.Run) { return $true }
     if (-not $script:IsAdmin) { return $false }
     $c = Get-RepCfg
-    try { if (-not (Get-NetFirewallRule -DisplayName 'Syswell reports' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Syswell reports' -Direction Inbound -Protocol TCP -LocalPort $script:RepPort -Action Allow -Profile Domain, Private) } } catch {}
+    try { if (-not (Get-NetFirewallRule -DisplayName 'Supernova reports' -ErrorAction SilentlyContinue)) { [void](New-NetFirewallRule -DisplayName 'Supernova reports' -Direction Inbound -Protocol TCP -LocalPort $script:RepPort -Action Allow -Profile Domain, Private) } } catch {}
     $script:Rep.Key = [string]$c['RepKey']; $script:Rep.Run = $true; $script:Rep.Err = ''
     $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
     $script:RepPs = [powershell]::Create(); $script:RepPs.Runspace = $rs
@@ -12772,9 +14924,9 @@ function Show-Inbox {
     $h = [System.Net.WebUtility]
     $sb = New-Object System.Text.StringBuilder
     $seen = [string](Get-Cfg)['RepSeen']
-    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Syswell: сообщения о проблемах</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:20px;max-width:1000px;margin:auto}h1{color:#3DDC84}.m{border:1px solid #1E2622;border-radius:10px;padding:12px 16px;margin:12px 0;background:#111513}.n{border-color:#F5A524}.s{color:#8C9A93;font-size:13px}.t{font-size:16px;margin:8px 0;white-space:pre-wrap}img{max-width:100%;border-radius:6px;margin-top:8px}td{padding:2px 12px 2px 0;font-size:13px}</style></head><body><h1>Сообщения о проблемах</h1><p class="s">Новые выделены рамкой. Файлы лежат в ' + $h::HtmlEncode($script:InboxDir) + '</p>')
+    [void]$sb.Append('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Supernova: сообщения о проблемах</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0B0E0D;color:#E6EFEA;padding:20px;max-width:1000px;margin:auto}h1{color:#3DDC84}.m{border:1px solid #1E2622;border-radius:10px;padding:12px 16px;margin:12px 0;background:#111513}.n{border-color:#F5A524}.s{color:#8C9A93;font-size:13px}.t{font-size:16px;margin:8px 0;white-space:pre-wrap}img{max-width:100%;border-radius:6px;margin-top:8px}td{padding:2px 12px 2px 0;font-size:13px}</style></head><body><h1>Сообщения о проблемах</h1><p class="s">Новые выделены рамкой. Файлы лежат в ' + $h::HtmlEncode($script:InboxDir) + '</p>')
     $all = @(Get-InboxItems)
-    if (-not $all.Count) { [void]$sb.Append('<p>Сообщений пока нет. На ПК ученика или учителя: значок Syswell у часов → «Сообщить о проблеме».</p>') }
+    if (-not $all.Count) { [void]$sb.Append('<p>Сообщений пока нет. На ПК ученика или учителя: значок Supernova у часов → «Сообщить о проблеме».</p>') }
     foreach ($e in $all) {
         $f = $e[0]; $o = $e[1]
         $cls = 'm'; if ($f.BaseName -gt $seen) { $cls = 'm n' }
@@ -12798,7 +14950,7 @@ $script:UI.ChkNetReports.Add_Click({
         if (-not $script:IsAdmin) { $script:UI.ChkNetReports.IsChecked = $false; Restart-AsAdmin $true; return }
         Set-CfgValue 'RepOn' $true
         if (-not (Start-RepReceiver)) { $script:UI.ChkNetReports.IsChecked = $false; return }
-        $script:UI.TbNetInbox.Text = 'Включено. Нажмите «Установить / обновить Syswell на всех ПК», чтобы на них появилась кнопка в значке у часов.'
+        $script:UI.TbNetInbox.Text = 'Включено. Нажмите «Установить / обновить Supernova на всех ПК», чтобы на них появилась кнопка в значке у часов.'
         $script:UI.TbNetInbox.Foreground = Br '#3DDC84'
     } else { Set-CfgValue 'RepOn' $false; $script:Rep.Run = $false; $script:UI.TbNetInbox.Text = '' }
 })
@@ -12813,7 +14965,7 @@ $script:RepTimer.Add_Tick({
     foreach ($n in $names) {
         try {
             $o = [IO.File]::ReadAllText((Join-Path $script:InboxDir ($n + '.json'))) | ConvertFrom-Json
-            [void](Send-TgMain ('Syswell: проблема на ПК ' + $o.pc + ' (' + $o.user + ', ' + $o.ip + ')' + "`n" + $o.text))
+            [void](Send-TgMain ('Supernova: проблема на ПК ' + $o.pc + ' (' + $o.user + ', ' + $o.ip + ')' + "`n" + $o.text))
         } catch {}
     }
     Update-InboxText
@@ -12847,25 +14999,25 @@ function Set-SwSignature([string]$file, $cert) {
     if ($null -eq $r -or $r.Status -eq 'UnknownError') { $r = Set-AuthenticodeSignature -FilePath $file -Certificate $cert -HashAlgorithm SHA256 -ErrorAction Stop }
     return [string]$r.Status
 }
-function Invoke-SignSyswell($cert, [bool]$selfSigned) {
-    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Подписывать можно, только когда Syswell запущен через Syswell.exe.' '' 'Information'; return }
-    $out = Join-Path (Split-Path $script:ExePath) 'Подписанный Syswell'
+function Invoke-SignSupernova($cert, [bool]$selfSigned) {
+    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Подписывать можно, только когда Supernova запущена через Supernova.exe.' '' 'Information'; return }
+    $out = Join-Path (Split-Path $script:ExePath) 'Подписанный Supernova'
     [void](New-Item -ItemType Directory -Force -Path $out)
-    Copy-Item -LiteralPath $script:ExePath -Destination (Join-Path $out 'Syswell.exe') -Force
+    Copy-Item -LiteralPath $script:ExePath -Destination (Join-Path $out 'Supernova.exe') -Force
     Copy-Item -LiteralPath $script:SelfPath -Destination (Join-Path $out 'WinHelper.ps1') -Force
     $cerPath = ''
     if ($selfSigned) {
-        $cerPath = Join-Path $out 'Syswell-сертификат.cer'
+        $cerPath = Join-Path $out 'Supernova-сертификат.cer'
         [void](Export-Certificate -Cert $cert -FilePath $cerPath -Force)
         # Этот ПК начинает доверять сертификату (без вопросов Windows, так как программа запущена от администратора).
         [void](& certutil.exe -addstore -f Root $cerPath 2>&1); [void](& certutil.exe -addstore -f TrustedPublisher $cerPath 2>&1)
     }
-    $s1 = Set-SwSignature (Join-Path $out 'Syswell.exe') $cert
+    $s1 = Set-SwSignature (Join-Path $out 'Supernova.exe') $cert
     $s2 = Set-SwSignature (Join-Path $out 'WinHelper.ps1') $cert
     $c = Get-Cfg; $c['SignThumb'] = $cert.Thumbprint; $c['SignedDir'] = $out; $c['SignCer'] = $cerPath; Save-Cfg $c
     Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $out + '"')
-    $txt = 'Готово. Подписанные файлы: ' + $out + "`r`n`r`nSyswell.exe: " + $s1 + ', WinHelper.ps1: ' + $s2 + '.'
-    if ($selfSigned) { $txt += "`r`n`r`nЭто сертификат вашей школы. Ему доверяют только ПК, где он установлен: при сетевом обслуживании и кнопке «Установить / обновить Syswell на всех ПК» он ставится на каждый компьютер автоматически. В домене его можно также раздать групповой политикой (файл Syswell-сертификат.cer)." }
+    $txt = 'Готово. Подписанные файлы: ' + $out + "`r`n`r`nSupernova.exe: " + $s1 + ', WinHelper.ps1: ' + $s2 + '.'
+    if ($selfSigned) { $txt += "`r`n`r`nЭто сертификат вашей школы. Ему доверяют только ПК, где он установлен: при сетевом обслуживании и кнопке «Установить / обновить Supernova на всех ПК» он ставится на каждый компьютер автоматически. В домене его можно также раздать групповой политикой (файл Supernova-сертификат.cer)." }
     $txt += "`r`n`r`nТеперь по сети будут разноситься подписанные файлы."
     Show-Msg $txt 'Подпись программы'
 }
@@ -12873,9 +15025,9 @@ function Show-SignDialog {
     $c = Get-Cfg
     $win = New-DarkWindow 'подпись программы' 600 470
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
-    [void]$sp.Children.Add((New-Tb 'Подпись Syswell.exe' 18 '#3DDC84' $true))
+    [void]$sp.Children.Add((New-Tb 'Подпись Supernova.exe' 18 '#3DDC84' $true))
     $t = New-Tb ('Подпись показывает Windows и антивирусу, кто выпустил программу и что файл не изменён.' + "`n`n" +
-        'Сертификат школы (бесплатно): Syswell создаёт свой сертификат и ставит его на все ПК при сетевом обслуживании. Внутри школы программе будут доверять, но на чужих ПК подпись будет «неизвестной».' + "`n`n" +
+        'Сертификат школы (бесплатно): Supernova создаёт свой сертификат и ставит его на все ПК при сетевом обслуживании. Внутри школы программе будут доверять, но на чужих ПК подпись будет «неизвестной».' + "`n`n" +
         'Купленный сертификат (.pfx): от центра сертификации (Sectigo, DigiCert, Certum и др.). Ему доверяют все компьютеры, а SmartScreen перестаёт предупреждать после набора репутации.') 13 '#8C9A93'
     $t.Margin = '0,8,0,14'; [void]$sp.Children.Add($t)
     $cur = 'Сертификат ещё не выбран.'
@@ -12891,9 +15043,9 @@ function Show-SignDialog {
             $cert = $null; $cc = Get-Cfg
             if ($cc['SignThumb']) { $cert = Get-Item -LiteralPath ('Cert:\CurrentUser\My\' + [string]$cc['SignThumb']) -ErrorAction SilentlyContinue }
             if (-not $cert -or -not $cert.HasPrivateKey -or $cert.Issuer -ne $cert.Subject) {
-                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject ('CN=Syswell (' + $env:USERDOMAIN + ')') -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(10) -HashAlgorithm SHA256
+                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject ('CN=Supernova (' + $env:USERDOMAIN + ')') -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(10) -HashAlgorithm SHA256
             }
-            $win.Close(); Invoke-SignSyswell $cert $true
+            $win.Close(); Invoke-SignSupernova $cert $true
         } catch { Show-Msg ('Не удалось подписать: ' + $_.Exception.Message) '' 'Warning' }
     })
     $b2.Add_Click({
@@ -12912,7 +15064,7 @@ function Show-SignDialog {
             $ss = ConvertTo-SecureString ([string]$pw.Tag) -AsPlainText -Force
             $cert = @(Import-PfxCertificate -FilePath $od.FileName -CertStoreLocation 'Cert:\CurrentUser\My' -Password $ss -ErrorAction Stop)[0]
             if (-not $cert.HasPrivateKey) { throw 'в файле нет закрытого ключа' }
-            $win.Close(); Invoke-SignSyswell $cert $false
+            $win.Close(); Invoke-SignSupernova $cert $false
         } catch { Show-Msg ('Не удалось использовать сертификат: ' + $_.Exception.Message) '' 'Warning' }
     })
     [void]$win.ShowDialog()
@@ -12928,40 +15080,164 @@ function Get-TrayCmd {
     return ('conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '" -Tray')
 }
 function Switch-Tray {
-    $on = $null; try { $on = (Get-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch {}
+    $on = $null; try { $on = (Get-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch {}
     if ($on) {
-        Remove-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction SilentlyContinue
+        Remove-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction SilentlyContinue
         Show-Verdict 'info' 'Слежение в фоне выключено. Значок у часов исчезнет после перезагрузки (или закройте его через правый клик: «Выход»).' ''
         return
     }
-    Set-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -Value (Get-TrayCmd)
+    Set-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -Value (Get-TrayCmd)
     if ($script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) { Start-Process -FilePath $script:ExePath -ArgumentList '--tray' }
     else { Start-Process -FilePath 'conhost.exe' -ArgumentList ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '" -Tray') }
-    Show-Verdict 'ok' 'Значок Syswell у часов включён и будет запускаться вместе с Windows. Он тихо следит за местом на диске, состоянием дисков, памятью и перегревом и предупредит, если что-то не так.' ''
+    Show-Verdict 'ok' 'Значок Supernova у часов включён и будет запускаться вместе с Windows. Он тихо следит за местом на диске, состоянием дисков, памятью и перегревом и предупредит, если что-то не так.' ''
 }
 $script:UI.BtnTray.Add_Click({ Switch-Tray })
 
 # ------------------------------------------------------------------------------------
 #  Установка на этот ПК и автообновление
 # ------------------------------------------------------------------------------------
-$script:InstDir = Join-Path $env:LOCALAPPDATA 'Programs\Syswell'
-$script:UninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Syswell'
+$script:InstDir = Join-Path $env:LOCALAPPDATA 'Programs\Supernova'
+$script:UninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Supernova'
 function New-Shortcut([string]$lnk, [string]$target, [string]$arguments = '') {
     $sh = New-Object -ComObject WScript.Shell
-    $l = $sh.CreateShortcut($lnk); $l.TargetPath = $target; $l.Arguments = $arguments; $l.WorkingDirectory = (Split-Path $target); $l.IconLocation = $target + ',0'; $l.Description = 'Syswell'; $l.Save()
+    $l = $sh.CreateShortcut($lnk); $l.TargetPath = $target; $l.Arguments = $arguments; $l.WorkingDirectory = (Split-Path $target); $l.IconLocation = $target + ',0'; $l.Description = 'Supernova'; $l.Save()
+}
+# ------------------------------------------------------------------------------------
+#  Переезд со старого имени Syswell на Supernova (один раз, через несколько секунд после запуска):
+#  ярлыки, значок у часов, задания планировщика и запись «Удаление программ» получают новое имя.
+#  Если программа была установлена в ...\Programs\Syswell, её копия ставится в ...\Programs\Supernova,
+#  а старая папка удаляется при следующем запуске уже новой копии.
+# ------------------------------------------------------------------------------------
+function Invoke-RenameMigration {
+    $mark = Join-Path $env:SUPERNOVA_ROOT 'Supernova\renamed.txt'
+    $oldInst = Join-Path $env:LOCALAPPDATA 'Programs\Syswell'
+    # Старая папка установки: удаляем, когда запущена уже не она.
+    if ((Test-Path -LiteralPath $oldInst) -and -not ($script:ExePath -and $script:ExePath.StartsWith($oldInst, [StringComparison]::OrdinalIgnoreCase))) {
+        if (Test-Path -LiteralPath (Join-Path $script:InstDir 'Supernova.exe')) { Remove-Item -LiteralPath $oldInst -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    if (Test-Path -LiteralPath $mark) { return }
+    $log = New-Object System.Collections.ArrayList
+    $exe = $script:ExePath
+    try {
+        # 1. Установленная копия в старой папке -> новая папка.
+        if ($exe -and $exe.StartsWith($oldInst, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $exe)) {
+            [void](New-Item -ItemType Directory -Force -Path $script:InstDir)
+            $dst = Join-Path $script:InstDir 'Supernova.exe'
+            Copy-Item -LiteralPath $exe -Destination $dst -Force
+            $exe = $dst; [void]$log.Add('программа: ' + $dst)
+            if (Test-Path -LiteralPath $script:UninstKey) { } else {
+                [void](New-Item -Path $script:UninstKey -Force)
+                foreach ($kv in @(@('DisplayName', 'Supernova'), @('DisplayVersion', $script:AppVersion), @('Publisher', 'Supernova'), @('DisplayIcon', $dst), @('InstallLocation', $script:InstDir), @('UninstallString', ('"' + $dst + '" --uninstall')))) { Set-ItemProperty -Path $script:UninstKey -Name $kv[0] -Value $kv[1] }
+                Set-ItemProperty -Path $script:UninstKey -Name 'NoModify' -Value 1 -Type DWord; Set-ItemProperty -Path $script:UninstKey -Name 'NoRepair' -Value 1 -Type DWord
+            }
+        }
+        # 2. Запись «Удаление программ» со старым именем.
+        $oldUn = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Syswell'
+        if (Test-Path -LiteralPath $oldUn) {
+            if (-not (Test-Path -LiteralPath $script:UninstKey)) {
+                [void](New-Item -Path $script:UninstKey -Force)
+                $o = Get-ItemProperty -LiteralPath $oldUn
+                foreach ($pn in 'DisplayVersion', 'DisplayIcon', 'InstallLocation', 'UninstallString', 'NoModify', 'NoRepair') { if ($null -ne $o.$pn) { Set-ItemProperty -Path $script:UninstKey -Name $pn -Value $o.$pn } }
+                Set-ItemProperty -Path $script:UninstKey -Name 'DisplayName' -Value 'Supernova'; Set-ItemProperty -Path $script:UninstKey -Name 'Publisher' -Value 'Supernova'
+                if ($exe) { Set-ItemProperty -Path $script:UninstKey -Name 'DisplayIcon' -Value $exe; Set-ItemProperty -Path $script:UninstKey -Name 'UninstallString' -Value ('"' + $exe + '" --uninstall') }
+            }
+            Remove-Item -LiteralPath $oldUn -Recurse -Force -ErrorAction SilentlyContinue; [void]$log.Add('удаление программ')
+        }
+        # 3. Ярлыки.
+        foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) {
+            if (-not $dir) { continue }
+            $ol = Join-Path $dir 'Syswell.lnk'
+            if (-not (Test-Path -LiteralPath $ol)) { continue }
+            try {
+                $sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($ol)
+                $tgt = [string]$l.TargetPath
+                if ($exe -and ($tgt -eq $script:ExePath -or $tgt -like '*\Syswell\Syswell.exe')) { $tgt = $exe }
+                New-Shortcut (Join-Path $dir 'Supernova.lnk') $tgt ([string]$l.Arguments)
+                Remove-Item -LiteralPath $ol -Force -ErrorAction Stop; [void]$log.Add('ярлык ' + $dir)
+            } catch {}
+        }
+        # 4. Значок у часов.
+        $tr = $null; try { $tr = (Get-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch {}
+        if ($tr) {
+            if ($exe) { $tr = '"' + $exe + '" --tray' }
+            Set-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -Value $tr
+            Remove-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction SilentlyContinue; [void]$log.Add('значок у часов')
+        }
+        # 5. Задания планировщика (еженедельная проверка, сеть).
+        foreach ($pair in @(@('Syswell weekly check', 'Supernova weekly check'), @('Syswell network', 'Supernova network'))) {
+            try {
+                $xml = Export-ScheduledTask -TaskName $pair[0] -ErrorAction Stop
+                if ($exe -and $script:ExePath) { $xml = $xml.Replace($script:ExePath, $exe) }
+                [void](Register-ScheduledTask -TaskName $pair[1] -Xml $xml -Force -ErrorAction Stop)
+                Unregister-ScheduledTask -TaskName $pair[0] -Confirm:$false -ErrorAction SilentlyContinue; [void]$log.Add('задание ' + $pair[1])
+            } catch {}
+        }
+    } catch { [void]$log.Add('ошибка: ' + $_.Exception.Message) }
+    try { [System.IO.File]::WriteAllText($mark, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + ($log -join '; ')) } catch {}
+    if ($log.Count) { try { Append-Log ('Переход на новое имя Supernova: ' + ($log -join ', ') + '.') } catch {} }
+}
+# Установка «для всех пользователей» старым установщиком (Program Files\Syswell): ярлыки в «Пуске» и на общем рабочем столе,
+# «Удаление программ» и значок у часов в HKLM. Менять их можно только с правами администратора.
+$script:RenamePcScript = @'
+$sh = New-Object -ComObject WScript.Shell
+foreach ($d in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) {
+    if (-not $d) { continue }
+    $ol = Join-Path $d 'Syswell.lnk'
+    if (-not (Test-Path -LiteralPath $ol)) { continue }
+    try {
+        $l = $sh.CreateShortcut($ol); $n = $sh.CreateShortcut((Join-Path $d 'Supernova.lnk'))
+        $n.TargetPath = $l.TargetPath; $n.Arguments = $l.Arguments; $n.WorkingDirectory = $l.WorkingDirectory
+        $n.IconLocation = [string]$l.TargetPath + ',0'; $n.Description = 'Supernova: проверка и исправление Windows'; $n.Save()
+        Remove-Item -LiteralPath $ol -Force
+    } catch {}
+}
+$k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Syswell'
+if (Test-Path -LiteralPath $k) { Set-ItemProperty -LiteralPath $k -Name 'DisplayName' -Value 'Supernova'; Set-ItemProperty -LiteralPath $k -Name 'Publisher' -Value 'Supernova' }
+$r = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+try { $v = (Get-ItemProperty -LiteralPath $r -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray'; Set-ItemProperty -LiteralPath $r -Name 'Supernova tray' -Value $v; Remove-ItemProperty -LiteralPath $r -Name 'Syswell tray' } catch {}
+'@
+function Test-OldPcInstall {
+    foreach ($d in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'Syswell.lnk'))) { return $true } }
+    try { if ((Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Syswell' -ErrorAction Stop).DisplayName -eq 'Syswell') { return $true } } catch {}
+    try { if ($null -ne (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Syswell tray' -ErrorAction Stop)) { return $true } } catch {}
+    return $false
+}
+function Invoke-RenamePcMigration {
+    if (-not (Test-OldPcInstall)) { return }
+    if ($script:IsAdmin) {
+        try { & ([scriptblock]::Create($script:RenamePcScript)); Append-Log 'Переход на новое имя Supernova: ярлыки для всех пользователей и «Удаление программ».' } catch {}
+        return
+    }
+    # Без прав администратора спрашиваем один раз; если отказались, сделаем при запуске от администратора.
+    if ((Get-Cfg)['RenamePcAsked']) { return }
+    Set-CfgValue 'RenamePcAsked' $true
+    $q = (T 'В меню «Пуск» Supernova ещё называется Syswell. Переименовать ярлыки? Windows попросит разрешение.')
+    if ((Show-SwDialog $script:Window $q (T 'Новое имя Supernova') 'YesNo' 'Question') -ne 'Yes') { return }
+    try {
+        $enc = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script:RenamePcScript))
+        $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', $enc) -Verb RunAs -WindowStyle Hidden -PassThru
+        if ($pr) { [void]$pr.WaitForExit(20000) }
+        if (-not (Test-OldPcInstall)) { Append-Log 'Переход на новое имя Supernova: ярлыки для всех пользователей и «Удаление программ».' }
+    } catch {}
+}
+if (-not $Shot -and -not $SelfTest) {
+    $script:RenameTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:RenameTimer.Interval = [TimeSpan]::FromSeconds(6)
+    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); if (-not $script:Portable) { try { Invoke-RenameMigration } catch {}; try { Invoke-RenamePcMigration } catch {} }; try { Test-BootImproved } catch {} })
+    $script:RenameTimer.Start()
 }
 function Install-Self {
-    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Установка возможна, только когда Syswell запущен через Syswell.exe.' '' 'Information'; return }
+    if (-not $script:ExePath -or -not (Test-Path -LiteralPath $script:ExePath)) { Show-Msg 'Установка возможна, только когда Supernova запущена через Supernova.exe.' '' 'Information'; return }
     [void](New-Item -ItemType Directory -Force -Path $script:InstDir)
-    $dst = Join-Path $script:InstDir 'Syswell.exe'
+    $dst = Join-Path $script:InstDir 'Supernova.exe'
     if ($script:ExePath -ne $dst) { Copy-Item -LiteralPath $script:ExePath -Destination $dst -Force }
-    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Syswell.lnk') $dst
-    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Syswell.lnk') $dst
+    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Supernova.lnk') $dst
+    New-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Supernova.lnk') $dst
     [void](New-Item -Path $script:UninstKey -Force)
-    foreach ($kv in @(@('DisplayName', 'Syswell'), @('DisplayVersion', $script:AppVersion), @('Publisher', 'Syswell'), @('DisplayIcon', $dst), @('InstallLocation', $script:InstDir), @('UninstallString', ('"' + $dst + '" --uninstall')))) { Set-ItemProperty -Path $script:UninstKey -Name $kv[0] -Value $kv[1] }
+    foreach ($kv in @(@('DisplayName', 'Supernova'), @('DisplayVersion', $script:AppVersion), @('Publisher', 'Supernova'), @('DisplayIcon', $dst), @('InstallLocation', $script:InstDir), @('UninstallString', ('"' + $dst + '" --uninstall')))) { Set-ItemProperty -Path $script:UninstKey -Name $kv[0] -Value $kv[1] }
     Set-ItemProperty -Path $script:UninstKey -Name 'NoModify' -Value 1 -Type DWord; Set-ItemProperty -Path $script:UninstKey -Name 'NoRepair' -Value 1 -Type DWord
     $c = Get-Cfg; $c['AutoUpdate'] = $true; Save-Cfg $c
-    Show-Msg ('Syswell установлен: ' + $script:InstDir + "`r`n`r`nЯрлыки добавлены на рабочий стол и в меню «Пуск». Удалить программу можно в «Параметры > Приложения» как обычную программу.`r`n`r`nАвтообновление включено: при запуске Syswell проверит новую версию и обновится сам (когда у программы есть страница обновлений).") 'Установка'
+    Show-Msg ('Supernova установлена: ' + $script:InstDir + "`r`n`r`nЯрлыки добавлены на рабочий стол и в меню «Пуск». Удалить программу можно в «Параметры > Приложения» как обычную программу.`r`n`r`nАвтообновление включено: при запуске Supernova проверит новую версию и обновится сам (когда у программы есть страница обновлений).") 'Установка'
     if ($script:ExePath -ne $dst) { Start-Process -FilePath $dst; $script:Window.Close() }
 }
 function Get-UpdateUrl { $u = [string](Get-Cfg)['UpdateUrl']; if ($u) { return $u }; return $script:UpdateUrl }
@@ -12969,9 +15245,9 @@ function Show-InstallDialog {
     $c = Get-Cfg
     $win = New-DarkWindow 'установка и обновления' 600 400
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
-    [void]$sp.Children.Add((New-Tb 'Установка Syswell на этот ПК' 18 '#3DDC84' $true))
-    $inst = Test-Path -LiteralPath (Join-Path $script:InstDir 'Syswell.exe')
-    $t = New-Tb ($(if ($inst) { 'Syswell уже установлен в ' + $script:InstDir + '. Повторная установка обновит его до этой версии.' } else { 'Программа будет скопирована в ' + $script:InstDir + ', появятся ярлыки на рабочем столе и в меню «Пуск», а удалить её можно будет как обычную программу. Права администратора не нужны.' })) 13 '#8C9A93'
+    [void]$sp.Children.Add((New-Tb 'Установка Supernova на этот ПК' 18 '#3DDC84' $true))
+    $inst = Test-Path -LiteralPath (Join-Path $script:InstDir 'Supernova.exe')
+    $t = New-Tb ($(if ($inst) { 'Supernova уже установлен в ' + $script:InstDir + '. Повторная установка обновит его до этой версии.' } else { 'Программа будет скопирована в ' + $script:InstDir + ', появятся ярлыки на рабочем столе и в меню «Пуск», а удалить её можно будет как обычную программу. Права администратора не нужны.' })) 13 '#8C9A93'
     $t.Margin = '0,8,0,12'; [void]$sp.Children.Add($t)
     $bI = New-DlgButton 'Установить' 'BtnGreen'; $bI.Margin = '0,0,0,16'; $bI.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($bI)
     [void]$sp.Children.Add((New-Tb 'Адрес файла с описанием новой версии (version.json на GitHub или любом сайте):' 13))
@@ -12989,31 +15265,31 @@ $script:UI.BtnInstallSelf.Add_Click({ try { Show-InstallDialog } catch { Show-Ms
 #  Восстановление при загрузке: меню для WinRE / WinPE (когда Windows не запускается)
 # ------------------------------------------------------------------------------------
 $script:RecoveryHowTo = @'
-SYSWELL: ВОССТАНОВЛЕНИЕ, КОГДА WINDOWS НЕ ЗАПУСКАЕТСЯ
+SUPERNOVA: ВОССТАНОВЛЕНИЕ, КОГДА WINDOWS НЕ ЗАПУСКАЕТСЯ
 
 Меню recovery.cmd работает без Windows: в среде восстановления Windows (WinRE),
-с установочной флешки Windows и с загрузочной флешки Syswell (WinPE).
+с установочной флешки Windows и с загрузочной флешки Supernova (WinPE).
 
 ВАРИАНТ 1. Установочная флешка Windows (самый простой)
   1. Загрузите сломанный ПК с установочной флешки Windows 10/11
      (при включении F12, F11, F8 или Esc - выбрать флешку).
   2. На первом экране нажмите Shift+F10 - откроется командная строка.
-  3. Найдите флешку и запустите меню, например:  D:\Syswell\recovery.cmd
+  3. Найдите флешку и запустите меню, например:  D:\Supernova\recovery.cmd
      (если не D:, попробуйте E:, F: ... или введите: wmic logicaldisk get name,volumename).
 
 ВАРИАНТ 2. Среда восстановления самой Windows
   1. Три раза подряд прервите загрузку Windows кнопкой питания, или в Windows:
-     Syswell Pro - «Восстановление при загрузке» - «Перезагрузить в среду восстановления».
+     Supernova Pro - «Восстановление при загрузке» - «Перезагрузить в среду восстановления».
   2. «Поиск и устранение неисправностей» - «Дополнительные параметры» - «Командная строка».
-  3. Запустите: C:\Syswell\recovery.cmd  (в этой среде диск Windows часто называется D:,
-     тогда D:\Syswell\recovery.cmd) или с флешки, как в варианте 1.
+  3. Запустите: C:\Supernova\recovery.cmd  (в этой среде диск Windows часто называется D:,
+     тогда D:\Supernova\recovery.cmd) или с флешки, как в варианте 1.
 
-ВАРИАНТ 3. Загрузочный Syswell Recovery (ISO для Ventoy или флешка) - рекомендуется
+ВАРИАНТ 3. Загрузочный Supernova Recovery (ISO для Ventoy или флешка) - рекомендуется
   1. На исправном ПК запустите make_usb.cmd от имени администратора и выберите 1 (ISO).
      Если Windows ADK нет, он установится сам (нужен интернет, около 4 ГБ).
-  2. Через 10-20 минут на рабочем столе появится Syswell_Recovery.iso.
+  2. Через 10-20 минут на рабочем столе появится Supernova_Recovery.iso.
      Скопируйте его на флешку Ventoy (или запишите через Rufus).
-  3. Загрузите сломанный ПК с флешки: сразу откроется окно Syswell Recovery
+  3. Загрузите сломанный ПК с флешки: сразу откроется окно Supernova Recovery
      с кнопкой «Починить автоматически». Внизу окна выберите, куда сохранять журнал
      и спасённые файлы (по умолчанию на флешку).
 
@@ -13024,7 +15300,7 @@ SYSWELL: ВОССТАНОВЛЕНИЕ, КОГДА WINDOWS НЕ ЗАПУСКАЕ�
   4 Системные файлы (sfc offline)       9 Спасти личные файлы на флешку
   5 Компоненты Windows (dism offline)   R Полный ремонт: 2, 3, 4, 5
 
-Журнал сохраняется рядом с recovery.cmd: Syswell_recovery_log.txt.
+Журнал сохраняется рядом с recovery.cmd: Supernova_recovery_log.txt.
 '@
 function Write-RecoveryFiles([string]$dir, [bool]$withMaker) {
     [void](New-Item -ItemType Directory -Force -Path $dir)
@@ -13039,23 +15315,23 @@ function Show-RecoveryDialog {
     $win = New-DarkWindow 'восстановление при загрузке' 640 520
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb 'Когда Windows не запускается' 18 '#3DDC84' $true))
-    $t = New-Tb 'Меню восстановления Syswell работает без Windows: чинит загрузчик, проверяет диск и системные файлы (SFC и DISM без запуска Windows), отменяет зависшие обновления, включает безопасный режим и спасает файлы на флешку. Подготовьте его заранее, пока ПК исправен.' 13 '#8C9A93'
+    $t = New-Tb 'Меню восстановления Supernova работает без Windows: чинит загрузчик, проверяет диск и системные файлы (SFC и DISM без запуска Windows), отменяет зависшие обновления, включает безопасный режим и спасает файлы на флешку. Подготовьте его заранее, пока ПК исправен.' 13 '#8C9A93'
     $t.Margin = '0,8,0,14'; [void]$sp.Children.Add($t)
     $b1 = New-DlgButton 'Записать меню на флешку' 'BtnGreen'; $b1.Margin = '0,0,0,4'; $b1.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b1)
-    $t1 = New-Tb 'Подойдёт любая флешка, лучше установочная флешка Windows 10/11: загрузитесь с неё, нажмите Shift+F10 и запустите Syswell\recovery.cmd.' 12 '#8C9A93'; $t1.Margin = '0,0,0,14'; [void]$sp.Children.Add($t1)
-    $b2 = New-DlgButton 'Создать Syswell Recovery (ISO или флешка)'; $b2.Margin = '0,0,0,4'; $b2.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b2)
-    $t2 = New-Tb 'Свой загрузочный Syswell: окно восстановления открывается само. Файл Syswell_Recovery.iso для Ventoy или запись на флешку. Нужный Windows ADK от Microsoft ставится сам, сборка 10-20 минут.' 12 '#8C9A93'; $t2.Margin = '0,0,0,14'; [void]$sp.Children.Add($t2)
+    $t1 = New-Tb 'Подойдёт любая флешка, лучше установочная флешка Windows 10/11: загрузитесь с неё, нажмите Shift+F10 и запустите Supernova\recovery.cmd.' 12 '#8C9A93'; $t1.Margin = '0,0,0,14'; [void]$sp.Children.Add($t1)
+    $b2 = New-DlgButton 'Создать Supernova Recovery (ISO или флешка)'; $b2.Margin = '0,0,0,4'; $b2.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b2)
+    $t2 = New-Tb 'Свой загрузочный Supernova: окно восстановления открывается само. Файл Supernova_Recovery.iso для Ventoy или запись на флешку. Нужный Windows ADK от Microsoft ставится сам, сборка 10-20 минут.' 12 '#8C9A93'; $t2.Margin = '0,0,0,14'; [void]$sp.Children.Add($t2)
     $b3 = New-DlgButton 'Перезагрузить в среду восстановления'; $b3.Margin = '0,0,0,4'; $b3.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b3)
-    $t3 = New-Tb 'Меню будет скопировано в C:\Syswell. После перезагрузки: «Поиск и устранение неисправностей» - «Дополнительные параметры» - «Командная строка», затем C:\Syswell\recovery.cmd (или D:\Syswell\recovery.cmd).' 12 '#8C9A93'; $t3.Margin = '0,0,0,8'; [void]$sp.Children.Add($t3)
+    $t3 = New-Tb 'Меню будет скопировано в C:\Supernova. После перезагрузки: «Поиск и устранение неисправностей» - «Дополнительные параметры» - «Командная строка», затем C:\Supernova\recovery.cmd (или D:\Supernova\recovery.cmd).' 12 '#8C9A93'; $t3.Margin = '0,0,0,8'; [void]$sp.Children.Add($t3)
     $win.Content = $sp
     $b1.Add_Click({
         $fb = New-Object System.Windows.Forms.FolderBrowserDialog
-        $fb.Description = 'Выберите флешку. Меню будет записано в папку Syswell на ней, остальные файлы не затрагиваются.'
+        $fb.Description = 'Выберите флешку. Меню будет записано в папку Supernova на ней, остальные файлы не затрагиваются.'
         try { $rem = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2' -ErrorAction Stop); if ($rem.Count -gt 0) { $fb.SelectedPath = $rem[0].DeviceID + '\' } } catch {}
         if ($fb.ShowDialog() -ne 'OK') { return }
         $root = [System.IO.Path]::GetPathRoot($fb.SelectedPath)
         try {
-            $d = Join-Path $root 'Syswell'
+            $d = Join-Path $root 'Supernova'
             Write-RecoveryFiles $d $true
             $win.Close()
             Show-Verdict 'ok' ('Меню восстановления записано: ' + $d) 'Как пользоваться - в файле «КАК ПОЛЬЗОВАТЬСЯ.txt» рядом.'
@@ -13064,7 +15340,7 @@ function Show-RecoveryDialog {
     })
     $b2.Add_Click({
         try {
-            $d = Join-Path $env:LOCALAPPDATA 'Syswell\recovery'
+            $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\recovery'
             Write-RecoveryFiles $d $true
             Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c "' + (Join-Path $d 'make_usb.cmd') + '"') -Verb RunAs
             $win.Close()
@@ -13074,10 +15350,10 @@ function Show-RecoveryDialog {
         if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
         if (-not (Confirm-Msg 'Перезагрузить компьютер в среду восстановления Windows? Сохраните открытые документы.')) { return }
         try {
-            Write-RecoveryFiles (Join-Path $env:SystemDrive 'Syswell') $false
+            Write-RecoveryFiles (Join-Path $env:SystemDrive 'Supernova') $false
             $o = & reagentc.exe /boottore 2>&1
             if ($LASTEXITCODE -ne 0) { Show-Msg ('Среда восстановления Windows выключена или повреждена (reagentc: ' + (($o | Out-String).Trim()) + '). Используйте флешку.') '' 'Warning'; return }
-            & shutdown.exe /r /t 5 /c 'Syswell: перезагрузка в среду восстановления'
+            & shutdown.exe /r /t 5 /c 'Supernova: перезагрузка в среду восстановления'
             $win.Close()
         } catch { Show-Msg ('Ошибка: ' + $_.Exception.Message) '' 'Warning' }
     })
@@ -13090,12 +15366,12 @@ function Start-AutoUpdate {
     if (-not $u -or $c['AutoUpdate'] -eq $false -or -not $script:ExePath) { return }
     $last = [string]$c['LastUpdateCheck']; if ($last -eq (Get-Date).ToString('yyyy-MM-dd')) { return }
     Set-CfgValue 'LastUpdateCheck' (Get-Date).ToString('yyyy-MM-dd')
-    [void](Start-WorkJob -Title 'Проверка обновлений Syswell' -Steps @( (S-Fn 'Invoke-SelfUpdate' @($u, $script:AppVersion, $script:ExePath)) ) -ActionId 'self-update' -NoRestore $true -SkipVerdict $true -OnDone {
+    [void](Start-WorkJob -Title 'Проверка обновлений Supernova' -Steps @( (S-Fn 'Invoke-SelfUpdate' @($u, $script:AppVersion, $script:ExePath)) ) -ActionId 'self-update' -NoRestore $true -SkipVerdict $true -OnDone {
         param($t, $x)
         $d = @(Get-JobData 'UPDATED')
         if ($d.Count -gt 0) {
             $p = $d[0].Split('|')
-            $r = (Show-SwDialog $script:Window (('Syswell обновлён до версии ' + $p[1] + '. Перезапустить программу сейчас?')) $script:AppTitle 'YesNo' 'Question')
+            $r = (Show-SwDialog $script:Window (('Supernova обновлена до версии ' + $p[1] + '. Перезапустить программу сейчас?')) $script:AppTitle 'YesNo' 'Question')
             if ($r -eq 'Yes') { Start-Process -FilePath $script:ExePath; $script:Window.Close() }
         }
     })
@@ -13130,7 +15406,7 @@ function Show-TelegramDialog {
     $win = New-DarkWindow 'отчёты в Telegram' 600 830
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb 'Отчёты в Telegram' 18 '#3DDC84' $true))
-    $help = New-Tb ('Syswell будет присылать вам в Telegram оценку компьютера после еженедельной проверки и итоги обслуживания сети.' + "`n`n" +
+    $help = New-Tb ('Supernova будет присылать вам в Telegram оценку компьютера после еженедельной проверки и итоги обслуживания сети.' + "`n`n" +
         '1. В Telegram найдите бота @BotFather, отправьте ему /newbot и придумайте имя. Он пришлёт токен (длинная строка с двоеточием).' + "`n" +
         '2. Вставьте токен ниже и напишите своему новому боту любое сообщение, например «привет».' + "`n" +
         '3. Нажмите «Найти мой chat id», затем «Отправить проверку».') 13 '#8C9A93'
@@ -13145,7 +15421,7 @@ function Show-TelegramDialog {
     $pinSt = 'не задан'; if (Test-BotPinSet) { $pinSt = 'задан, оставьте поле пустым, чтобы не менять' }
     [void]$sp.Children.Add((New-Tb ('PIN-код для опасных команд (перезагрузка, выключение, обслуживание, сообщения), 4-8 цифр: ' + $pinSt) 12 '#8C9A93'))
     $pbPin = New-Object System.Windows.Controls.PasswordBox; $pbPin.Margin = '0,4,0,6'; $pbPin.MaxLength = 8; [void]$sp.Children.Add($pbPin)
-    $bst = 'Бот выключен.'; if ($script:Bot.Run) { $bst = 'Бот работает, пока открыт Syswell на этом ПК. Напишите боту «помощь».'; if ($script:Bot.Err) { $bst = 'Бот: ошибка связи с Telegram: ' + $script:Bot.Err } }
+    $bst = 'Бот выключен.'; if ($script:Bot.Run) { $bst = 'Бот работает, пока открыт Supernova на этом ПК. Напишите боту «помощь».'; if ($script:Bot.Err) { $bst = 'Бот: ошибка связи с Telegram: ' + $script:Bot.Err } }
     $tbBotSt = New-Tb $bst 12 '#8C9A93'; $tbBotSt.Margin = '0,0,0,8'; [void]$sp.Children.Add($tbBotSt)
     $st = New-Tb '' 13 '#E6EFEA'; $st.Margin = '0,4,0,12'; [void]$sp.Children.Add($st)
     $wp = New-Object System.Windows.Controls.WrapPanel
@@ -13172,7 +15448,7 @@ function Show-TelegramDialog {
     $bTest.Add_Click({
         & $tls
         try {
-            [void](Invoke-RestMethod -Uri ('https://api.telegram.org/bot' + $tbTok.Text.Trim() + '/sendMessage') -Method Post -Body @{ chat_id = $tbChat.Text.Trim(); text = ('Syswell на ' + $env:COMPUTERNAME + ': проверка связи прошла успешно.') } -TimeoutSec 15)
+            [void](Invoke-RestMethod -Uri ('https://api.telegram.org/bot' + $tbTok.Text.Trim() + '/sendMessage') -Method Post -Body @{ chat_id = $tbChat.Text.Trim(); text = ('Supernova на ' + $env:COMPUTERNAME + ': проверка связи прошла успешно.') } -TimeoutSec 15)
             $st.Text = 'Сообщение отправлено. Если оно пришло, нажмите «Сохранить».'
         } catch { $st.Text = 'Не удалось отправить: ' + $_.Exception.Message }
     })
@@ -13197,8 +15473,9 @@ function Show-TelegramDialog {
 # ------------------------------------------------------------------------------------
 #  Тема и язык
 # ------------------------------------------------------------------------------------
-function Restart-Self {
+function Restart-Self([string]$Then = '') {
     $argLine = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '"'
+    if ($Then -match '^[a-z0-9:-]+$') { $argLine += ' -Then ' + $Then }
     if ($script:ExePath) { $argLine += ' -ExePath "' + $script:ExePath + '"' }
     if ($script:Mode -eq 'pro') { $argLine += ' -StartPro' }
     Start-Process -FilePath 'conhost.exe' -ArgumentList $argLine
@@ -13224,7 +15501,7 @@ function Show-ThemeDialog {
     $chBig = New-Object System.Windows.Controls.CheckBox; $chBig.Content = 'Крупный шрифт / Ірі қаріп / Large text'; $chBig.Margin = '0,14,0,4'; $chBig.Foreground = Br '#E6EFEA'; $chBig.IsChecked = [bool]$cc0['BigFont']; [void]$sp.Children.Add($chBig)
     $chVoice = New-Object System.Windows.Controls.CheckBox; $chVoice.Content = 'Озвучивать результаты / Нәтижелерді дауыспен айту / Read results aloud'; $chVoice.Margin = '0,4,0,4'; $chVoice.Foreground = Br '#E6EFEA'; $chVoice.IsChecked = [bool]$cc0['Voice']; [void]$sp.Children.Add($chVoice)
     $chAnim = New-Object System.Windows.Controls.CheckBox; $chAnim.Content = 'Анимация «паутина» / «Өрмек» анимациясы / Web animation'; $chAnim.Margin = '0,4,0,4'; $chAnim.Foreground = Br '#E6EFEA'; $chAnim.IsChecked = ($cc0['Anim'] -ne $false); $chAnim.ToolTip = 'Выключите на слабом компьютере: журнал будет обычным текстом.'; [void]$sp.Children.Add($chAnim)
-    $trayOn = $false; try { $trayOn = [bool](Get-ItemProperty -Path $script:RunKey -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray' } catch {}
+    $trayOn = $false; try { $trayOn = [bool](Get-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch {}
     $chWarn = New-Object System.Windows.Controls.CheckBox; $chWarn.Content = (T 'Предупреждать заранее: диск портится, кончается место, перегрев (значок у часов)'); $chWarn.Margin = '0,4,0,4'; $chWarn.Foreground = Br '#E6EFEA'; $chWarn.IsChecked = $trayOn; [void]$sp.Children.Add($chWarn)
     $chTg = New-Object System.Windows.Controls.CheckBox; $chTg.Content = (T 'Дублировать такие предупреждения в Telegram (если он настроен)'); $chTg.Margin = '22,0,0,4'; $chTg.Foreground = Br '#E6EFEA'; $chTg.IsChecked = ($cc0['TrayTg'] -ne $false); [void]$sp.Children.Add($chTg)
     $note = New-Tb 'Переводятся меню, плитки, кнопки, заголовки и список действий. Подробный журнал команд остаётся как есть.' 12 '#8C9A93'; $note.Margin = '0,12,0,12'; [void]$sp.Children.Add($note)
@@ -13290,7 +15567,7 @@ function Show-EdsDialog {
         $col = '#3DDC84'; if ($left -le 30) { $col = '#F5A524' }; if ($left -lt 0) { $col = '#F87171' }
         $l = New-Tb ($e.Name + ': ' + (T 'действует до') + ' ' + $e.Until.ToString('dd.MM.yyyy') + ' (' + $left + ' ' + (T 'дн.') + ')') 13 $col; $l.Margin = '0,6,0,0'; [void]$sp.Children.Add($l)
     }
-    $t3 = New-Tb (T 'Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Syswell предупредит за 30 дней значком у часов и при проверке.') 13 '#8C9A93'
+    $t3 = New-Tb (T 'Файл ключа (.p12) защищён паролем, поэтому его срок нельзя узнать без вас. Посмотрите дату «действует до» в NCALayer или на pki.gov.kz и введите её один раз: Supernova предупредит за 30 дней значком у часов и при проверке.') 13 '#8C9A93'
     $t3.Margin = '0,8,0,6'; [void]$sp.Children.Add($t3)
     $c0 = Get-Cfg
     $row = New-Object System.Windows.Controls.WrapPanel
@@ -13390,7 +15667,7 @@ try {
     # Пользователь видит, что экран сняли.
     if (-not $quiet) { try {
         $ni = New-Object System.Windows.Forms.NotifyIcon; $ni.Icon = [System.Drawing.SystemIcons]::Information; $ni.Visible = $true
-        $ni.ShowBalloonTip(5000, 'Syswell', 'Администратор сделал снимок экрана этого компьютера.', 'Info'); Start-Sleep -Seconds 6; $ni.Dispose()
+        $ni.ShowBalloonTip(5000, 'Supernova', 'Администратор сделал снимок экрана этого компьютера.', 'Info'); Start-Sleep -Seconds 6; $ni.Dispose()
     } catch {} }
     $f
 } catch {
@@ -13413,23 +15690,23 @@ $script:ShotSb = {
     $share = '\\' + $ip + '\C$'
     if ($user) { $o = & net.exe use $share $pass ('/user:' + $user) 2>&1 } else { $o = & net.exe use $share 2>&1 }
     if (-not (Test-Path -LiteralPath ($share + '\Windows'))) { return ('ERR|Нет доступа к ПК: ' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $rd = $share + '\ProgramData\Syswell\shot'
+    $rd = $share + '\ProgramData\Supernova\shot'
     $cred = @(); if ($user) { $cred = @('/u', $user, '/p', $pass) }
     try {
         if (Test-Path -LiteralPath $rd) { Remove-Item -Path ($rd + '\*') -Force -ErrorAction SilentlyContinue }
         [void](New-Item -ItemType Directory -Force -Path $rd -ErrorAction Stop)
         [IO.File]::WriteAllText($rd + '\user.ps1', $userPs, $utf)
         $run = @'
-$d = 'C:\ProgramData\Syswell\shot'
+$d = 'C:\ProgramData\Supernova\shot'
 & icacls.exe $d /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
 $a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $d + '\user.ps1" -dir "' + $d + '"')
 $p = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
-Register-ScheduledTask -TaskName 'Syswell shot' -Action $a -Principal $p -Settings $s -Force | Out-Null
-Start-ScheduledTask -TaskName 'Syswell shot'
+Register-ScheduledTask -TaskName 'Supernova shot' -Action $a -Principal $p -Settings $s -Force | Out-Null
+Start-ScheduledTask -TaskName 'Supernova shot'
 for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; if (@(Get-ChildItem -LiteralPath $d -Include '*.jpg', 'err_*.txt' -Recurse -ErrorAction SilentlyContinue).Count) { break } }
 Start-Sleep -Seconds 7
-Unregister-ScheduledTask -TaskName 'Syswell shot' -Confirm:$false -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName 'Supernova shot' -Confirm:$false -ErrorAction SilentlyContinue
 if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyContinue).Count) {
     $who = @(Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.UserName } | Where-Object { $_ })
     if (-not $who.Count) { [IO.File]::WriteAllText($d + '\none.txt', 'на этом ПК сейчас никто не вошёл в Windows') }
@@ -13439,10 +15716,10 @@ if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyCo
 '@
         [IO.File]::WriteAllText($rd + '\run.ps1', $run, $utf)
     } catch { [void](& net.exe use $share /delete /y 2>&1); return ('ERR|' + $_.Exception.Message) }
-    $ca = @('/create', '/s', $ip) + $cred + @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Syswell shotrun', '/tr', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Syswell\shot\run.ps1', '/rl', 'highest', '/f')
+    $ca = @('/create', '/s', $ip) + $cred + @('/ru', 'SYSTEM', '/sc', 'once', '/st', '23:59', '/tn', 'Supernova shotrun', '/tr', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Supernova\shot\run.ps1', '/rl', 'highest', '/f')
     $o = & schtasks.exe @ca 2>&1
     if ($LASTEXITCODE -ne 0) { [void](& net.exe use $share /delete /y 2>&1); return ('ERR|' + ((($o | Out-String) -replace '\s+', ' ').Trim())) }
-    $o = & schtasks.exe @(@('/run', '/s', $ip) + $cred + @('/tn', 'Syswell shotrun')) 2>&1
+    $o = & schtasks.exe @(@('/run', '/s', $ip) + $cred + @('/tn', 'Supernova shotrun')) 2>&1
     $res = 'ERR|ПК не прислал снимок за минуту'
     for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep -Seconds 1
@@ -13452,13 +15729,13 @@ if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyCo
         if (Test-Path -LiteralPath $n) { $res = 'ERR|' + [IO.File]::ReadAllText($n); break }
     }
     if ($res -like 'ERR|*') { $e = @(Get-ChildItem -LiteralPath $rd -Filter 'err_*.txt' -ErrorAction SilentlyContinue)[0]; if ($e) { $res = 'ERR|' + [IO.File]::ReadAllText($e.FullName) } }
-    [void](& schtasks.exe @(@('/delete', '/s', $ip) + $cred + @('/tn', 'Syswell shotrun', '/f')) 2>&1)
+    [void](& schtasks.exe @(@('/delete', '/s', $ip) + $cred + @('/tn', 'Supernova shotrun', '/f')) 2>&1)
     Start-Sleep -Seconds 8
     Remove-Item -LiteralPath $rd -Recurse -Force -ErrorAction SilentlyContinue
     [void](& net.exe use $share /delete /y 2>&1)
     return $res
 }
-$script:ShotDir = Join-Path $env:LOCALAPPDATA 'Syswell\shots'
+$script:ShotDir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\shots'
 $script:ShotJobs = New-Object System.Collections.ArrayList
 function Get-ShotFile([string]$ip) {
     [void](New-Item -ItemType Directory -Force -Path $script:ShotDir)
@@ -13549,18 +15826,78 @@ function Start-BotShot($p, [string]$chat) {
     if ($ip -notmatch '^\d+\.\d+\.\d+\.\d+$') { Send-BotMsg $chat 'Снимок экрана можно сделать только для одного ПК: напишите его имя или IP, например «экран ПК-05».'; return }
     Send-BotMsg $chat ('Снимаю экран ' + $p.Label + '. Это займёт до минуты.')
     $own = Get-BotOwner
-    if ($own -and $p.From -and $p.From -ne $own) { Send-BotMsg $own ('Syswell: пользователь ' + $p.From + ' сделал снимок экрана ' + $p.Label + '.') }
+    if ($own -and $p.From -and $p.From -ne $own) { Send-BotMsg $own ('Supernova: пользователь ' + $p.From + ' сделал снимок экрана ' + $p.Label + '.') }
     Start-NetShot $ip @{ Kind = 'bot'; Chat = $chat; Label = $p.Label }
 }
 
+# --- Иконка плитки в цветном квадрате со свечением (дизайн 2026); цвет выбирается по имени кнопки ---
+# Цвет иконки - по смыслу плитки (как в разметке окна): сеть розовая, безопасность фиолетовая,
+# обслуживание синее, устройства и программы бирюзовые, проверки зелёные. В настройках можно выбрать обычные.
+$script:IcoPalette = @{ green = @('#22E07A', '#1E7A4A', '#0C3520'); rose = @('#FF5FA8', '#702A52', '#3A1028'); purple = @('#B26BFF', '#4A2A7C', '#22123F'); teal = @('#2EE6B0', '#1A6B55', '#0B2E26'); blue = @('#4C8DFF', '#1E3A70', '#0D1B3A') }
+$script:IcoRules = @(
+    @('rose', 'интернет|сеть|сети|сетев|wi-?fi|dns|прокси|\bip\b|скорост|подключ|роутер|удалённ\w* (доступ|управл|помощ|рабоч|подключ)|удаленн\w* (доступ|управл|помощ|рабоч|подключ)'),
+    @('purple', 'безопас|bitlocker|эцп|egov|актива|ключ|вирус|пароль|защит|лиценз|шифр|права|резервн|восстановл|откат|отмен|копия'),
+    @('blue', 'обслуж|очист|мусор|реклам|браузер|автозагруз|реестр|обновл|удал|оптимиз|ускор|sfc|dism|исправ|ремонт|сброс|переезд|win\+r|команд|настрой|мало места'),
+    @('teal', 'устройств|драйвер|диск|ssd|hdd|принтер|печат|батаре|звук|экран|монитор|память|процессор|система\b|время работы|winget|программ|приложен|установ'),
+    @('green', 'диагност|провер|отчёт|отчет|паспорт|журнал|ошиб|справоч|сведен|оценк'))
+function Get-IcoColorKey([string]$title) {
+    $t = $title.ToLowerInvariant()
+    foreach ($r in $script:IcoRules) { if ($t -match $r[1]) { return $r[0] } }
+    return 'teal'
+}
+function New-IcoBox([string]$icon, [string]$title) {
+    $c = $script:IcoPalette[(Get-IcoColorKey $title)]
+    $bx = New-Object System.Windows.Controls.Border
+    try { $bx.Style = $script:Window.FindResource('IcoBox') } catch {}
+    $bx.Width = 48; $bx.Height = 48; $bx.VerticalAlignment = 'Center'
+    $bx.BorderBrush = Br ('#55' + $c[0].Substring(1))
+    $g = New-Object System.Windows.Media.LinearGradientBrush; $g.StartPoint = '0,0'; $g.EndPoint = '1,1'
+    [void]$g.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br $c[1]).Color), 0))
+    [void]$g.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br $c[2]).Color), 1))
+    $bx.Background = $g
+    $fx = New-Object System.Windows.Media.Effects.DropShadowEffect; $fx.Color = (Br $c[0]).Color; $fx.BlurRadius = 20; $fx.ShadowDepth = 0; $fx.Opacity = 0.4; $bx.Effect = $fx
+    $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = $icon
+    try { $tb.Style = $script:Window.FindResource('Ico') } catch {}
+    $tb.FontSize = 21; $tb.Foreground = Br $c[0]
+    $bx.Child = $tb
+    if ($script:IconsPlain) { Set-IcoBoxPlain $bx $true }
+    return $bx
+}
+# Обычные значки: один цвет без свечения. Цветной вид запоминается и возвращается без перезапуска.
+$script:IcoOrig = @{}
+function Set-IcoBoxPlain($bx, [bool]$plain) {
+    if ($script:HighContrast -or -not ($bx -is [System.Windows.Controls.Border])) { return }
+    $tb = $bx.Child
+    if ($plain) {
+        if (-not $script:IcoOrig.ContainsKey($bx)) { $script:IcoOrig[$bx] = @($bx.Background, $bx.BorderBrush, $bx.Effect, $tb.Foreground) }
+        $l = ($script:Theme -eq 'light')
+        $bx.Background = $script:BC.ConvertFromString($(if ($l) { '#B3FFFFFF' } else { '#14FFFFFF' }))
+        $bx.BorderBrush = $script:BC.ConvertFromString($(if ($l) { '#1F000000' } else { '#2EFFFFFF' }))
+        $tb.Foreground = $script:BC.ConvertFromString($(if ($l) { '#2A3631' } else { '#DCE8E2' }))
+        $bx.Effect = $null
+    } elseif ($script:IcoOrig.ContainsKey($bx)) {
+        $o = $script:IcoOrig[$bx]; $bx.Background = $o[0]; $bx.BorderBrush = $o[1]; $bx.Effect = $o[2]; $tb.Foreground = $o[3]
+    }
+}
+function Set-IconStyle([bool]$plain) {
+    $script:IconsPlain = $plain
+    $st = $script:Window.FindResource('IcoBox')
+    $stack = New-Object System.Collections.Stack; $stack.Push($script:Window)
+    while ($stack.Count) {
+        $e = $stack.Pop()
+        if ($e -is [System.Windows.Controls.Border] -and $e.Style -eq $st) { Set-IcoBoxPlain $e $plain }
+        if ($e -is [System.Windows.DependencyObject]) { foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $stack.Push($c) } } }
+    }
+}
+$script:Window.Add_ContentRendered({ if ($script:IconsPlain) { try { Set-IconStyle $true } catch {} } })
 # --- Кнопки-плитки (как в разметке окна) ---
 function New-FeatTile([string]$name, [string]$icon, [string]$title, [string]$sub, [string]$style = 'Tile') {
     $b = New-Object System.Windows.Controls.Button; $b.Name = $name
     try { $b.Style = $script:Window.FindResource($style) } catch {}
     $dp = New-Object System.Windows.Controls.DockPanel
-    $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $icon; try { $ic.Style = $script:Window.FindResource('TileIcon') } catch {}
-    [System.Windows.Controls.DockPanel]::SetDock($ic, 'Top'); [void]$dp.Children.Add($ic)
-    $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Bottom'; $sp.Margin = '0,12,0,0'
+    $ic = New-IcoBox $icon $title
+    [System.Windows.Controls.DockPanel]::SetDock($ic, 'Left'); [void]$dp.Children.Add($ic)
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'; $sp.Margin = '14,0,0,0'
     $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = (T $title); try { $t1.Style = $script:Window.FindResource('TileTitle') } catch {}
     $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = (T $sub); try { $t2.Style = $script:Window.FindResource('TileSub') } catch {}
     [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2); [void]$dp.Children.Add($sp)
@@ -13577,7 +15914,7 @@ function Show-DebloatDialog {
     $win = New-DarkWindow (T 'Реклама и мусор Windows') 600 470
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'
     [void]$sp.Children.Add((New-Tb (T 'Убрать рекламу и мусор Windows') 18 '#3DDC84' $true))
-    $d = New-Tb (T 'Syswell удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».') 13 '#9FB5A8'; $d.Margin = '0,6,0,12'; [void]$sp.Children.Add($d)
+    $d = New-Tb (T 'Supernova удалит предустановленные игры и рекламные приложения и выключит рекламу и советы. Перед этим создаётся точка восстановления, а всё сделанное можно вернуть кнопкой «Отменить изменения за сегодня».') 13 '#9FB5A8'; $d.Margin = '0,6,0,12'; [void]$sp.Children.Add($d)
     $cbs = @{}
     foreach ($o in @(@('a', 'Игры и рекламные приложения, реклама в «Пуске», Проводнике и на экране блокировки', $true), @('t', 'Советы, подсказки и «Давайте завершим настройку»', $true), @('c', 'Copilot (помощник Microsoft с ИИ)', $false), @('r', 'Recall (Windows 11: делает снимки экрана для поиска)', $false))) {
         $cb = New-Object System.Windows.Controls.CheckBox; $cb.Content = (T $o[1]); $cb.IsChecked = $o[2]; $cb.Margin = '0,4,0,4'; [void]$sp.Children.Add($cb); $cbs[$o[0]] = $cb
@@ -13626,7 +15963,7 @@ function Initialize-Features22 {
         $b = New-Object System.Windows.Controls.Button; $b.Content = (T 'Ключи BitLocker'); $b.ToolTip = (T 'Ключи восстановления BitLocker, собранные с ПК при обслуживании'); try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
         [void](Add-AfterElement $ui.BtnNetHistory $b); $ui['BtnNetBlKeys'] = $b
         $b.Add_Click({
-            $f = Join-Path $env:LOCALAPPDATA 'Syswell\Ключи BitLocker\Ключи BitLocker.csv'
+            $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\Ключи BitLocker\Ключи BitLocker.csv'
             if (Test-Path -LiteralPath $f) { Start-Process explorer.exe ('/select,"' + $f + '"') } else { Show-Msg (T 'Ключей пока нет: они собираются при сетевом обслуживании с ПК, где диск зашифрован BitLocker.') '' }
         })
     }
@@ -13653,7 +15990,7 @@ function Test-Features22Ui {
     $lj = $script:LangJson | ConvertFrom-Json
     foreach ($lg in 'en', 'kk') {
         foreach ($k in 'Сбросить браузер', 'Вернуть браузер как было', 'Убрать рекламу Windows', 'Снимок экрана', 'Ключи BitLocker') { if (-not $lj.$lg.$k) { $bad += ('нет перевода ' + $lg + ': ' + $k) } }
-        foreach ($id in 'bitlocker-check', 'browser-reset', 'debloat') { if (-not $lj.('actions_' + $lg).$id) { $bad += ('нет перевода действия ' + $lg + ': ' + $id) } }
+        foreach ($id in 'bitlocker-check', 'browser-reset', 'debloat') { $sec = 'actions_' + $lg; if (-not $lj.$sec.$id) { $bad += ('нет перевода действия ' + $lg + ': ' + $id) } }
     }
     if (-not $bad.Count) { $res += 'кнопки 2.2 (BitLocker, браузер, реклама, снимок экрана): ok' }
     return @{ Ok = $res; Bad = $bad }
@@ -13718,7 +16055,7 @@ $script:BotAwait = @{}
 $script:BotFails = @{}
 $script:BotLockUntil = @{}
 $script:BotRate = @{}
-$script:BotAuditPath = Join-Path $env:LOCALAPPDATA 'Syswell\telegram_audit.log'
+$script:BotAuditPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\telegram_audit.log'
 function Get-BotPinHash([string]$pin, [byte[]]$salt) {
     $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pin, $salt, 100000)
     try { return [Convert]::ToBase64String($kdf.GetBytes(32)) } finally { $kdf.Dispose() }
@@ -13785,7 +16122,7 @@ function Resolve-BotTarget([string]$s) {
     return @{ Error = ('Не нашёл «' + $s + '». Напишите номер кабинета, имя ПК или IP. Список групп: «кабинеты».') }
 }
 function Get-BotStatus {
-    $t = 'Syswell на ' + $env:COMPUTERNAME + "`n"
+    $t = 'Supernova на ' + $env:COMPUTERNAME + "`n"
     if ($script:Job -and -not $script:Job.Done) { $t += 'Сейчас выполняется: ' + $script:Job.Title + "`n" } else { $t += "Сейчас свободен.`n" }
     $h = Get-NetHistoryData
     if ($h.Count) {
@@ -13824,8 +16161,8 @@ function Get-BotPcInfo([string]$s) {
     return $t.TrimEnd()
 }
 $script:BotHelp = @'
-Команды Syswell (можно без косой черты):
-статус - что с сетью и чем занят Syswell
+Команды Supernova (можно без косой черты):
+статус - что с сетью и чем занят Supernova
 кабинеты - список групп
 что с ПК-05 - оценка, диск, жалобы и в сети ли ПК
 сообщения - последние жалобы пользователей
@@ -13845,7 +16182,7 @@ function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     if ($l -match '^(status|статус|состояние|как дела)$') { Send-BotMsg $chat (Get-BotStatus); return }
     if ($l -match '^(кабинеты|группы|groups)$') {
         $g = @(Get-NetGroups)
-        if (-not $g.Count) { Send-BotMsg $chat 'Группы не заданы. В Syswell на странице «Сеть» впишите строки вида «Кабинет 12: 192.168.1.10-40».'; return }
+        if (-not $g.Count) { Send-BotMsg $chat 'Группы не заданы. В Supernova на странице «Сеть» впишите строки вида «Кабинет 12: 192.168.1.10-40».'; return }
         Send-BotMsg $chat ('Группы: ' + "`n" + (($g | ForEach-Object { $_ + ' - ' + (Get-IpCount (Get-NetLinesFor $_)) + ' ПК' }) -join "`n")); return
     }
     if ($l -match '^(сообщения|жалобы|inbox)$') {
@@ -13865,23 +16202,23 @@ function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     Send-BotMsg $chat 'Не понял команду. Напишите «помощь».'
 }
 $script:BotKindRu = @{ reboot = 'Перезагрузить'; off = 'Выключить'; service = 'Обслужить'; wake = 'Включить'; cancel = 'Отменить перезагрузку/выключение'; msg = 'Показать сообщение'; shot = 'Снимок экрана' }
-function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$confirm, [string]$from = '') {
+function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$needPin, [string]$from = '') {
     $r = Resolve-BotTarget $target
     if ($r.Error) { Send-BotMsg $chat $r.Error; return }
     if (-not ([string]$r.Text).Trim()) { Send-BotMsg $chat 'Список IP для этой цели пуст. Заполните адреса на странице «Сеть».'; return }
     $p = @{ Kind = $kind; Text = [string]$r.Text; Label = [string]$r.Label; Msg = $msg; Exp = (Get-Date).AddMinutes(2); From = $from }
-    if (-not $confirm) { Write-BotAudit $from ($kind + ' ' + $p.Label) 'выполнено'; Invoke-BotAction $p $chat; return }
-    if (-not (Test-BotPinSet)) { Send-BotMsg $chat 'Опасные команды выключены: в Syswell не задан PIN-код бота (Pro - «Отчёты в Telegram»).'; Write-BotAudit $from ($kind + ' ' + $p.Label) 'отказ: PIN не задан'; return }
+    if (-not $needPin) { Write-BotAudit $from ($kind + ' ' + $p.Label) 'выполнено'; Invoke-BotAction $p $chat; return }
+    if (-not (Test-BotPinSet)) { Send-BotMsg $chat 'Опасные команды выключены: в Supernova не задан PIN-код бота (Pro - «Отчёты в Telegram»).'; Write-BotAudit $from ($kind + ' ' + $p.Label) 'отказ: PIN не задан'; return }
     if ($script:BotLockUntil[$from] -and $script:BotLockUntil[$from] -gt (Get-Date)) { Send-BotMsg $chat ('Опасные команды заблокированы до ' + $script:BotLockUntil[$from].ToString('HH:mm') + ' из-за неверного PIN-кода.'); return }
     $script:BotAwait[$chat] = $p
     $n = Get-IpCount $p.Text
     $q = $script:BotKindRu[$kind] + ': ' + $p.Label + ' (' + $n + ' ПК).'
     if ($kind -in 'reboot', 'off') { $q += ' У пользователей будет 1 минута, чтобы сохранить работу.' }
-    $q += "`n" + 'Для подтверждения отправьте PIN-код Syswell (действует 2 минуты, сообщение с PIN будет удалено). Для отмены напишите «отмена».'
+    $q += "`n" + 'Для подтверждения отправьте PIN-код Supernova (действует 2 минуты, сообщение с PIN будет удалено). Для отмены напишите «отмена».'
     Send-BotMsg $chat $q
 }
 function Invoke-BotAction($p, [string]$chat) {
-    if (-not $script:IsAdmin) { Send-BotMsg $chat 'Syswell на главном ПК запущен без прав администратора: команды по сети недоступны. Запустите Syswell от имени администратора.'; return }
+    if (-not $script:IsAdmin) { Send-BotMsg $chat 'Supernova на главном ПК запущен без прав администратора: команды по сети недоступны. Запустите Supernova от имени администратора.'; return }
     if ($p.Kind -eq 'shot') { Start-BotShot $p $chat; return }
     if ($script:Job -and -not $script:Job.Done) { Send-BotMsg $chat ('Сейчас выполняется: ' + $script:Job.Title + '. Повторите команду, когда закончится.'); return }
     $o = Get-NetCfgJson | ConvertFrom-Json
@@ -13889,13 +16226,13 @@ function Invoke-BotAction($p, [string]$chat) {
     $o | Add-Member -NotePropertyName only -NotePropertyValue @() -Force
     $json = $o | ConvertTo-Json -Depth 4 -Compress
     $script:BotJobChat = $chat
-    $done = { param($t, $x) $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Готово.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Syswell: ' + $txt) }
+    $done = { param($t, $x) $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Готово.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Supernova: ' + $txt) }
     $ok = $false
     switch ($p.Kind) {
         'wake' { $ok = Start-WorkJob -Title ('Telegram: включить ' + $p.Label) -Steps @( (S-Fn 'Invoke-NetWake' @($json)) ) -NoRestore $true -OnDone $done }
         'service' {
             $script:NetOut = $o.out; Reset-NetProgress ('Обслуживание по команде из Telegram: ' + $p.Label)
-            $ok = Start-WorkJob -Title ('Telegram: обслужить ' + $p.Label) -Steps @( (S-Fn 'Invoke-NetDeploy' @($json)) ) -ActionId 'net-deploy' -NoRestore $true -OnDone { param($t, $x) Save-MacCache; if ($script:NetOut -and (Test-Path -LiteralPath $script:NetOut)) { $script:UI.BtnNetOpen.IsEnabled = $true }; $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Обслуживание закончено.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Syswell: ' + $txt) }
+            $ok = Start-WorkJob -Title ('Telegram: обслужить ' + $p.Label) -Steps @( (S-Fn 'Invoke-NetDeploy' @($json)) ) -ActionId 'net-deploy' -NoRestore $true -OnDone { param($t, $x) Save-MacCache; if ($script:NetOut -and (Test-Path -LiteralPath $script:NetOut)) { $script:UI.BtnNetOpen.IsEnabled = $true }; $v = $null; if ($script:Job) { $v = $script:Job.Verdict }; $txt = 'Обслуживание закончено.'; if ($v) { $txt = [string]$v.Text }; Send-BotMsg $script:BotJobChat ('Supernova: ' + $txt) }
         }
         default {
             $script:dtNet.Rows.Clear()
@@ -13905,7 +16242,7 @@ function Invoke-BotAction($p, [string]$chat) {
     if ($ok) {
         Send-BotMsg $chat ('Выполняю: ' + $script:BotKindRu[$p.Kind] + ' - ' + $p.Label + '.')
         $own = Get-BotOwner
-        if ($own -and $p.From -and $p.From -ne $own -and $p.Kind -notin 'wake', 'cancel') { Send-BotMsg $own ('Syswell: пользователь ' + $p.From + ' выполнил команду «' + $script:BotKindRu[$p.Kind] + ' - ' + $p.Label + '».') }
+        if ($own -and $p.From -and $p.From -ne $own -and $p.Kind -notin 'wake', 'cancel') { Send-BotMsg $own ('Supernova: пользователь ' + $p.From + ' выполнил команду «' + $script:BotKindRu[$p.Kind] + ' - ' + $p.Label + '».') }
     } else { Send-BotMsg $chat 'Не удалось запустить команду на главном ПК.' }
 }
 function Invoke-BotUpdate($u) {
@@ -13914,7 +16251,7 @@ function Invoke-BotUpdate($u) {
     $m = $u.message
     if (-not $m -or -not $m.text) { return }
     $from = [string]$m.from.id; $chat = [string]$m.chat.id; $text = [string]$m.text
-    # Старые сообщения (накопились, пока Syswell был закрыт) не выполняем: иначе команда «перезагрузи все» сработала бы позже, в неожиданный момент.
+    # Старые сообщения (накопились, пока Supernova была закрыт) не выполняем: иначе команда «перезагрузи все» сработала бы позже, в неожиданный момент.
     $now = [int64](([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds)
     if ([int64]$m.date -lt $now - 120) { Write-BotAudit $from $text 'пропущено: старое сообщение'; return }
     if (-not (Test-BotAllowed $from)) {
@@ -13922,7 +16259,7 @@ function Invoke-BotUpdate($u) {
         if (-not $script:BotDenied.ContainsKey($from)) {
             $script:BotDenied[$from] = 1
             if ([string]$m.chat.type -eq 'private') { Send-BotMsg $chat ('Нет доступа. Ваш ID в Telegram: ' + $from + '.') }
-            [void](Send-TgMain ('Syswell: попытка управлять ботом без доступа. Пользователь ' + [string]$m.from.first_name + ' @' + [string]$m.from.username + ', ID ' + $from + '.'))
+            [void](Send-TgMain ('Supernova: попытка управлять ботом без доступа. Пользователь ' + [string]$m.from.first_name + ' @' + [string]$m.from.username + ', ID ' + $from + '.'))
         }
         return
     }
@@ -13948,7 +16285,7 @@ function Invoke-BotUpdate($u) {
                 if ($f -ge 3) {
                     $script:BotLockUntil[$from] = (Get-Date).AddMinutes(30); $script:BotFails[$from] = 0
                     Send-BotMsg $chat 'Неверный PIN-код 3 раза подряд. Опасные команды заблокированы на 30 минут.'
-                    [void](Send-TgMain ('Syswell: 3 неверных PIN-кода от пользователя ' + $from + '. Опасные команды для него заблокированы на 30 минут. Если это не вы, смените PIN и проверьте список доступа.'))
+                    [void](Send-TgMain ('Supernova: 3 неверных PIN-кода от пользователя ' + $from + '. Опасные команды для него заблокированы на 30 минут. Если это не вы, смените PIN и проверьте список доступа.'))
                 } else { Send-BotMsg $chat ('Неверный PIN-код. Команда отменена. Осталось попыток: ' + (3 - $f) + '.') }
             }
             return
@@ -13970,10 +16307,10 @@ $script:Window.Add_Closed({ $script:Bot.Run = $false; try { if ($script:PxeSrv) 
 if (-not $NetAuto -and -not $SelfTest) { try { Start-Bot } catch {} }
 
 # ------------------------------------------------------------------------------------
-#  Сетевая загрузка Syswell Recovery (PXE) и переустановка Windows на кабинет
+#  Сетевая загрузка Supernova Recovery (PXE) и переустановка Windows на кабинет
 # ------------------------------------------------------------------------------------
-$script:PxeRoot = Join-Path $env:ProgramData 'Syswell\pxe'
-$script:PxeDeploy = Join-Path $env:ProgramData 'Syswell\deploy'
+$script:PxeRoot = Join-Path $env:ProgramData 'Supernova\pxe'
+$script:PxeDeploy = Join-Path $env:ProgramData 'Supernova\deploy'
 $script:PxePort = 8767
 $script:PxeSrv = $null
 $script:PxeLog = New-Object System.Collections.ArrayList
@@ -14007,10 +16344,10 @@ function Start-PxeServer {
     if ($script:PxeSrv -and $script:PxeSrv.Running) { return '' }
     if (-not $script:IsAdmin) { return 'нужны права администратора' }
     if (-not (Test-PxeReady)) { return 'сначала нажмите «Подготовить»' }
-    if (-not ('SyswellPxeServer' -as [type])) { Add-Type -TypeDefinition $script:PxeCs -Language CSharp }
+    if (-not ('SupernovaPxeServer' -as [type])) { Add-Type -TypeDefinition $script:PxeCs -Language CSharp }
     $ip = Get-PxeServerIp
     if (-not $ip) { return 'нет подключения к сети' }
-    $script:PxeSrv = New-Object SyswellPxeServer($script:PxeRoot, $ip, $script:PxePort)
+    $script:PxeSrv = New-Object SupernovaPxeServer($script:PxeRoot, $ip, $script:PxePort)
     $e = $script:PxeSrv.Start()
     if ($e) { $script:PxeSrv = $null; return $e }
     return ''
@@ -14077,14 +16414,14 @@ $script:PxeTimer.Add_Tick({
             $k++; $p = $e.Split('|')
             switch ($p[0]) {
                 'INFO' { Add-PxeLog $p[1] }
-                'MODE' { if ($p[3] -eq 'reinstall') { Add-PxeLog ((Get-PxeMacName $p[1]) + ': начинаю переустановку Windows.') } else { Add-PxeLog ((Get-PxeMacName $p[1]) + ' (' + $p[2] + '): открыт Syswell Recovery.') } }
-                'LOG' { Add-PxeLog ((Get-PxeMacName $p[1]) + ': ' + $p[3]); if ($p[3] -like 'ОШИБКА*') { [void](Send-TgMain ('Syswell, переустановка ' + (Get-PxeMacName $p[1]) + ': ' + $p[3])) } }
+                'MODE' { if ($p[3] -eq 'reinstall') { Add-PxeLog ((Get-PxeMacName $p[1]) + ': начинаю переустановку Windows.') } else { Add-PxeLog ((Get-PxeMacName $p[1]) + ' (' + $p[2] + '): открыт Supernova Recovery.') } }
+                'LOG' { Add-PxeLog ((Get-PxeMacName $p[1]) + ': ' + $p[3]); if ($p[3] -like 'ОШИБКА*') { [void](Send-TgMain ('Supernova, переустановка ' + (Get-PxeMacName $p[1]) + ': ' + $p[3])) } }
                 'DONE' { Add-PxeLog ((Get-PxeMacName $p[1]) + ': Windows записана, идёт первая настройка.') }
                 'READY' {
                     $ipn = $p[2]; $script:MacCache[$ipn] = $p[1]; try { Save-MacCache } catch {}
                     $script:PxeReady[$ipn] = 1; $script:PxeReadyAt = Get-Date
                     Add-PxeLog ((Get-PxeMacName $p[1]) + ': Windows установлена и готова (' + $ipn + ').')
-                    [void](Send-TgMain ('Syswell: Windows переустановлена на ПК ' + $ipn + '.'))
+                    [void](Send-TgMain ('Supernova: Windows переустановлена на ПК ' + $ipn + '.'))
                 }
             }
         }
@@ -14109,8 +16446,8 @@ $script:PxeTimer.Add_Tick({
 $script:PxeTimer.Start()
 $script:PxeStatusTb = $null
 function Find-RecoveryIso {
-    $cand = @(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Syswell_Recovery.iso')
-    if ([string]$script:ExePath) { $d1 = Split-Path -Parent ([string]$script:ExePath); $cand += (Join-Path $d1 'Syswell_Recovery.iso'); $cand += (Join-Path (Split-Path -Parent $d1) 'Syswell_Recovery.iso') }
+    $cand = @(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Supernova_Recovery.iso')
+    if ([string]$script:ExePath) { $d1 = Split-Path -Parent ([string]$script:ExePath); $cand += (Join-Path $d1 'Supernova_Recovery.iso'); $cand += (Join-Path (Split-Path -Parent $d1) 'Supernova_Recovery.iso') }
     foreach ($p in $cand) {
         try { if ($p -and (Test-Path -LiteralPath $p)) { return $p } } catch {}
     }
@@ -14121,10 +16458,10 @@ function Show-PxeDialog {
     $win = New-DarkWindow 'сетевая загрузка и переустановка' 760 760
     $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '20'; $sv.Content = $sp
-    [void]$sp.Children.Add((New-Tb 'Сетевая загрузка Syswell Recovery' 18 '#3DDC84' $true))
-    $t = New-Tb 'Этот ПК раздаёт Syswell Recovery по локальной сети: компьютеры кабинета загружаются без флешек (F12 или «Network Boot»), а выбранные можно переустановить целиком. Роутер продолжает раздавать адреса, Syswell только подсказывает, откуда грузиться. Работает с Secure Boot (загрузчик Microsoft).' 13 '#8C9A93'
+    [void]$sp.Children.Add((New-Tb 'Сетевая загрузка Supernova Recovery' 18 '#3DDC84' $true))
+    $t = New-Tb 'Этот ПК раздаёт Supernova Recovery по локальной сети: компьютеры кабинета загружаются без флешек (F12 или «Network Boot»), а выбранные можно переустановить целиком. Роутер продолжает раздавать адреса, Supernova только подсказывает, откуда грузиться. Работает с Secure Boot (загрузчик Microsoft).' 13 '#8C9A93'
     $t.Margin = '0,8,0,12'; [void]$sp.Children.Add($t)
-    [void]$sp.Children.Add((New-Tb '1. Образ Syswell Recovery (ISO, собирается make_usb.cmd)' 13 '#E6EFEA' $true))
+    [void]$sp.Children.Add((New-Tb '1. Образ Supernova Recovery (ISO, собирается make_usb.cmd)' 13 '#E6EFEA' $true))
     $g1 = New-Object System.Windows.Controls.DockPanel; $g1.Margin = '0,4,0,10'
     $b1 = New-DlgButton 'Обзор...'; [System.Windows.Controls.DockPanel]::SetDock($b1, 'Right'); [void]$g1.Children.Add($b1)
     $tbRec = New-Object System.Windows.Controls.TextBox; $tbRec.Text = [string]$c['PxeRecIso']; if (-not $tbRec.Text) { $tbRec.Text = Find-RecoveryIso }; [void]$g1.Children.Add($tbRec)
@@ -14146,12 +16483,12 @@ function Show-PxeDialog {
     [void]$sp.Children.Add((New-Tb '3. Сервер сетевой загрузки' 13 '#E6EFEA' $true))
     $wp = New-Object System.Windows.Controls.WrapPanel; $wp.Margin = '0,4,0,4'
     $bSrv = New-DlgButton 'Включить сервер' 'BtnGreen'; $bSrv.Margin = '0,0,8,8'; if ($script:PxeSrv) { $bSrv.Content = 'Выключить сервер' }
-    $cbOn = New-Object System.Windows.Controls.CheckBox; $cbOn.Content = 'Включать вместе с Syswell'; $cbOn.IsChecked = [bool]$c['PxeOn']; $cbOn.Margin = '0,6,0,8'; $cbOn.VerticalAlignment = 'Center'
+    $cbOn = New-Object System.Windows.Controls.CheckBox; $cbOn.Content = 'Включать вместе с Supernova'; $cbOn.IsChecked = [bool]$c['PxeOn']; $cbOn.Margin = '0,6,0,8'; $cbOn.VerticalAlignment = 'Center'
     [void]$wp.Children.Add($bSrv); [void]$wp.Children.Add($cbOn); [void]$sp.Children.Add($wp)
     $script:PxeStatusTb = New-Tb '' 12 '#8C9A93'; $script:PxeStatusTb.Margin = '0,0,0,14'; [void]$sp.Children.Add($script:PxeStatusTb)
     [void]$sp.Children.Add((New-Tb '4. Компьютеры (выделенные на странице «Сеть» или текущая группа)' 13 '#E6EFEA' $true))
     $wp2 = New-Object System.Windows.Controls.WrapPanel; $wp2.Margin = '0,4,0,4'
-    $bRec = New-DlgButton 'Загрузить в Syswell Recovery по сети'; $bRec.Margin = '0,0,8,8'
+    $bRec = New-DlgButton 'Загрузить в Supernova Recovery по сети'; $bRec.Margin = '0,0,8,8'
     $bRe = New-DlgButton 'Переустановить Windows...'; $bRe.Margin = '0,0,8,8'
     $bCl = New-DlgButton 'Отменить переустановку'; $bCl.Margin = '0,0,8,8'
     foreach ($b in $bRec, $bRe, $bCl) { [void]$wp2.Children.Add($b) }
@@ -14164,7 +16501,7 @@ function Show-PxeDialog {
     [void]$sp.Children.Add($script:PxeLogTb.Host)
     $win.Content = $sv
     $pick = { param($tb, $flt) $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Filter = $flt; if ($d.ShowDialog()) { $tb.Text = $d.FileName } }
-    $b1.Add_Click({ & $pick $tbRec 'Syswell Recovery (*.iso)|*.iso' })
+    $b1.Add_Click({ & $pick $tbRec 'Supernova Recovery (*.iso)|*.iso' })
     $b2.Add_Click({ & $pick $tbWin 'ISO Windows (*.iso)|*.iso' })
     $cbOn.Add_Click({ Set-CfgValue 'PxeOn' ([bool]$cbOn.IsChecked) })
     $cbAuto.Add_Click({ Set-CfgValue 'PxeAuto' ([bool]$cbAuto.IsChecked) })
@@ -14198,7 +16535,7 @@ function Show-PxeDialog {
         if (-not $ips.Count) { Show-Msg 'Нет компьютеров: выделите ПК в таблице на странице «Сеть» или выберите группу (MAC-адреса должны быть известны).' '' 'Information'; return }
         if (-not $script:PxeSrv) { $e = Start-PxeServer; if ($e) { Add-PxeLog ('Сервер не запущен: ' + $e); return } }
         $win.Close()
-        [void](Send-PxeBoot $ips ('Загрузка ' + $ips.Count + ' ПК в Syswell Recovery по сети'))
+        [void](Send-PxeBoot $ips ('Загрузка ' + $ips.Count + ' ПК в Supernova Recovery по сети'))
     })
     $bRe.Add_Click({
         $ips = @(Get-PxeTargetIps)
@@ -14220,7 +16557,7 @@ function Show-PxeDialog {
         $n = Set-PxeArmed $ips
         if (-not $n) { return }
         Save-NetUi
-        [void](Send-TgMain ('Syswell: запущена переустановка Windows на ' + $n + ' ПК.'))
+        [void](Send-TgMain ('Supernova: запущена переустановка Windows на ' + $n + ' ПК.'))
         $win.Close()
         [void](Send-PxeBoot $ips ('Переустановка Windows: перезагрузка ' + $n + ' ПК в сетевую загрузку'))
     })
@@ -14234,11 +16571,401 @@ if ($script:IsAdmin -and -not $NetAuto -and -not $SelfTest -and (Get-Cfg)['PxeOn
 # ------------------------------------------------------------------------------------
 #  Запуск окна (должен идти последним: всё выше подключено к окну до показа)
 # ------------------------------------------------------------------------------------
-# Режим при запуске: как в настройках (простой, Pro или как в прошлый раз).
+# Режим при запуске: как в настройках (простой, Pro или как в прошлый раз; по умолчанию как в прошлый раз).
 $sm0 = 'simple'
-try { $c0 = Get-Cfg; $sm0 = [string]$c0['StartMode']; if ($sm0 -eq 'last') { $sm0 = [string]$c0['LastMode'] } } catch {}
+try { $c0 = Get-Cfg; $sm0 = [string]$c0['StartMode']; if (-not $sm0 -or $sm0 -eq 'last') { $sm0 = [string]$c0['LastMode'] } } catch {}
 if ($StartPro -or $sm0 -eq 'pro') { Set-AppMode 'pro' } else { Set-AppMode 'simple' }
 # Запуск по расписанию сетевого обслуживания: открываем раздел «Сеть» и сразу начинаем.
+# ------------------------------------------------------------------------------------
+#  Дизайн 2026: экран «Обзор», кольцо оценки, живые показатели, последние действия,
+#  поиск инструментов (Ctrl+K), раздел «Инструменты» и сфера из точек.
+# ------------------------------------------------------------------------------------
+
+# --- Заголовок в шапке: на «Обзоре» приветствие по времени суток, на остальных страницах имя раздела ---
+$script:PageTitles = @{ Diag = 'Диагностика'; Simple = 'Диагностика'; Home = 'Диагностика'; Tools = 'Инструменты'; Log = 'Журнал выполнения'; Fix = 'Исправление Windows'; Disks = 'Диски (SSD / HDD)'; Print = 'Принтеры'; Winget = 'Программы (winget)'; Err = 'Справочник ошибок'; Net = 'Сетевое обслуживание'; WinR = 'Команды Win+R' }
+function Update-Greeting {
+    $tag = ''; try { $tag = [string]$script:UI.Nav.SelectedItem.Tag } catch {}
+    if ($script:PageTitles.ContainsKey($tag)) { $script:UI.TbGreeting.Text = (T $script:PageTitles[$tag]); return }
+    $h = (Get-Date).Hour
+    if ($h -ge 5 -and $h -lt 12) { $g = 'Доброе утро' }
+    elseif ($h -ge 12 -and $h -lt 18) { $g = 'Добрый день' }
+    elseif ($h -ge 18 -and $h -lt 23) { $g = 'Добрый вечер' }
+    else { $g = 'Доброй ночи' }
+    $script:UI.TbGreeting.Text = (T $g)
+}
+
+# --- Кольцо оценки: дуга из четырёх частей с маленькими зазорами, как в шаблоне ---
+function Get-RingGeometry([double]$frac) {
+    $cx = 118.0; $cy = 118.0; $r = 105.0
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $end = 360.0 * [Math]::Max(0.0, [Math]::Min(1.0, $frac))
+    $sb = New-Object System.Text.StringBuilder
+    for ($k = 0; $k -lt 4; $k++) {
+        $a1 = $k * 90.0 + 3.0; $a2 = [Math]::Min(($k + 1) * 90.0 - 3.0, $end)
+        if ($a2 -le $a1) { break }
+        $r1 = $a1 * [Math]::PI / 180; $r2 = $a2 * [Math]::PI / 180
+        $x1 = $cx + $r * [Math]::Sin($r1); $y1 = $cy - $r * [Math]::Cos($r1)
+        $x2 = $cx + $r * [Math]::Sin($r2); $y2 = $cy - $r * [Math]::Cos($r2)
+        [void]$sb.Append([string]::Format($inv, 'M {0:0.##},{1:0.##} A {2},{2} 0 0 1 {3:0.##},{4:0.##} ', $x1, $y1, $r, $x2, $y2))
+    }
+    if ($sb.Length -eq 0) { return $null }
+    return [System.Windows.Media.Geometry]::Parse($sb.ToString().Trim())
+}
+# Кольцо заполняется от нуля, когда появляется новая оценка (учитывает настройку анимаций Windows).
+$script:RingShown = -1.0
+$script:RingTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:RingTimer.Interval = [TimeSpan]::FromMilliseconds(16)
+$script:RingTimer.Add_Tick({
+    $t = [Math]::Min(1.0, $script:RingWatch.ElapsedMilliseconds / 700.0)
+    $script:UI.RingArc.Data = Get-RingGeometry ($script:RingShown * (1.0 - [Math]::Pow(1.0 - $t, 3)))
+    if ($t -ge 1.0) { $script:RingTimer.Stop() }
+})
+function Show-Ring([double]$frac) {
+    if ($frac -eq $script:RingShown -and $script:RingTimer.IsEnabled) { return }
+    $anim = $script:AnimOn -and [System.Windows.SystemParameters]::ClientAreaAnimation -and $script:UI.P_Overview.Visibility -eq 'Visible'
+    if ($anim -and $frac -ne $script:RingShown) {
+        $script:RingShown = $frac; $script:UI.RingArc.Data = $null
+        $script:RingWatch = [System.Diagnostics.Stopwatch]::StartNew(); $script:RingTimer.Start()
+        return
+    }
+    $script:RingTimer.Stop()
+    $script:UI.RingArc.Data = Get-RingGeometry $frac
+}
+function Hide-Ring { $script:RingTimer.Stop(); $script:RingShown = -1.0; $script:UI.RingArc.Data = $null }
+function Get-ScoreColors([int]$score) {
+    if ($score -ge 85) { return @('#34F08E', '#13A85A', '#22E07A') }
+    if ($score -ge 60) { return @('#FFC35A', '#D9820B', '#F5A524') }
+    return @('#FF8A8A', '#D93636', '#F87171')
+}
+function New-GradBrush([string]$a, [string]$b) {
+    $g = New-Object System.Windows.Media.LinearGradientBrush
+    $g.StartPoint = '0,0'; $g.EndPoint = '1,1'
+    [void]$g.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br $a).Color), 0))
+    [void]$g.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br $b).Color), 1))
+    return $g
+}
+
+# --- Последняя оценка: хранится в настройках, чтобы кольцо показывало её и после перезапуска ---
+function Save-LastScore([int]$score, [int]$bad, [int]$warn) {
+    try {
+        $c = Get-Cfg
+        $c['LastScore'] = $score; $c['LastBad'] = $bad; $c['LastWarn'] = $warn
+        $c['LastScoreAt'] = (Get-Date).ToString('yyyy-MM-dd HH:mm')
+        Save-Cfg $c
+    } catch {}
+}
+function Format-WhenUi([datetime]$d) {
+    $day = (Get-Date).Date
+    if ($d.Date -eq $day) { return (T 'Сегодня') + ', ' + $d.ToString('HH:mm') }
+    if ($d.Date -eq $day.AddDays(-1)) { return (T 'Вчера') + ', ' + $d.ToString('HH:mm') }
+    return $d.ToString('dd.MM, HH:mm')
+}
+
+$script:OvChecking = $false
+function Update-Overview {
+    $ui = $script:UI
+    if ($null -eq $ui.TbHeroTitle) { return }
+    Update-Greeting
+    $c = $null; try { $c = Get-Cfg } catch {}
+    $score = -1; $bad = 0; $warn = 0; $at = ''
+    if ($null -ne $script:LastScore) { $score = [int]$script:LastScore }
+    elseif ($c -and $null -ne $c['LastScore']) { try { $score = [int]$c['LastScore'] } catch {} }
+    if ($c) { try { $bad = [int]$c['LastBad']; $warn = [int]$c['LastWarn']; $at = [string]$c['LastScoreAt'] } catch {} }
+    $hasRows = $false; try { $hasRows = ($script:dtChecks.Rows.Count -gt 0) } catch {}
+    if ($script:OvChecking -and -not ($script:Job -and -not $script:Job.Done)) { $script:OvChecking = $false }
+    if ($script:OvChecking) {
+        $ui.TbRingScore.Text = '...'; $ui.TbRingOf.Text = (T 'идёт проверка')
+        Hide-Ring
+        $ui.TbHeroTitle.Text = (T 'Идёт проверка...')
+        $ui.TbHeroSub.Text = (T 'Это займёт около минуты. Программа только смотрит и ничего не меняет.')
+        $cols = Get-ScoreColors 100
+    } elseif ($score -lt 0) {
+        $ui.TbRingScore.Text = [string][char]0x2014; $ui.TbRingOf.Text = (T 'нет проверки')
+        Hide-Ring
+        $ui.TbHeroTitle.Text = (T 'Проверим компьютер?')
+        $ui.TbHeroSub.Text = (T 'Около минуты. Программа только смотрит и ничего не меняет.')
+        $cols = Get-ScoreColors 100
+    } else {
+        $cols = Get-ScoreColors $score
+        $ui.TbRingScore.Text = [string]$score; $ui.TbRingOf.Text = (T 'из 100')
+        Show-Ring ($score / 100.0)
+        if ($score -ge 85) {
+            $ui.TbHeroTitle.Text = (T 'Всё работает отлично')
+            if ($warn -gt 0) { $ui.TbHeroSub.Text = (T 'Система в порядке. Есть мелкие замечания:') + ' ' + $warn + '.' }
+            else { $ui.TbHeroSub.Text = (T 'Система в порядке. Можете продолжать работу.') }
+        } else {
+            if ($score -ge 60) { $ui.TbHeroTitle.Text = (T 'Есть что улучшить') } else { $ui.TbHeroTitle.Text = (T 'Нужно исправить') }
+            $ui.TbHeroSub.Text = (T 'Проблем:') + ' ' + $bad + ', ' + (T 'замечаний:') + ' ' + $warn + '. ' + (T 'Откройте результаты, там есть кнопки «Исправить».')
+        }
+        if ($at) { try { $ui.TbHeroSub.Text += "`r`n" + (T 'Последняя проверка:') + ' ' + (Format-WhenUi ([datetime]::ParseExact($at, 'yyyy-MM-dd HH:mm', $null))).ToLower() } catch {} }
+    }
+    $ui.RingArc.Stroke = New-GradBrush $cols[0] $cols[1]
+    try { $ui.RingArc.Effect.Color = (Br $cols[2]).Color } catch {}
+    if ($hasRows -and -not $script:OvChecking) { $ui.BtnHeroResults.Visibility = 'Visible' } else { $ui.BtnHeroResults.Visibility = 'Collapsed' }
+    if (-not $script:OvChecking -and $script:dvOv -and $script:dvOv.Count -gt 0) { $ui.OvProblems.Visibility = 'Visible' } else { $ui.OvProblems.Visibility = 'Collapsed' }
+    Update-RecentList
+}
+
+# --- Последние действия: что запускалось и чем закончилось (файл recent.json) ---
+$script:RecentFile = Join-Path $env:SUPERNOVA_ROOT 'Supernova\recent.json'
+function Get-RecentActions {
+    try {
+        if (Test-Path -LiteralPath $script:RecentFile) {
+            $j = [System.IO.File]::ReadAllText($script:RecentFile, [System.Text.Encoding]::UTF8)
+            # Windows PowerShell 5.1 отдаёт массив из JSON одним объектом: раскладываем его по элементам.
+            if ($j.Trim()) { $o = $j | ConvertFrom-Json; return @($o | ForEach-Object { $_ }) }
+        }
+    } catch {}
+    return @()
+}
+function Add-RecentAction([string]$title, [string]$level) {
+    if (-not $title) { return }
+    try {
+        $list = New-Object System.Collections.ArrayList
+        [void]$list.Add([pscustomobject]@{ t = $title; l = $level; at = (Get-Date).ToString('yyyy-MM-dd HH:mm') })
+        foreach ($x in (Get-RecentActions | Select-Object -First 19)) { [void]$list.Add($x) }
+        [System.IO.File]::WriteAllText($script:RecentFile, (ConvertTo-Json @($list) -Depth 3 -Compress), (New-Object System.Text.UTF8Encoding $false))
+    } catch {}
+    try { Update-RecentList } catch {}
+}
+function Update-RecentList {
+    $ui = $script:UI
+    if ($null -eq $ui.SpRecent) { return }
+    $ui.SpRecent.Children.Clear()
+    $items = @(Get-RecentActions | Select-Object -First 3)
+    if ($items.Count -eq 0) { $ui.TbRecentEmpty.Visibility = 'Visible'; return }
+    $ui.TbRecentEmpty.Visibility = 'Collapsed'
+    foreach ($it in $items) {
+        switch ([string]$it.l) {
+            'ok'   { $col = '#22E07A'; $bg1 = '#1E7A4A'; $bg2 = '#0C3520'; $gl = [string][char]0xE73E; $sub = 'Готово, всё в порядке' }
+            'warn' { $col = '#F5A524'; $bg1 = '#6E4710'; $bg2 = '#2F1F08'; $gl = [string][char]0xE7BA; $sub = 'Готово, есть замечания' }
+            'bad'  { $col = '#F87171'; $bg1 = '#6E1F1F'; $bg2 = '#2E0D0D'; $gl = [string][char]0xE711; $sub = 'Есть ошибки, смотрите журнал' }
+            'stop' { $col = '#8FA39C'; $bg1 = '#2A3A36'; $bg2 = '#131C1A'; $gl = [string][char]0xE71A; $sub = 'Остановлено' }
+            default { $col = '#4C8DFF'; $bg1 = '#1E3A70'; $bg2 = '#0D1B3A'; $gl = [string][char]0xE73E; $sub = 'Выполнено' }
+        }
+        $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,12'
+        $box = New-Object System.Windows.Controls.Border
+        $box.Width = 38; $box.Height = 38; $box.CornerRadius = '11'; $box.BorderThickness = '1'; $box.Margin = '0,0,14,0'
+        $box.BorderBrush = Br ('#55' + $col.Substring(1)); $box.Background = New-GradBrush $bg1 $bg2
+        $fx = New-Object System.Windows.Media.Effects.DropShadowEffect; $fx.Color = (Br $col).Color; $fx.BlurRadius = 16; $fx.ShadowDepth = 0; $fx.Opacity = 0.45; $box.Effect = $fx
+        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = $gl; $ic.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $ic.FontSize = 15
+        $ic.Foreground = Br $col; $ic.HorizontalAlignment = 'Center'; $ic.VerticalAlignment = 'Center'; $box.Child = $ic
+        [System.Windows.Controls.DockPanel]::SetDock($box, 'Left'); [void]$row.Children.Add($box)
+        $when = ''; try { $when = Format-WhenUi ([datetime]::ParseExact([string]$it.at, 'yyyy-MM-dd HH:mm', $null)) } catch {}
+        $tw = New-Tb $when 12.5 '#8FA39C'; $tw.TextWrapping = 'NoWrap'; $tw.VerticalAlignment = 'Center'; $tw.Margin = '10,0,0,0'
+        [System.Windows.Controls.DockPanel]::SetDock($tw, 'Right'); [void]$row.Children.Add($tw)
+        $sp = New-Object System.Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
+        $t1 = New-Tb ([string]$it.t) 13.5 '#E8F1EE'; $t1.TextWrapping = 'NoWrap'; $t1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($t1)
+        $t2 = New-Tb (T $sub) 11.5 '#6F857D'; $t2.TextWrapping = 'NoWrap'; $t2.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($t2)
+        [void]$row.Children.Add($sp)
+        [void]$ui.SpRecent.Children.Add($row)
+    }
+}
+
+# --- Живые показатели: процессор, память, диск, сеть (замер в фоне, раз в 2 секунды) ---
+$script:Met = [hashtable]::Synchronized(@{ Run = $true; Cpu = -1; RamTotal = 0; RamFree = 0; Ping = -2; NetUp = $true })
+try {
+    $script:MetRs = [runspacefactory]::CreateRunspace(); $script:MetRs.Open()
+    $script:MetPs = [powershell]::Create(); $script:MetPs.Runspace = $script:MetRs
+    [void]$script:MetPs.AddScript({
+        param($m)
+        $n = 0
+        while ($m.Run) {
+            try {
+                $p = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
+                $m.Cpu = [int]$p.PercentProcessorTime
+            } catch { try { $m.Cpu = [int](Get-CimInstance Win32_Processor -ErrorAction Stop | Measure-Object -Property LoadPercentage -Average).Average } catch {} }
+            try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop; $m.RamTotal = [double]$os.TotalVisibleMemorySize; $m.RamFree = [double]$os.FreePhysicalMemory } catch {}
+            if (($n % 5) -eq 0) {
+                try { $m.NetUp = [System.Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable() } catch {}
+                $ms = -1
+                foreach ($h in '1.1.1.1', '8.8.8.8') {
+                    try { $r = (New-Object System.Net.NetworkInformation.Ping).Send($h, 1500); if ($r.Status -eq 'Success') { $ms = [int]$r.RoundtripTime; break } } catch {}
+                }
+                $m.Ping = $ms
+            }
+            $n++
+            for ($i = 0; $i -lt 20 -and $m.Run; $i++) { Start-Sleep -Milliseconds 100 }
+        }
+    }).AddArgument($script:Met)
+    $script:MetH = $script:MetPs.BeginInvoke()
+} catch {}
+$script:Window.Add_Closed({ $script:Met.Run = $false })
+function Set-MetBar($bar, [double]$frac) { try { $bar.Width = 44.0 * [Math]::Max(0.0, [Math]::Min(1.0, $frac)) } catch {} }
+function Update-Metrics {
+    $ui = $script:UI; $m = $script:Met
+    if ($m.Cpu -ge 0) { $ui.TbMetCpu.Text = [string]$m.Cpu + '%'; Set-MetBar $ui.BarCpu ($m.Cpu / 100.0) }
+    if ($m.RamTotal -gt 0) {
+        $used = ($m.RamTotal - $m.RamFree) * 1KB
+        $ui.TbMetRam.Text = ('{0:N1} ' -f ($used / 1GB)) + (T 'ГБ')
+        Set-MetBar $ui.BarRam (1.0 - $m.RamFree / $m.RamTotal)
+    }
+    try {
+        $d = New-Object System.IO.DriveInfo ($env:SystemDrive)
+        $pc = [int][Math]::Round(100.0 * (1.0 - $d.AvailableFreeSpace / [double]$d.TotalSize))
+        $ui.TbMetDisk.Text = [string]$pc + '%'; Set-MetBar $ui.BarDisk ($pc / 100.0)
+    } catch {}
+    $p = [int]$m.Ping
+    if ($p -eq -2) { $ui.TbMetNet.Text = '...'; Set-MetBar $ui.BarNet 0 }
+    elseif ($p -ge 0 -and $p -le 150) { $ui.TbMetNet.Text = (T 'Стабильно'); Set-MetBar $ui.BarNet 1.0 }
+    elseif ($p -gt 150) { $ui.TbMetNet.Text = (T 'Медленно'); Set-MetBar $ui.BarNet 0.45 }
+    elseif ($m.NetUp) { $ui.TbMetNet.Text = (T 'Нет интернета'); Set-MetBar $ui.BarNet 0.1 }
+    else { $ui.TbMetNet.Text = (T 'Нет сети'); Set-MetBar $ui.BarNet 0 }
+}
+$script:MetTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:MetTimer.Interval = [TimeSpan]::FromMilliseconds(2000)
+$script:MetTimer.Add_Tick({ if ($script:UI.P_Overview.Visibility -eq 'Visible' -and $script:Window.WindowState -ne 'Minimized') { try { Update-Metrics } catch {} } })
+$script:Window.Add_ContentRendered({ try { Update-Metrics } catch {}; $script:MetTimer.Start() })
+
+# --- Живой фон «туманность»: класс компилируется вместе с «паутиной» (src/web/SupernovaWeb.cs) ---
+$script:Aurora = $null
+$script:AuroraBoot = New-Object System.Windows.Threading.DispatcherTimer
+$script:AuroraBoot.Interval = [TimeSpan]::FromMilliseconds(200)
+function Show-Nebula {
+    if ($script:BgPlain) { $script:UI.AuroraHost.Content = $null; $script:Aurora = $null; return }
+    if (-not ('SupernovaUi.Nebula' -as [type])) { return }
+    try {
+        $a = New-Object SupernovaUi.Nebula
+        $a.Light = ($script:Theme -eq 'light')
+        $a.Animate = ($script:AnimOn -ne $false)
+        $a.Opacity = 0.0
+        $script:UI.AuroraHost.Content = $a
+        $script:Aurora = $a
+        $to = 1.0; if ($a.Light) { $to = 0.9 }
+        $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
+        $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+    } catch {}
+}
+$script:AuroraBoot.Add_Tick({
+    if ($script:BgPlain) { $script:AuroraBoot.Stop(); return }
+    if ('SupernovaUi.Nebula' -as [type]) {
+        $script:AuroraBoot.Stop()
+        try {
+            $a = New-Object SupernovaUi.Nebula
+            $a.Light = ($script:Theme -eq 'light')
+            $a.Animate = ($script:AnimOn -ne $false)
+            $a.Opacity = 0.0
+            $script:UI.AuroraHost.Content = $a
+            $script:Aurora = $a
+            # Плавное появление, чтобы фон не «мигнул».
+            $to = 1.0; if ($a.Light) { $to = 0.9 }
+            $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
+            $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+        } catch {}
+    } elseif ($script:WebH -and $script:WebH.IsCompleted) { $script:AuroraBoot.Stop() }
+})
+$script:AuroraBoot.Start()
+
+# --- Кнопки «Обзора» нажимают те же плитки, что и раньше: обработчики не дублируются ---
+$script:UI.BtnHeroCheck.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleCheck })
+$script:UI.BtnHeroResults.Add_Click({ Set-NavTo 'Diag'; try { if ($script:Mode -eq 'simple') { $script:UI.SimpleResults.Visibility = 'Visible' } else { $script:UI.ProChecksCard.Visibility = 'Visible' } } catch {} })
+$script:UI.BtnOvClean.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleClean })
+$script:UI.BtnOvNet.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleSpeed })
+$script:UI.BtnOvUpdate.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleUpdateApps })
+$script:UI.BtnOvRestore.Add_Click({ Invoke-TileClick $script:UI.BtnGrpRestore })
+$script:UI.BtnOpenLog.Add_Click({ Switch-LogPage })
+
+# Раздел «Инструменты»: плитка с Tag = раздел.
+$script:UI.ToolsHub.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, [System.Windows.RoutedEventHandler] {
+    param($s, $e)
+    $b = $e.OriginalSource
+    if (-not ($b -is [System.Windows.Controls.Button])) { return }
+    $tag = [string]$b.Tag
+    if ($tag) { Set-NavTo $tag }
+})
+
+# --- Поиск инструментов (Ctrl+K): разделы, плитки и действия ---
+$script:SearchIdx = $null
+function Get-SearchIndex {
+    if ($null -ne $script:SearchIdx) { return $script:SearchIdx }
+    $idx = New-Object System.Collections.ArrayList
+    foreach ($s in @(@('Overview', 'Обзор'), @('Diag', 'Диагностика'), @('Tools', 'Инструменты'), @('Log', 'Журнал'),
+            @('Fix', 'Исправление Windows'), @('Disks', 'Диски (SSD / HDD)'), @('Print', 'Принтеры'), @('Net', 'Сеть (обслуживание ПК)'),
+            @('Winget', 'Программы (winget)'), @('Err', 'Справочник ошибок'), @('WinR', 'Команды Win+R'))) {
+        [void]$idx.Add(@{ Text = (T $s[1]); Kind = (T 'Раздел'); Nav = $s[0] })
+    }
+    $seen = @{}
+    $uiMap = $script:UI
+    foreach ($k in @($uiMap.Keys)) {
+        $b = $uiMap[$k]
+        if (-not ($b -is [System.Windows.Controls.Button]) -or $k -notmatch '^Btn(Simple|Grp|Pro|Ov)' ) { continue }
+        $title = ''
+        try {
+            foreach ($tb in (Get-LangItems $b)) { if ($tb -is [System.Windows.Controls.TextBlock] -and $tb.FontWeight -eq [System.Windows.FontWeights]::SemiBold -and $tb.Text) { $title = $tb.Text; break } }
+            if (-not $title) { foreach ($tb in (Get-LangItems $b)) { if ($tb -is [System.Windows.Controls.TextBlock] -and $tb.Text -and $tb.Text.Length -gt 3 -and $tb.FontFamily.Source -notmatch 'Icons|MDL2') { $title = $tb.Text; break } } }
+        } catch {}
+        if (-not $title -or $seen.ContainsKey($title)) { continue }
+        $seen[$title] = $true
+        [void]$idx.Add(@{ Text = $title; Kind = (T 'Инструмент'); Btn = $k })
+    }
+    foreach ($a in $script:Actions) {
+        $t = [string]$a.Title
+        if (-not $t -or $seen.ContainsKey($t)) { continue }
+        $seen[$t] = $true
+        [void]$idx.Add(@{ Text = $t; Kind = [string]$a.Group; Act = [string]$a.Id })
+    }
+    $script:SearchIdx = $idx
+    return $idx
+}
+function Invoke-SearchItem($it) {
+    if ($null -eq $it) { return }
+    $script:UI.PopSearch.IsOpen = $false
+    $script:UI.TbToolSearch.Text = ''
+    try {
+        if ($it.Nav) { Set-NavTo $it.Nav }
+        elseif ($it.Btn) { Invoke-TileClick $script:UI[$it.Btn] }
+        elseif ($it.Act) { Set-NavTo 'Fix'; Invoke-FixAction $it.Act }
+    } catch { Append-Log ('Поиск: ' + $_.Exception.Message) }
+}
+function Update-SearchResults {
+    $ui = $script:UI
+    $q = $ui.TbToolSearch.Text.Trim()
+    if ($q) { $ui.TbSearchHint.Visibility = 'Hidden' } else { $ui.TbSearchHint.Visibility = 'Visible' }
+    $ui.LbSearch.Items.Clear()
+    if (-not $q) { $ui.PopSearch.IsOpen = $false; return }
+    $n = 0
+    foreach ($it in (Get-SearchIndex)) {
+        if ($it.Text.IndexOf($q, [StringComparison]::CurrentCultureIgnoreCase) -lt 0) { continue }
+        $li = New-Object System.Windows.Controls.ListBoxItem
+        $bd = New-Object System.Windows.Controls.Border; $bd.Padding = '12,8'; $bd.CornerRadius = '10'; $bd.Background = [System.Windows.Media.Brushes]::Transparent
+        $sp = New-Object System.Windows.Controls.StackPanel
+        $t1 = New-Tb $it.Text 13.5 '#E8F1EE'; [void]$sp.Children.Add($t1)
+        $t2 = New-Tb $it.Kind 11.5 '#6F857D'; [void]$sp.Children.Add($t2)
+        $bd.Child = $sp; $li.Content = $bd; $li.Tag = $it; $li.Cursor = 'Hand'
+        $li.Add_MouseEnter({ param($s, $e) $s.Content.Background = Br '#1A2E28' })
+        $li.Add_MouseLeave({ param($s, $e) $s.Content.Background = [System.Windows.Media.Brushes]::Transparent })
+        $li.Add_PreviewMouseLeftButtonUp({ param($s, $e) Invoke-SearchItem $s.Tag })
+        [void]$ui.LbSearch.Items.Add($li)
+        $n++; if ($n -ge 12) { break }
+    }
+    if ($n -eq 0) {
+        $li = New-Object System.Windows.Controls.ListBoxItem
+        $li.Content = (New-Tb (T 'Ничего не найдено') 13 '#8FA39C'); $li.Padding = '12,8'
+        [void]$ui.LbSearch.Items.Add($li)
+    }
+    $ui.PopSearch.IsOpen = $true
+}
+$script:UI.TbToolSearch.Add_TextChanged({ Update-SearchResults })
+$script:UI.TbToolSearch.Add_GotKeyboardFocus({ $script:UI.SearchBox.BorderBrush = Br '#3DDC84' })
+$script:UI.TbToolSearch.Add_LostKeyboardFocus({ $script:UI.SearchBox.BorderBrush = $script:Window.FindResource('GlassBorder') })
+$script:UI.TbToolSearch.Add_PreviewKeyDown({
+    param($s, $e)
+    if ($e.Key -eq 'Escape') { $script:UI.TbToolSearch.Text = ''; $script:UI.PopSearch.IsOpen = $false; $e.Handled = $true }
+    elseif ($e.Key -eq 'Enter') {
+        foreach ($li in $script:UI.LbSearch.Items) { if ($li.Tag -is [hashtable]) { Invoke-SearchItem $li.Tag; break } }
+        $e.Handled = $true
+    }
+})
+$script:Window.Add_PreviewKeyDown({
+    param($s, $e)
+    if ($e.Key -eq 'K' -and ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control)) {
+        [void]$script:UI.TbToolSearch.Focus(); $script:UI.TbToolSearch.SelectAll(); $e.Handled = $true
+    }
+})
+
+Update-Greeting
+try { Update-Overview } catch {}
+$script:Window.Add_ContentRendered({ try { Update-Overview } catch {} })
 # ------------------------------------------------------------------------------------
 #  Плитки-группы режима Pro
 # ------------------------------------------------------------------------------------
@@ -14258,23 +16985,33 @@ function Show-TileMenu([string]$title, $items) {
     # Самопроверка: запоминаем, что меню открылось бы, но окно не показываем.
     if ($null -ne $script:TileMenuProbe) { [void]$script:TileMenuProbe.Add($title + ':' + @($items).Count); return }
     $items = @($items)
-    $h = 150 + $items.Count * 70
+    $h = 140 + $items.Count * 78
     if ($h -gt 760) { $h = 760 }
-    $win = New-DarkWindow $title 470 $h
+    $title = T $title
+    $win = New-DarkWindow $title 500 $h
     $sv = New-Object System.Windows.Controls.ScrollViewer
-    $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Margin = '20'
+    $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Margin = '18,16,18,18'
     $sp = New-Object System.Windows.Controls.StackPanel
-    $tt = New-Tb $title 18 '#3DDC84' $true; $tt.HorizontalAlignment = 'Center'; $tt.TextAlignment = 'Center'; [void]$sp.Children.Add($tt)
-    $hint = New-Tb 'Выберите действие:' 12 '#8C9A93'; $hint.Margin = '0,4,0,4'; $hint.HorizontalAlignment = 'Center'; $hint.TextAlignment = 'Center'; [void]$sp.Children.Add($hint)
+    # Заголовок слева, как на страницах главного окна.
+    $tt = New-Tb $title 22 '#F2FBF6' $true; [void]$sp.Children.Add($tt)
+    $hint = New-Tb (T 'Выберите действие:') 13 '#8FA39C'; $hint.Margin = '0,2,0,8'; [void]$sp.Children.Add($hint)
+    $icoByKey = @{ green = [string][char]0xE9D9; rose = [string][char]0xE701; purple = [string][char]0xE72E; blue = [string][char]0xE90F; teal = [string][char]0xE7F4 }
     foreach ($it in $items) {
         $b = New-Object System.Windows.Controls.Button
         try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
-        $b.HorizontalContentAlignment = 'Center'; $b.HorizontalAlignment = 'Stretch'
-        $b.Padding = '14,10'; $b.Margin = '0,8,0,0'
-        $inner = New-Object System.Windows.Controls.StackPanel; $inner.HorizontalAlignment = 'Center'
-        $lb = New-Tb ([string]$it.Label) 15 '#E6EFEA' $true; $lb.HorizontalAlignment = 'Center'; $lb.TextAlignment = 'Center'; [void]$inner.Children.Add($lb)
-        if ($it.Sub) { $sub = New-Tb ([string]$it.Sub) 12 '#8C9A93'; $sub.Margin = '0,2,0,0'; $sub.HorizontalAlignment = 'Center'; $sub.TextAlignment = 'Center'; [void]$inner.Children.Add($sub) }
-        $b.Content = $inner
+        $b.HorizontalContentAlignment = 'Stretch'; $b.HorizontalAlignment = 'Stretch'
+        $b.Padding = '12,10,14,10'; $b.Margin = '0,8,0,0'
+        $dp = New-Object System.Windows.Controls.DockPanel
+        $key = 'green'; try { $key = Get-IcoColorKey ([string]$it.Label + ' ' + [string]$it.Sub) } catch {}
+        $ico = $null; try { $ico = New-IcoBox $icoByKey[$key] ([string]$it.Label + ' ' + [string]$it.Sub); $ico.Width = 40; $ico.Height = 40; $ico.Child.FontSize = 17 } catch {}
+        if ($ico) { [System.Windows.Controls.DockPanel]::SetDock($ico, 'Left'); [void]$dp.Children.Add($ico) }
+        $chev = New-Tb ([string][char]0x203A) 22 '#6F8A7E'; $chev.VerticalAlignment = 'Center'; $chev.Margin = '10,0,0,2'
+        [System.Windows.Controls.DockPanel]::SetDock($chev, 'Right'); [void]$dp.Children.Add($chev)
+        $inner = New-Object System.Windows.Controls.StackPanel; $inner.VerticalAlignment = 'Center'; $inner.Margin = '14,0,0,0'
+        $lb = New-Tb (T ([string]$it.Label)) 15 '#F2FBF6' $true; [void]$inner.Children.Add($lb)
+        if ($it.Sub) { $sub = New-Tb (T ([string]$it.Sub)) 12 '#8FA39C'; $sub.Margin = '0,2,0,0'; $sub.TextWrapping = 'Wrap'; [void]$inner.Children.Add($sub) }
+        [void]$dp.Children.Add($inner)
+        $b.Content = $dp
         $b.Tag = $it.Act
         $b.Add_Click({
             param($s, $e)
@@ -14286,6 +17023,7 @@ function Show-TileMenu([string]$title, $items) {
     }
     $sv.Content = $sp; $win.Content = $sv
     $script:TileMenuWin = $win
+    if ($script:ShotNoModal) { $script:ShotWin = $win; $win.Show(); return }
     [void]$win.ShowDialog()
 }
 
@@ -14295,7 +17033,7 @@ $script:UI.BtnGrpSettings.Add_Click({
     Show-TileMenu 'Настройки' @(
         @{ Label = 'Настройки'; Sub = 'тема оформления и прочее'; Act = { Invoke-TileClick $script:UI.BtnTheme } }
         @{ Label = 'Проверка раз в неделю'; Sub = 'автопроверка по расписанию'; Act = { Invoke-TileClick $script:UI.BtnSimpleAutoCheck } }
-        @{ Label = 'Обновление Syswell'; Sub = 'проверить новую версию'; Act = { Invoke-TileClick $script:UI.BtnSimpleUpdate } }
+        @{ Label = 'Обновление Supernova'; Sub = 'проверить новую версию'; Act = { Invoke-TileClick $script:UI.BtnSimpleUpdate } }
         @{ Label = 'Значок у часов'; Sub = 'сворачивать в область уведомлений'; Act = { Invoke-TileClick $script:UI.BtnTray } }
         @{ Label = 'Установить на этот ПК'; Sub = 'добавить в меню «Пуск»'; Act = { Invoke-TileClick $script:UI.BtnInstallSelf } }
     )
@@ -14371,7 +17109,8 @@ if ($SelfTest) {
     # Проверки интерфейса на настоящем Windows: окна, анимация, журнал, переводы.
     $uiRes = New-Object System.Collections.ArrayList
     try { $script:WebPs.EndInvoke($script:WebH) | Out-Null } catch { [void]$problems.Add('анимация не скомпилировалась: ' + $_.Exception.Message) }
-    if (-not ('SyswellUi.WebView' -as [type])) { [void]$problems.Add('нет типа SyswellUi.WebView') }
+    if (-not ('SupernovaUi.WebView' -as [type])) { [void]$problems.Add('нет типа SupernovaUi.WebView') }
+    elseif (-not $script:AnimOn) { [void]$uiRes.Add('журнал-паутина: выключен (настройка или высокая контрастность)') }
     else {
         try { Enable-WebLog; if (-not $script:WebView) { throw 'журнал-паутина не создан' }; [void]$uiRes.Add('журнал-паутина: ok') } catch { [void]$problems.Add('журнал-паутина: ' + $_) }
         try {
@@ -14400,7 +17139,7 @@ if ($SelfTest) {
         [void]$uiRes.Add('плитки-группы: нажато 8, открылось меню: ' + $script:TileMenuProbe.Count + ' (' + ($script:TileMenuProbe -join ', ') + ')')
     } catch { [void]$problems.Add('плитки-группы, нажатие: ' + $_.Exception.Message) } finally { $script:TileMenuProbe = $null }
     $lj = $script:LangJson | ConvertFrom-Json
-    foreach ($lg in 'en', 'kk') { foreach ($k in 'Да', 'Нет', 'Отмена', 'Настройки', 'Что нового', 'Syswell обновлён') { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k) } } }
+    foreach ($lg in 'en', 'kk') { foreach ($k in 'Да', 'Нет', 'Отмена', 'Настройки', 'Что нового', 'Supernova обновлена') { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k) } } }
     if (-not $script:WhatsNew) { [void]$problems.Add('нет текста «Что нового»') }
     try {
         $wnAll = Get-WhatsNewText ''; $wnNew = Get-WhatsNewText '2.0.8'
@@ -14417,7 +17156,7 @@ if ($SelfTest) {
     foreach ($cs in $cases) {
         try {
             $script:DlgAutoClick = $cs[1]
-            $r = Show-SwDialog $null ('Самопроверка: ' + $cs[0] + ' / ' + $cs[1]) 'Syswell самопроверка' $cs[0] 'Question'
+            $r = Show-SwDialog $null ('Самопроверка: ' + $cs[0] + ' / ' + $cs[1]) 'Supernova самопроверка' $cs[0] 'Question'
             if ($r -ne $cs[2]) { [void]$problems.Add('окно ' + $cs[0] + ', действие ' + $cs[1] + ': ждали ' + $cs[2] + ', получили ' + $r) }
         } catch { [void]$problems.Add('окно ' + $cs[0] + ': ' + $_.Exception.Message) }
     }
@@ -14497,7 +17236,7 @@ if ($SelfTest) {
         foreach ($sec in $script:SetSections) { Select-SetSection $sec[0]; if ($script:SetW.Cur -ne $sec[0] -or $script:SetW.Host.Content.Children.Count -lt 2) { [void]$problems.Add('настройки: раздел ' + $sec[0] + ' пустой') } }
         $sw4.Close(); $script:SetW = $null
         [void]$uiRes.Add('настройки: разделов ' + $script:SetSections.Count + ' ok')
-        $td0 = (Get-Cfg)['TourDone2']; $md0 = $script:Mode
+        $td0 = (Get-Cfg)['TourDone3']; $md0 = $script:Mode
         Start-Tour $true
         if (-not $script:Tour) { throw 'обучение не запустилось' }
         $nst = $script:Tour.Steps.Count
@@ -14506,7 +17245,7 @@ if ($SelfTest) {
         Show-TourStep ($nst - 1); Stop-Tour
         if ($script:Mode -ne $md0) { [void]$problems.Add('обучение не вернуло режим ' + $md0) }
         if ($script:Tour) { [void]$problems.Add('обучение не закрылось') }
-        if ((Get-Cfg)['TourDone2'] -ne $td0) { [void]$problems.Add('обучение при самопроверке изменило настройку') }
+        if ((Get-Cfg)['TourDone3'] -ne $td0) { [void]$problems.Add('обучение при самопроверке изменило настройку') }
         [void]$uiRes.Add('обучение: шагов ' + $nst + ' ok')
         foreach ($lg in 'en', 'kk') { foreach ($q in $script:Faq) { foreach ($k in $q) { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k.Substring(0, [math]::Min(40, $k.Length))) } } }; foreach ($st in $script:TourSteps) { foreach ($k in $st[1], $st[2]) { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k.Substring(0, [math]::Min(40, $k.Length))) } } } }
     } catch { [void]$problems.Add('настройки/обучение: ' + $_.Exception.Message) }
@@ -14543,13 +17282,14 @@ if ($SelfTest) {
         Append-Log 'проверка журнала'; Flush-LogFile
         if (-not ((Get-Content -LiteralPath $script:LogFile -Tail 3 -Encoding UTF8) -match 'проверка журнала')) { [void]$problems.Add('журнал: строка не записалась в файл') } else { [void]$uiRes.Add('журнал в файл: ok') }
     } catch { [void]$problems.Add('ускорение 2.2: ' + $_.Exception.Message) }
-    $rep = Join-Path $env:LOCALAPPDATA 'Syswell\selftest.txt'
-    $txt = @('Syswell ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
+    $rep = Join-Path $env:SUPERNOVA_ROOT 'Supernova\selftest.txt'
+    $txt = @('Supernova ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
     try { [System.IO.File]::WriteAllLines($rep, [string[]]$txt) } catch {}
     Flush-LogFile
-    Write-Host ('Syswell ' + $script:AppVersion + ' SelfTest')
+    Write-Host ('Supernova ' + $script:AppVersion + ' SelfTest')
     Write-Host ('Actions: ' + $script:Actions.Count + ', wizards: ' + $script:Wizards.Count + ', error-db rows: ' + $script:ErrorDb.Count + ', WinR commands: ' + $script:WinRDb.Count + ', catalog apps: ' + $script:AppDb.Count)
     Write-Host ('Admin: ' + $script:IsAdmin + '; winget: ' + [bool](Get-Command winget -ErrorAction SilentlyContinue) + '; Windows build: ' + $script:OsBuild)
+    Write-Host ('BootMarks: ' + ($script:BootMarks -join ', '))
     foreach ($pr in $problems) { Write-Host ('PROBLEM: ' + $pr) }
     if ($problems.Count -eq 0) { Write-Host 'SelfTest OK'; exit 0 }
     Write-Host ('SelfTest FAILED: ' + $problems.Count + ' problem(s)')
@@ -14561,6 +17301,11 @@ if ($NetAuto -and $script:IsAdmin) {
     Set-AppMode 'pro'
     Set-NavTo 'Net'
     $script:Window.Add_ContentRendered({ if ($script:NetAutoRun) { $script:NetAutoRun = $false; Start-NetRun } })
+}
+# После смены темы: снова открыть настройки, как будто окно не закрывалось.
+if ($Then -eq 'settings' -and -not $SelfTest -and -not $Shot) {
+    $Then = ''
+    $script:Window.Add_ContentRendered({ [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { try { Show-SettingsWindow 'general' } catch {} }) })
 }
 # Перезапуск с правами администратора: продолжаем то, что пользователь нажал до перезапуска.
 if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
@@ -14578,6 +17323,87 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
             } catch { Append-Log ('Не удалось продолжить действие: ' + $_.Exception.Message) }
         })
     })
+}
+# Снимки окна для сверки дизайна (-Shot "Simple,Home,..." -ShotOut папка): открывает разделы по очереди,
+# сохраняет каждый в PNG и закрывает программу. Нужен для проверки внешнего вида на Windows без человека.
+function Save-WindowShot([string]$path, $w = $null) {
+    if (-not $w) { $w = $script:Window }; $el = $w.Content
+    # SUPERNOVA_SHOT_SCALE=2: снимок в двойном разрешении (для видео и презентаций).
+    $sc = 1.0; try { if ($env:SUPERNOVA_SHOT_SCALE) { $sc = [double]$env:SUPERNOVA_SHOT_SCALE } } catch {}
+    $wd = [int][Math]::Ceiling($el.ActualWidth); $ht = [int][Math]::Ceiling($el.ActualHeight)
+    $dv = New-Object System.Windows.Media.DrawingVisual
+    $dc = $dv.RenderOpen()
+    $r = New-Object System.Windows.Rect 0, 0, $wd, $ht
+    if (-not $script:ShotClear) { $dc.DrawRectangle($w.Background, $null, $r) }
+    $dc.DrawRectangle((New-Object System.Windows.Media.VisualBrush $el), $null, $r)
+    $dc.Close()
+    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap ([int]($wd * $sc)), ([int]($ht * $sc)), (96 * $sc), (96 * $sc), ([System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb.Render($dv)
+    $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+    $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+    $fs = [System.IO.File]::Create($path); try { $enc.Save($fs) } finally { $fs.Close() }
+}
+if ($Shot) {
+    if (-not $ShotOut) { $ShotOut = Join-Path $env:SUPERNOVA_ROOT 'Supernova\shots' }
+    [void](New-Item -ItemType Directory -Force -Path $ShotOut)
+    $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
+    $script:Window.Width = 1320; $script:Window.Height = 860
+    # Для проверки на сборочном сервере: как программа масштабируется под монитор.
+    $script:Window.Add_ContentRendered({
+        $info = 'dpimode=' + $script:DpiMode
+        try { $info += ' theme=' + $script:Theme + ' ' + ((@('#34F08E', '#13A85A', '#22E07A', '#040A09', '#B8102521') | ForEach-Object { $_ + '>' + (Get-ThemeColor $_) }) -join ' ') } catch {}
+        try {
+            $ht = [System.Windows.Interop.HwndTarget]; $bf = [System.Reflection.BindingFlags]'NonPublic,Static,Public'
+            foreach ($pn in 'IsPerMonitorDpiScalingEnabled', 'IsProcessPerMonitorDpiAware') { $pi = $ht.GetProperty($pn, $bf); if ($pi) { $info += ' ' + $pn + '=' + $pi.GetValue($null, $null) } }
+            $info += ' dpi=' + [System.Windows.Media.VisualTreeHelper]::GetDpi($script:Window).PixelsPerDip
+        } catch { $info += ' err=' + $_.Exception.Message }
+        try { [System.IO.File]::WriteAllText((Join-Path $ShotOut 'dpi.txt'), $info) } catch {}
+    })
+    $script:ShotQ = New-Object System.Collections.ArrayList
+    foreach ($s0 in ($Shot -split ',')) { if ($s0.Trim()) { [void]$script:ShotQ.Add($s0.Trim()) } }
+    $script:ShotCur = $null; $script:ShotWin = $null; $script:ShotClear = $false
+    $script:ShotTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:ShotTimer.Interval = [TimeSpan]::FromMilliseconds(2500)
+    $script:ShotTimer.Add_Tick({
+        try {
+            if ($script:ShotCur) { Save-WindowShot (Join-Path $ShotOut ($script:ShotCur.Replace('+', '_') + '.png')) $script:ShotWin; Write-Host ('shot ' + $script:ShotCur) }
+            if ($script:ShotWin) { $script:ShotWin.Close(); $script:ShotWin = $null }
+            if ($script:ShotClear) { $script:ShotClear = $false; foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Visible' } } }
+        } catch { Write-Host ('shot failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
+        if ($script:ShotQ.Count -eq 0) { $script:ShotTimer.Stop(); try { Flush-LogFile } catch {}; [System.Environment]::Exit(0) }
+        $script:ShotCur = [string]$script:ShotQ[0]; $script:ShotQ.RemoveAt(0)
+        try {
+            $sp0 = $script:ShotCur.Split('+')
+            # set+раздел: окно настроек на этом разделе.
+            # ui+раздел: окно без фона (прозрачный PNG), чтобы примерить другие фоны.
+            # tour+N: шаг N обучения поверх главного окна.
+            if ($sp0[0] -ne 'tour' -and $script:Tour) { Stop-Tour }
+            if ($sp0[0] -eq 'diagdemo') {
+                # Пример результатов проверки для снимка (простой режим).
+                Set-AppMode 'simple'; Set-NavTo 'Diag'
+                try { $script:dtChecks.Clear() } catch {}
+                foreach ($r in @(@('ok', 'Защитник Windows работает', 'Базы обновлялись 0 дн. назад.', ''), @('warn', 'Временные файлы', 'Можно освободить 3.4 ГБ.', 'temp-clean'), @('ok', 'Диски в порядке', 'SMART: ошибок нет.', ''), @('bad', 'Мало места на диске C:', 'Свободно 6%.', 'temp-clean'), @('ok', 'Интернет работает', 'Ответ за 18 мс.', ''), @('warn', 'Автозагрузка', '12 программ запускаются вместе с Windows.', ''), @('ok', 'Обновления Windows', 'Установлены все важные.', ''), @('ok', 'Принтеры без проблем', 'Служба печати работает.', ''))) { try { Add-CheckRow $r[0] $r[1] $r[2] $r[3] } catch {} }
+                try { [void](Update-Score) } catch {}
+                $script:UI.SimpleResults.Visibility = 'Visible'
+            }
+            elseif ($sp0[0] -eq 'fixsum') {
+                # Пример итога «Исправить всё» для снимка.
+                try { Add-CheckRow 'warn' 'Обновления Windows' 'есть неустановленные обновления' } catch {}
+                $script:LastScore = 91
+                $script:FixSummary = @{ Score = 64; Problems = @('Временные файлы', 'Автозагрузка', 'Обновления Windows'); Free = ((Get-FreeBytesC) - 3.4GB); Boot = 48; At = (Get-Date) }
+                $script:ShotNoModal = $true; try { Show-FixSummary } finally { $script:ShotNoModal = $false }
+            }
+            elseif ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
+            elseif ($sp0[0] -eq 'ui') {
+                Set-AppMode 'pro'; Set-NavTo $sp0[1]; $script:ShotClear = $true
+                foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Hidden' } }
+            }
+            elseif ($sp0[0] -eq 'menu') { $script:ShotNoModal = $true; try { Invoke-TileClick $script:UI[('BtnGrp' + $sp0[1])] } finally { $script:ShotNoModal = $false } }
+            elseif ($sp0[0] -eq 'set') { $script:ShotWin = New-SettingsWindow $sp0[1]; $script:ShotWin.Show() }
+            elseif ($sp0.Count -gt 1) { Set-AppMode $sp0[0]; Set-NavTo $sp0[1] } else { Set-NavTo $sp0[0] }
+        } catch { Write-Host ('nav failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
+    })
+    $script:Window.Add_ContentRendered({ $script:ShotTimer.Start() })
 }
 Mark-Boot 'ui'
 [void]$script:Window.ShowDialog()

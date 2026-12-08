@@ -1,5 +1,10 @@
 ﻿param([switch]$SelfTest, [switch]$ScheduledCheck, [string]$ExePath = '', [switch]$StartPro, [switch]$RemoteJob, [string]$Opts = 'dpr', [switch]$RemoteView, [switch]$NetAuto, [switch]$Tray, [switch]$Uninstall, [string]$Then = '', [string]$Shot = '', [string]$ShotOut = '')
 $ErrorActionPreference = 'Continue'
+if (-not $env:SUPERNOVA_ROOT) {
+    $env:SUPERNOVA_ROOT = $env:LOCALAPPDATA
+    try { if ($ExePath) { $pd = Join-Path (Split-Path -Parent $ExePath) 'Supernova_Data'; if (((Split-Path -Leaf $ExePath) -match 'portable') -or (Test-Path -LiteralPath $pd)) { [void](New-Item -ItemType Directory -Force -Path $pd); $env:SUPERNOVA_ROOT = $pd } } } catch {}
+}
+$script:Portable = ($env:SUPERNOVA_ROOT -ne $env:LOCALAPPDATA)
 if (-not $RemoteJob -and [System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
     $argLine = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $PSCommandPath + '"'
     if ($ScheduledCheck) { $argLine += ' -ScheduledCheck' }
@@ -19,7 +24,7 @@ $script:BootMarks = New-Object System.Collections.ArrayList
 function Mark-Boot([string]$n) { [void]$script:BootMarks.Add($n + ' ' + $script:BootSw.ElapsedMilliseconds) }
 function Write-SpeedLog([string]$line) {
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Supernova\speed.txt'
+        $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\speed.txt'
         if ((Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).Length -gt 200KB) { Remove-Item -LiteralPath $f -Force }
         [System.IO.File]::AppendAllText($f, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $script:AppVersion + ' ' + $line + "`r`n")
     } catch {}
@@ -28,10 +33,10 @@ try { [System.AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChan
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Data, System.Drawing
 Mark-Boot 'wpf'
 $script:AppTitle   = 'Supernova'
-$script:AppVersion = '2.3.0'
+$script:AppVersion = '3.1.1'
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'
 $script:ExePath    = $ExePath
-$script:LogDir     = Join-Path $env:LOCALAPPDATA 'WinHelper\logs'
+$script:LogDir     = Join-Path $env:SUPERNOVA_ROOT 'WinHelper\logs'
 try { [void](New-Item -ItemType Directory -Force -Path $script:LogDir -ErrorAction Stop) } catch { $script:LogDir = $env:TEMP }
 $script:LogFile    = Join-Path $script:LogDir ((Get-Date).ToString('yyyy-MM-dd') + '.log')
 $script:IsAdmin    = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -40,26 +45,36 @@ $script:IsWin11    = ($script:OsBuild -ge 22000)
 $script:Job        = $null
 $script:Timer      = $null
 try {
-    $oldData = Join-Path $env:LOCALAPPDATA 'Syswell'; $newData = Join-Path $env:LOCALAPPDATA 'Supernova'
+    $oldData = Join-Path $env:LOCALAPPDATA 'Syswell'; $newData = Join-Path $env:SUPERNOVA_ROOT 'Supernova'
     if ((Test-Path -LiteralPath $oldData) -and -not (Test-Path -LiteralPath $newData)) {
         try { [System.IO.Directory]::Move($oldData, $newData) } catch { Copy-Item -LiteralPath $oldData -Destination $newData -Recurse -Force -ErrorAction SilentlyContinue }
     }
 } catch {}
-$script:CfgPath = Join-Path $env:LOCALAPPDATA 'Supernova\settings.json'
+$script:CfgPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\settings.json'
+function Read-CfgFile([string]$path) {
+    for ($i = 0; $i -lt 5; $i++) {
+        try {
+            $o = [System.IO.File]::ReadAllText($path) | ConvertFrom-Json
+            $h = @{}; if ($o) { foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value } }
+            return $h
+        } catch { Start-Sleep -Milliseconds 120 }
+    }
+    return $null
+}
 function Get-Cfg {
-    $h = @{}
-    try {
-        if (Test-Path -LiteralPath $script:CfgPath) {
-            $o = [System.IO.File]::ReadAllText($script:CfgPath) | ConvertFrom-Json
-            foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value }
-        }
-    } catch {}
+    $h = $null
+    if (Test-Path -LiteralPath $script:CfgPath) { $h = Read-CfgFile $script:CfgPath }
+    if ($null -eq $h -and (Test-Path -LiteralPath ($script:CfgPath + '.bak'))) { $h = Read-CfgFile ($script:CfgPath + '.bak') }
+    if ($null -eq $h) { $h = @{} }
     return $h
 }
 function Save-Cfg($h) {
     try {
         [void](New-Item -ItemType Directory -Force -Path (Split-Path $script:CfgPath))
-        [System.IO.File]::WriteAllText($script:CfgPath, ($h | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+        $tmp = $script:CfgPath + '.tmp'
+        [System.IO.File]::WriteAllText($tmp, ($h | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+        if (Test-Path -LiteralPath $script:CfgPath) { [System.IO.File]::Replace($tmp, $script:CfgPath, $script:CfgPath + '.bak') }
+        else { [System.IO.File]::Move($tmp, $script:CfgPath) }
     } catch {}
 }
 function Set-CfgValue([string]$k, $v) { $c = Get-Cfg; $c[$k] = $v; Save-Cfg $c }
@@ -128,6 +143,45 @@ function Get-SwText([string]$swName) {
     try { return [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($swB)) } catch { return '' }
 }
 
+$script:SwDataLoad = {
+    param($jErr, $jWinR, $jApp)
+    $o = @{ ErrorDb = @(); WinRDb = @(); AppDb = @() }
+    if ($jErr) { $o.ErrorDb = $jErr | ConvertFrom-Json }
+    if ($jWinR) { $o.WinRDb = $jWinR | ConvertFrom-Json }
+    if ($jApp) { $o.AppDb = $jApp | ConvertFrom-Json }
+    $t = New-Object System.Data.DataTable
+    foreach ($n in 'Group', 'Code', 'Meaning', 'Action') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.ErrorDb) { [void]$t.Rows.Add([object[]]@([string]$r.g, [string]$r.c, [string]$r.m, [string]$r.a)) }
+    $t.EndLoadData(); $o.dtErr = $t
+    $t = New-Object System.Data.DataTable
+    foreach ($n in 'Group', 'Command', 'Description', 'Can') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.WinRDb) {
+        $cmd = [string]$r.c
+        $can = 'Y'
+        if ($cmd -match '<' -or $cmd -match ',\s' -or $cmd -match '^verifier' -or $cmd -match '\$') { $can = 'N' }
+        if ($cmd -match '^(calc|msdt)' -and $cmd -match ',') { $can = 'N' }
+        [void]$t.Rows.Add([object[]]@([string]$r.g, $cmd, [string]$r.d, $can))
+    }
+    $t.EndLoadData(); $o.dtWinR = $t
+    $t = New-Object System.Data.DataTable
+    [void]$t.Columns.Add('Sel', [bool])
+    foreach ($n in 'Category', 'Id', 'Name') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.AppDb) { [void]$t.Rows.Add([object[]]@($false, [string]$r.k, [string]$r.i, [string]$r.n)) }
+    $t.EndLoadData(); $o.dtCatalog = $t
+    return $o
+}
+$script:ErrorDb = @(); $script:WinRDb = @(); $script:AppDb = @()
+$script:SwDataPs = $null; $script:SwDataH = $null; $script:SwDataReady = $false
+if (-not ($RemoteJob -or $ScheduledCheck -or $Tray -or $Uninstall)) {
+    try {
+        $script:SwDataPs = [powershell]::Create()
+        [void]$script:SwDataPs.AddScript([string]$script:SwDataLoad).AddArgument((Get-SwAsset 'ErrorDb')).AddArgument((Get-SwAsset 'WinRDb')).AddArgument((Get-SwAsset 'AppDb'))
+        $script:SwDataH = $script:SwDataPs.BeginInvoke()
+    } catch { $script:SwDataPs = $null }
+}
 function New-DT {
     param([string[]]$Names, [string[]]$Bools = @())
     $dt = New-Object System.Data.DataTable
@@ -235,32 +289,58 @@ function Get-Verdict([string]$id, [string]$text, $exits, [bool]$IsAdmin = $true)
     }
     return @{ Level = 'ok'; Text = 'Выполнено.' }
 }
+function Test-WingetId([string]$id) {
+    return ($id -match '^[\w\-+]+(\.[\w\-+]+)+$' -or $id -match '^9[A-Z0-9]{11}$')
+}
+function Split-WingetLine([string]$ln, $starts) {
+    $cells = @()
+    for ($c = 0; $c -lt $starts.Count; $c++) {
+        $s = $starts[$c]
+        if ($s -ge $ln.Length) { $cells += ''; continue }
+        if ($c -lt $starts.Count - 1) {
+            $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
+            $cells += $ln.Substring($s, $e - $s).Trim()
+        } else { $cells += $ln.Substring($s).Trim() }
+    }
+    return [string[]]$cells
+}
 function ConvertFrom-WingetTable([string]$text) {
-    $lines = $text -split "`r?`n"
+    $clean = $text.TrimStart([char]0xFEFF)
+    $lines = @(($clean -replace "`r", "`n") -split "`n" | ForEach-Object {
+            ($_ -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
+        } | Where-Object { $_.Trim().Length -gt 0 -and $_.Trim() -notmatch '^[-\\/|]$' })
+    if ($lines.Count -lt 2) { return @() }
     $sep = -1
-    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^-{8,}\s*$') { $sep = $i; break } }
-    if ($sep -lt 1) { return @() }
-    $hdr = $lines[$sep - 1]
-    $starts = @([regex]::Matches($hdr, '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^[-─]{8,}\s*$') { $sep = $i; break } }
+    if ($sep -ge 1) {
+        $hdrIdx = $sep - 1; $dataStart = $sep + 1
+    } else {
+        $hdrIdx = -1
+        for ($i = 0; $i -lt $lines.Count - 1; $i++) {
+            $st = @([regex]::Matches($lines[$i], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+            if ($st.Count -lt 3) { continue }
+            $probe = Split-WingetLine $lines[$i + 1] $st
+            if ($probe.Count -ge 2 -and (Test-WingetId ([string]$probe[1]))) { $hdrIdx = $i; break }
+        }
+        if ($hdrIdx -lt 0) { return @() }
+        $dataStart = $hdrIdx + 1
+    }
+    $starts = @([regex]::Matches($lines[$hdrIdx], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
     if ($starts.Count -lt 3) { return @() }
     $rows = New-Object System.Collections.ArrayList
-    for ($i = $sep + 1; $i -lt $lines.Count; $i++) {
-        $ln = $lines[$i]
-        if ($ln.Trim().Length -eq 0) { continue }
-        $cells = @()
-        for ($c = 0; $c -lt $starts.Count; $c++) {
-            $s = $starts[$c]
-            if ($s -ge $ln.Length) { $cells += ''; continue }
-            if ($c -lt $starts.Count - 1) {
-                $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
-                $cells += $ln.Substring($s, $e - $s).Trim()
-            } else { $cells += $ln.Substring($s).Trim() }
-        }
-        if ($cells[1] -match '^[\w.\-+]+$') { [void]$rows.Add($cells) }
+    for ($i = $dataStart; $i -lt $lines.Count; $i++) {
+        $cells = Split-WingetLine $lines[$i] $starts
+        if (Test-WingetId ([string]$cells[1])) { [void]$rows.Add($cells) }
     }
     return $rows.ToArray()
 }
 function Test-IsStoreId([string]$id) { return ($id -match '^9[A-Z0-9]{11}$') }
+function Add-UniqueItems($combo, $rows, [string]$field, [string]$allLabel) {
+    [void]$combo.Items.Add($allLabel)
+    $set = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($r in @($rows)) { $v = [string]$r.$field; if ($v -and $set.Add($v)) { [void]$combo.Items.Add($v) } }
+    $combo.SelectedIndex = 0
+}
 function PsWith([hashtable]$Vars, [string]$Body) {
     $pre = ''
     foreach ($k in $Vars.Keys) { $pre += ('$' + $k + ' = ' + (Q ([string]$Vars[$k])) + "`n") }
@@ -507,50 +587,11 @@ td.mk { color:#6B7488; width:220px; }
 "@
     return $html
 }
-Mark-Boot '10'
+if (Get-Command Mark-Boot -ErrorAction SilentlyContinue) { Mark-Boot '10' }
 
 # Иконка программы (PNG 256x256, base64 в Supernova.dat)
 $script:IconB64 = (Get-SwAsset 'IconB64')
 
-$script:SwDataLoad = {
-    param($jErr, $jWinR, $jApp)
-    $o = @{ ErrorDb = @(); WinRDb = @(); AppDb = @() }
-    if ($jErr) { $o.ErrorDb = $jErr | ConvertFrom-Json }
-    if ($jWinR) { $o.WinRDb = $jWinR | ConvertFrom-Json }
-    if ($jApp) { $o.AppDb = $jApp | ConvertFrom-Json }
-    $t = New-Object System.Data.DataTable
-    foreach ($n in 'Group', 'Code', 'Meaning', 'Action') { [void]$t.Columns.Add($n, [string]) }
-    $t.BeginLoadData()
-    foreach ($r in $o.ErrorDb) { [void]$t.Rows.Add([object[]]@([string]$r.g, [string]$r.c, [string]$r.m, [string]$r.a)) }
-    $t.EndLoadData(); $o.dtErr = $t
-    $t = New-Object System.Data.DataTable
-    foreach ($n in 'Group', 'Command', 'Description', 'Can') { [void]$t.Columns.Add($n, [string]) }
-    $t.BeginLoadData()
-    foreach ($r in $o.WinRDb) {
-        $cmd = [string]$r.c
-        $can = 'Y'
-        if ($cmd -match '<' -or $cmd -match ',\s' -or $cmd -match '^verifier' -or $cmd -match '\$') { $can = 'N' }
-        if ($cmd -match '^(calc|msdt)' -and $cmd -match ',') { $can = 'N' }
-        [void]$t.Rows.Add([object[]]@([string]$r.g, $cmd, [string]$r.d, $can))
-    }
-    $t.EndLoadData(); $o.dtWinR = $t
-    $t = New-Object System.Data.DataTable
-    [void]$t.Columns.Add('Sel', [bool])
-    foreach ($n in 'Category', 'Id', 'Name') { [void]$t.Columns.Add($n, [string]) }
-    $t.BeginLoadData()
-    foreach ($r in $o.AppDb) { [void]$t.Rows.Add([object[]]@($false, [string]$r.k, [string]$r.i, [string]$r.n)) }
-    $t.EndLoadData(); $o.dtCatalog = $t
-    return $o
-}
-$script:ErrorDb = @(); $script:WinRDb = @(); $script:AppDb = @()
-$script:SwDataPs = $null; $script:SwDataH = $null; $script:SwDataReady = $false
-if (-not ($RemoteJob -or $ScheduledCheck -or $Tray -or $Uninstall)) {
-    try {
-        $script:SwDataPs = [powershell]::Create()
-        [void]$script:SwDataPs.AddScript([string]$script:SwDataLoad).AddArgument((Get-SwAsset 'ErrorDb')).AddArgument((Get-SwAsset 'WinRDb')).AddArgument((Get-SwAsset 'AppDb'))
-        $script:SwDataH = $script:SwDataPs.BeginInvoke()
-    } catch { $script:SwDataPs = $null }
-}
 function Wait-SwData {
     if ($script:SwDataReady) { return }
     $script:SwDataReady = $true
@@ -570,6 +611,33 @@ Mark-Boot '20'
 $script:LangJson = @'
 {
  "en": {
+  "Значки": "Icons",
+  "цветные по смыслу или обычные, одного цвета": "coloured by meaning or plain, one colour",
+  "Цветные": "Coloured",
+  "Обычные": "Plain",
+  "Что исправить": "What to fix",
+  "Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.": "The app is running without administrator rights: checks work, but many repairs (SFC, DISM, update and network reset) do not. Press the button on the right.",
+  "Администратор: доступны все функции": "Administrator: all functions are available",
+  "Обычный пользователь: часть функций недоступна": "Standard user: some functions are unavailable",
+   "Проверка": "Check",
+  "Ремонт": "Repair",
+  "Система и другое": "System and more",
+  "Поиск инструментов": "Search tools",
+  "Компьютеры": "Computers",
+  "Обслужить": "Service",
+  "Логин": "Login",
+  "Пароль": "Password",
+  "Установить программы": "Install apps",
+  "Учётные записи учеников": "Student accounts",
+  "Обслуживать одновременно": "Serve at once",
+  "Сообщение на экран": "On-screen message",
+  "День недели": "Day of week",
+  "Время": "Time",
+  "Текст ошибки": "Error text",
+  "Поиск": "Search",
+  "Для кого": "For whom",
+  "Каталог": "Catalog",
+  "Драйверы": "Drivers",
   "Режим: простой": "Mode: simple",
   "Перейти в режим Pro": "Switch to Pro mode",
   "Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы.": "Simple mode: big buttons and only safe actions. Pro mode: all tools of the program.",
@@ -1073,7 +1141,7 @@ $script:LangJson = @'
   "Язык программы": "Program language",
   "Тема, уведомления, обновления и безопасность. Значки «?» и «⚙» справа вверху открывают помощь и настройки с любой страницы.": "Theme, notifications, updates and security. The «?» and «⚙» icons at the top right open help and settings from any page.",
   "Версия и обновления": "Version and updates",
-  "Supernova обновляется сам при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Supernova updates itself at startup. What's new is in settings under «Updates». You can take the tour again in «Help and FAQ».",
+  "Supernova обновляется сама при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Supernova updates itself at startup. What's new is in settings under «Updates». You can take the tour again in «Help and FAQ».",
   "Пропустить": "Skip",
   "Далее": "Next",
   "Назад": "Back",
@@ -1259,9 +1327,136 @@ $script:LangJson = @'
   "Скрыть": "Hide",
   "Проверено:": "Checked:",
   "Всё в порядке: проверок": "All good, checks:",
-  "Проверок": "Checks"
+  "Проверок": "Checks",
+  "тема оформления и прочее": "theme and more",
+  "автопроверка по расписанию": "scheduled automatic check",
+  "проверить новую версию": "check for a new version",
+  "сворачивать в область уведомлений": "minimize to the notification area",
+  "добавить в меню «Пуск»": "add to the Start menu",
+  "результаты проверки в буфер обмена": "check results to the clipboard",
+  "в файл на рабочий стол": "to a file on the desktop",
+  "присылать оценку ПК в чат": "send the PC score to a chat",
+  "документы, фото, рабочий стол": "documents, photos, desktop",
+  "сохранить драйверы этого ПК": "save this PC’s drivers",
+  "перенос данных на другой ПК": "move data to another PC",
+  "сохранить текущее состояние системы": "save the current system state",
+  "установить нужный набор": "install a basic set",
+  "обновить всё установленное": "update everything installed",
+  "характеристики компьютера": "computer specifications",
+  "карточка ПК для учёта": "PC card for records",
+  "меню восстановления Windows": "Windows recovery menu",
+  "переустановка Windows по сети": "reinstall Windows over the network",
+  "Отчёты": "Reports",
+  "Резервные копии": "Backups",
+  "Откат изменений": "Undo changes",
+  "Программы": "Apps",
+  "Мастера: решение проблем": "Wizards: fixing problems",
+  "Выберите действие:": "Choose an action:",
+  "Развернуть": "Maximize",
+  "Закрыть": "Close",
+  "Уменьшить": "Restore",
+  "Убрать окно вниз, на панель задач": "Move the window down to the taskbar",
+  "Развернуть окно на весь экран": "Expand the window to full screen",
+  "Закрыть окно": "Close the window",
+  "Фон": "Background",
+  "Туманность": "Nebula",
+  "Строгий": "Plain",
+  "Windows сейчас загружается за": "Windows currently starts in",
+  "с.": "s.",
+  "замедляет включение на": "slows startup by",
+  "Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.": "Programs that noticeably slow down startup are listed first, with how many seconds they add.",
+  "Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.": "Windows shows how much each program slows startup only with administrator rights.",
+  "Windows не замечала программ, которые заметно замедляют включение.": "Windows has not noticed programs that noticeably slow down startup.",
+  "Отчёт о батарее": "Battery report",
+  "Батарея сильно изношена": "Battery is badly worn",
+  "Батарея заметно изношена": "Battery is noticeably worn",
+  "Батарея в порядке": "Battery is fine",
+  "Обновить базы": "Update databases",
+  "Исправить DNS": "Fix DNS",
+  "Сбросить сеть": "Reset network",
+  "Включить службы": "Enable services",
+  "Исправить пояс": "Fix time zone",
+  "Установить winget": "Install winget",
+  "Глубокая починка": "Deep repair",
+  "Пошагово: разбор причин, драйверы, службы и восстановление файлов Windows. Каждый шаг объяснён в журнале.": "Step by step: cause analysis, drivers, services and Windows file repair. Each step is explained in the log.",
+  "Показать ошибки": "Show errors",
+  "Были синие экраны": "There were blue screens",
+  "ПК выключали кнопкой питания": "The PC was turned off with the power button",
+  "Выполняется:": "Running:",
+  "без изменений": "no change for",
+  "мин.": "min",
+  "это нормально, не останавливайте": "this is normal, do not stop it",
+  "Пауза в журнале:": "Pause in the log:",
+  "Не останавливайте задачу, она продолжится сама.": "Do not stop the task, it will continue on its own.",
+  "Задача работает, просто давно не писала в журнал.": "The task is working, it just has not written to the log for a while.",
+  "DISM проверяет файлы Windows. На 55-65 % он часто думает 10-20 минут, это нормально.": "DISM is checking Windows files. At 55-65 % it often thinks for 10-20 minutes, this is normal.",
+  "SFC проверяет системные файлы, это может занять 10-20 минут.": "SFC is checking system files, this can take 10-20 minutes.",
+  "Проверка диска идёт долго на больших дисках, это нормально.": "Disk check takes long on large disks, this is normal.",
+  "Идёт загрузка или установка программ, скорость зависит от интернета.": "Programs are downloading or installing, speed depends on the internet.",
+  "Защитник Windows проверяет файлы, это может занять несколько минут.": "Windows Defender is scanning files, this can take a few minutes.",
+  "Свернуть результаты проверки. Снова открыть: кнопка «Результаты» на главной или новая проверка.": "Collapse the check results. To open them again: the “Results” button on the Overview or a new check.",
+  "Итог исправлений": "Repair summary",
+  "Итог": "Summary",
+  "Что было, что исправлено и что осталось.": "What was wrong, what was fixed and what is left.",
+  "Оценка компьютера": "Computer score",
+  "освободилось": "freed",
+  "свободно сейчас": "free now",
+  "Свободно на диске": "Free on disk",
+  "Запуск Windows сейчас занимает": "Windows currently takes",
+  "с. После перезагрузки Supernova покажет, стал ли он быстрее.": "s to start. After a restart Supernova will show whether it got faster.",
+  "Запуск Windows": "Windows startup",
+  "с": "s",
+  "Исправлено": "Fixed",
+  "Осталось": "Left",
+  "Замечаний не было.": "There were no issues.",
+  "Что делать дальше: перезагрузите компьютер и проверьте ещё раз. Если не помогло, откройте «Что-то не работает» или отправьте этот отчёт мастеру.": "What next: restart the computer and check again. If that does not help, open “Something is wrong” or send this report to a technician.",
+  "Всё, что Supernova умеет исправлять сама, исправлено. Перезагрузите компьютер, чтобы изменения вступили в силу.": "Everything Supernova can fix by itself is fixed. Restart the computer for the changes to take effect.",
+  "Сохранено на рабочий стол": "Saved to the desktop",
+  "Windows запускается быстрее:": "Windows starts faster:",
+  "Как в Windows": "Same as Windows",
+  "меняется сразу, Supernova перезапустится за пару секунд": "changes at once, Supernova restarts in a couple of seconds",
+  "В меню «Пуск» Supernova ещё называется Syswell. Переименовать ярлыки? Windows попросит разрешение.": "In the Start menu Supernova is still called Syswell. Rename the shortcuts? Windows will ask for permission.",
+  "Новое имя Supernova": "New name: Supernova",
+  "Добро пожаловать в Supernova": "Welcome to Supernova",
+  "Supernova проверяет и чинит Windows простыми кнопками. Сначала выберите режим. Простой: большие кнопки и только безопасные действия. Pro: все инструменты для мастера. Режим можно поменять в любой момент.": "Supernova checks and repairs Windows with simple buttons. First choose a mode. Simple: big buttons and only safe actions. Pro: every tool for a technician. You can switch the mode at any time.",
+  "Главное меню": "Main menu",
+  "Слева четыре раздела: Обзор, Диагностика, Инструменты и Журнал. Если открыть Журнал и нажать на него ещё раз, вы вернётесь туда, где были.": "On the left there are four sections: Overview, Diagnostics, Tools and Log. If you open the Log and click it again, you return to where you were.",
+  "Быстрые действия": "Quick actions",
+  "Частые дела в один клик: очистка диска, проверка сети, обновления и восстановление. Перед изменениями Supernova сохраняет копию, чтобы всё можно было вернуть.": "Common tasks in one click: disk cleanup, network check, updates and restore. Before any change Supernova saves a copy so everything can be undone.",
+  "Не знаете, где нужная кнопка? Напишите слово, например «принтер» или «интернет». Поиск открывается и сочетанием Ctrl+K.": "Not sure where a button is? Type a word such as “printer” or “internet”. Search also opens with Ctrl+K.",
+  "Шестерёнка справа вверху открывает настройки: тема, фон, цветные или обычные значки, уведомления, обновления и безопасность.": "The gear at the top right opens settings: theme, background, coloured or plain icons, notifications, updates and security.",
+  "Что происходит сейчас": "What is happening now",
+  "Внизу видно, что Supernova делает прямо сейчас. Программа обновляется сама, а обучение можно пройти снова в «Помощь и FAQ».": "The bottom bar shows what Supernova is doing right now. The app updates itself, and you can take this tour again in “Help and FAQ”.",
+  "живая туманность или строгий неподвижный фон": "live nebula or a plain still background"
  },
  "kk": {
+  "Значки": "Белгілер",
+  "цветные по смыслу или обычные, одного цвета": "мағынасы бойынша түрлі түсті немесе қарапайым, бір түсті",
+  "Цветные": "Түрлі түсті",
+  "Обычные": "Қарапайым",
+  "Что исправить": "Нені түзету керек",
+  "Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.": "Бағдарлама әкімші құқығынсыз іске қосылған: тексерулер қолжетімді, ал көптеген түзетулер (SFC, DISM, жаңартулар мен желіні қалпына келтіру) қолжетімсіз. Оң жақтағы батырманы басыңыз.",
+  "Администратор: доступны все функции": "Әкімші: барлық мүмкіндік қолжетімді",
+  "Обычный пользователь: часть функций недоступна": "Қарапайым пайдаланушы: кейбір мүмкіндіктер қолжетімсіз",
+   "Проверка": "Тексеру",
+  "Ремонт": "Жөндеу",
+  "Система и другое": "Жүйе және басқа",
+  "Поиск инструментов": "Құралдарды іздеу",
+  "Компьютеры": "Компьютерлер",
+  "Обслужить": "Қызмет көрсету",
+  "Логин": "Логин",
+  "Пароль": "Құпиясөз",
+  "Установить программы": "Бағдарламаларды орнату",
+  "Учётные записи учеников": "Оқушылардың тіркелгілері",
+  "Обслуживать одновременно": "Бір уақытта қызмет көрсету",
+  "Сообщение на экран": "Экранға хабарлама",
+  "День недели": "Апта күні",
+  "Время": "Уақыт",
+  "Текст ошибки": "Қате мәтіні",
+  "Поиск": "Іздеу",
+  "Для кого": "Кімге",
+  "Каталог": "Каталог",
+  "Драйверы": "Драйверлер",
   "Режим: простой": "Режим: қарапайым",
   "Перейти в режим Pro": "Pro режиміне өту",
   "Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы.": "Қарапайым режим: үлкен түймелер және тек қауіпсіз әрекеттер. Pro режимі: бағдарламаның барлық құралдары.",
@@ -1765,7 +1960,7 @@ $script:LangJson = @'
   "Язык программы": "Бағдарлама тілі",
   "Тема, уведомления, обновления и безопасность. Значки «?» и «⚙» справа вверху открывают помощь и настройки с любой страницы.": "Тақырып, хабарламалар, жаңартулар және қауіпсіздік. Оң жақ жоғарғы «?» және «⚙» белгілері кез келген беттен көмек пен баптауларды ашады.",
   "Версия и обновления": "Нұсқа және жаңартулар",
-  "Supernova обновляется сам при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Supernova іске қосылғанда өзі жаңартылады. Нұсқадағы жаңалықтар баптауларда, «Жаңартулар» бөлімінде. Оқытуды «Көмек және FAQ» бөлімінде қайта өтуге болады.",
+  "Supernova обновляется сама при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».": "Supernova іске қосылғанда өзі жаңартылады. Нұсқадағы жаңалықтар баптауларда, «Жаңартулар» бөлімінде. Оқытуды «Көмек және FAQ» бөлімінде қайта өтуге болады.",
   "Пропустить": "Өткізіп жіберу",
   "Далее": "Келесі",
   "Назад": "Артқа",
@@ -1951,7 +2146,107 @@ $script:LangJson = @'
   "Скрыть": "Жасыру",
   "Проверено:": "Тексерілді:",
   "Всё в порядке: проверок": "Бәрі дұрыс, тексеріс:",
-  "Проверок": "Тексеріс"
+  "Проверок": "Тексеріс",
+  "тема оформления и прочее": "тақырып және басқалар",
+  "автопроверка по расписанию": "кесте бойынша автотексеру",
+  "проверить новую версию": "жаңа нұсқаны тексеру",
+  "сворачивать в область уведомлений": "хабарландыру аймағына жию",
+  "добавить в меню «Пуск»": "«Бастау» мәзіріне қосу",
+  "результаты проверки в буфер обмена": "тексеру нәтижелерін алмасу буферіне",
+  "в файл на рабочий стол": "жұмыс үстеліндегі файлға",
+  "присылать оценку ПК в чат": "ДК бағасын чатқа жіберу",
+  "документы, фото, рабочий стол": "құжаттар, фото, жұмыс үстелі",
+  "сохранить драйверы этого ПК": "осы ДК драйверлерін сақтау",
+  "перенос данных на другой ПК": "деректерді басқа ДК-ға көшіру",
+  "сохранить текущее состояние системы": "жүйенің қазіргі күйін сақтау",
+  "установить нужный набор": "қажетті жиынтықты орнату",
+  "обновить всё установленное": "орнатылғанның бәрін жаңарту",
+  "характеристики компьютера": "компьютер сипаттамалары",
+  "карточка ПК для учёта": "есепке арналған ДК картасы",
+  "меню восстановления Windows": "Windows қалпына келтіру мәзірі",
+  "переустановка Windows по сети": "Windows-ты желі арқылы қайта орнату",
+  "Отчёты": "Есептер",
+  "Резервные копии": "Сақтық көшірмелер",
+  "Откат изменений": "Өзгерістерді қайтару",
+  "Программы": "Бағдарламалар",
+  "Мастера: решение проблем": "Шеберлер: мәселелерді шешу",
+  "Выберите действие:": "Әрекетті таңдаңыз:",
+  "Развернуть": "Үлкейту",
+  "Закрыть": "Жабу",
+  "Уменьшить": "Кішірейту",
+  "Убрать окно вниз, на панель задач": "Терезені тапсырмалар тақтасына жасыру",
+  "Развернуть окно на весь экран": "Терезені толық экранға жаю",
+  "Закрыть окно": "Терезені жабу",
+  "Фон": "Фон",
+  "Туманность": "Тұмандық",
+  "Строгий": "Қатаң",
+  "Windows сейчас загружается за": "Windows қазір жүктеледі:",
+  "с.": "с.",
+  "замедляет включение на": "іске қосуды баяулатады:",
+  "Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.": "Іске қосуды байқалатындай баяулататын бағдарламалар бірінші тұр, қанша секунд екені жазылған.",
+  "Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.": "Әр бағдарламаның баяулатуын Windows тек әкімші құқығымен көрсетеді.",
+  "Windows не замечала программ, которые заметно замедляют включение.": "Windows іске қосуды баяулататын бағдарламаларды байқамады.",
+  "Отчёт о батарее": "Батарея есебі",
+  "Батарея сильно изношена": "Батарея қатты тозған",
+  "Батарея заметно изношена": "Батарея байқалатындай тозған",
+  "Батарея в порядке": "Батарея жақсы",
+  "Обновить базы": "Базаларды жаңарту",
+  "Исправить DNS": "DNS түзету",
+  "Сбросить сеть": "Желіні қалпына келтіру",
+  "Включить службы": "Қызметтерді қосу",
+  "Исправить пояс": "Белдеуді түзету",
+  "Установить winget": "winget орнату",
+  "Глубокая починка": "Терең жөндеу",
+  "Пошагово: разбор причин, драйверы, службы и восстановление файлов Windows. Каждый шаг объяснён в журнале.": "Қадамдап: себептерді талдау, драйверлер, қызметтер және Windows файлдарын қалпына келтіру. Әр қадам журналда түсіндіріледі.",
+  "Показать ошибки": "Қателерді көрсету",
+  "Были синие экраны": "Көк экрандар болды",
+  "ПК выключали кнопкой питания": "ДК қуат түймесімен өшірілді",
+  "Выполняется:": "Орындалуда:",
+  "без изменений": "өзгеріссіз",
+  "мин.": "мин.",
+  "это нормально, не останавливайте": "бұл қалыпты, тоқтатпаңыз",
+  "Пауза в журнале:": "Журналдағы үзіліс:",
+  "Не останавливайте задачу, она продолжится сама.": "Тапсырманы тоқтатпаңыз, ол өзі жалғасады.",
+  "Задача работает, просто давно не писала в журнал.": "Тапсырма жұмыс істеп тұр, тек журналға біраз уақыт жазбады.",
+  "DISM проверяет файлы Windows. На 55-65 % он часто думает 10-20 минут, это нормально.": "DISM Windows файлдарын тексеруде. 55-65 % кезінде ол жиі 10-20 минут ойланады, бұл қалыпты.",
+  "SFC проверяет системные файлы, это может занять 10-20 минут.": "SFC жүйелік файлдарды тексеруде, бұл 10-20 минутқа созылуы мүмкін.",
+  "Проверка диска идёт долго на больших дисках, это нормально.": "Үлкен дискілерде тексеру ұзаққа созылады, бұл қалыпты.",
+  "Идёт загрузка или установка программ, скорость зависит от интернета.": "Бағдарламалар жүктелуде немесе орнатылуда, жылдамдық интернетке байланысты.",
+  "Защитник Windows проверяет файлы, это может занять несколько минут.": "Windows Defender файлдарды тексеруде, бұл бірнеше минутқа созылуы мүмкін.",
+  "Свернуть результаты проверки. Снова открыть: кнопка «Результаты» на главной или новая проверка.": "Тексеру нәтижелерін жию. Қайта ашу: басты беттегі «Нәтижелер» түймесі немесе жаңа тексеру.",
+  "Итог исправлений": "Түзету қорытындысы",
+  "Итог": "Қорытынды",
+  "Что было, что исправлено и что осталось.": "Не болды, не түзелді және не қалды.",
+  "Оценка компьютера": "Компьютер бағасы",
+  "освободилось": "босатылды",
+  "свободно сейчас": "қазір бос",
+  "Свободно на диске": "Дискіде бос",
+  "Запуск Windows сейчас занимает": "Windows қазір іске қосылады",
+  "с. После перезагрузки Supernova покажет, стал ли он быстрее.": "с ішінде. Қайта жүктелгеннен кейін Supernova жылдамырақ болғанын көрсетеді.",
+  "Запуск Windows": "Windows іске қосылуы",
+  "с": "с",
+  "Исправлено": "Түзелді",
+  "Осталось": "Қалды",
+  "Замечаний не было.": "Ескертулер болған жоқ.",
+  "Что делать дальше: перезагрузите компьютер и проверьте ещё раз. Если не помогло, откройте «Что-то не работает» или отправьте этот отчёт мастеру.": "Әрі қарай: компьютерді қайта жүктеп, қайта тексеріңіз. Көмектеспесе, «Бірдеңе істемейді» бөлімін ашыңыз немесе осы есепті шеберге жіберіңіз.",
+  "Всё, что Supernova умеет исправлять сама, исправлено. Перезагрузите компьютер, чтобы изменения вступили в силу.": "Supernova өзі түзете алатынның бәрі түзелді. Өзгерістер күшіне енуі үшін компьютерді қайта жүктеңіз.",
+  "Сохранено на рабочий стол": "Жұмыс үстеліне сақталды",
+  "Windows запускается быстрее:": "Windows жылдамырақ іске қосылады:",
+  "Как в Windows": "Windows сияқты",
+  "меняется сразу, Supernova перезапустится за пару секунд": "бірден өзгереді, Supernova бірнеше секундта қайта іске қосылады",
+  "В меню «Пуск» Supernova ещё называется Syswell. Переименовать ярлыки? Windows попросит разрешение.": "«Бастау» мәзірінде Supernova әлі Syswell деп аталады. Жарлықтардың атын өзгертейік пе? Windows рұқсат сұрайды.",
+  "Новое имя Supernova": "Жаңа атауы: Supernova",
+  "Добро пожаловать в Supernova": "Supernova-ға қош келдіңіз",
+  "Supernova проверяет и чинит Windows простыми кнопками. Сначала выберите режим. Простой: большие кнопки и только безопасные действия. Pro: все инструменты для мастера. Режим можно поменять в любой момент.": "Supernova Windows-ты қарапайым түймелермен тексеріп, жөндейді. Алдымен режимді таңдаңыз. Қарапайым: үлкен түймелер және тек қауіпсіз әрекеттер. Pro: шеберге арналған барлық құралдар. Режимді кез келген уақытта ауыстыруға болады.",
+  "Главное меню": "Басты мәзір",
+  "Слева четыре раздела: Обзор, Диагностика, Инструменты и Журнал. Если открыть Журнал и нажать на него ещё раз, вы вернётесь туда, где были.": "Сол жақта төрт бөлім бар: Шолу, Диагностика, Құралдар және Журнал. Журналды ашып, оны қайта бассаңыз, бұрынғы бетке ораласыз.",
+  "Быстрые действия": "Жылдам әрекеттер",
+  "Частые дела в один клик: очистка диска, проверка сети, обновления и восстановление. Перед изменениями Supernova сохраняет копию, чтобы всё можно было вернуть.": "Жиі істелетін істер бір басумен: дискіні тазалау, желіні тексеру, жаңартулар және қалпына келтіру. Өзгеріс алдында Supernova көшірме сақтайды, сондықтан бәрін қайтаруға болады.",
+  "Не знаете, где нужная кнопка? Напишите слово, например «принтер» или «интернет». Поиск открывается и сочетанием Ctrl+K.": "Керекті түйме қайда екенін білмейсіз бе? «принтер» немесе «интернет» сияқты сөз жазыңыз. Іздеу Ctrl+K арқылы да ашылады.",
+  "Шестерёнка справа вверху открывает настройки: тема, фон, цветные или обычные значки, уведомления, обновления и безопасность.": "Оң жақ жоғарыдағы тісті дөңгелек баптауларды ашады: тақырып, фон, түрлі түсті немесе қарапайым белгішелер, хабарландырулар, жаңартулар және қауіпсіздік.",
+  "Что происходит сейчас": "Қазір не болып жатыр",
+  "Внизу видно, что Supernova делает прямо сейчас. Программа обновляется сама, а обучение можно пройти снова в «Помощь и FAQ».": "Төменгі жолақта Supernova дәл қазір не істеп жатқаны көрінеді. Бағдарлама өзін өзі жаңартады, ал оқытуды «Көмек және FAQ» бөлімінен қайта өтуге болады.",
+  "живая туманность или строгий неподвижный фон": "тірі тұмандық немесе қозғалмайтын қатаң фон"
  },
  "actions_en": {
   "net-diag": [
@@ -2461,11 +2756,70 @@ $script:MakeUsbB64 = (Get-SwAsset 'MakeUsbB64')
 $script:PxeCs = (Get-SwAsset 'PxeCs')
 $script:WebCs = (Get-SwAsset 'WebCs')
 $script:WhatsNew = @'
-## 2.3.0
-Новый дизайн 2026: тёмно-зелёные «стеклянные» карточки, светящееся кольцо с оценкой компьютера и живые показатели процессора, памяти, диска и сети.
-Слева четыре раздела: «Обзор», «Диагностика», «Инструменты» и «Журнал». Все прежние разделы открываются из «Инструментов».
-Поиск инструментов вверху окна: начните печатать или нажмите Ctrl+K.
-На «Обзоре» видны последние действия: что проверялось и исправлялось и когда.
+## 3.1.1
+Убрали фон Mica: разница с «Строгим» была почти незаметна. Осталось два фона — «Туманность» и «Строгий». Если был выбран Mica, теперь будет «Строгий».
+Одна-две внезапные перезагрузки за неделю теперь показываются серым «к сведению», а не оранжевым предупреждением в «Что исправить». Оранжевым — только если их 3 и больше.
+Исправлен разбор списка доступных обновлений winget: на новых версиях winget список больше не выходит пустым. Когда обновлять нечего, пишем «Доступных обновлений нет», а не ошибку.
+
+## 3.1.0
+Новый дизайн. Два фона на выбор в Настройках > Фон: живая «Туманность» и «Строгий» неподвижный.
+Значки плиток по умолчанию обычные, спокойные, одного цвета. Цветные включаются в Настройках > Значки.
+На главной список «Что исправить» и анимированное кольцо оценки.
+Переключатель «Простой | Pro» и название раздела в шапке, инструменты Pro разбиты на группы.
+Страница «Сеть»: каждый шаг в своей карточке, кнопка запуска всегда видна.
+Поддержка режима высокой контрастности Windows, видимая рамка фокуса для клавиатуры, подписи для экранного диктора.
+Плашка про права администратора переведена на казахский и английский.
+
+## 3.0.9
+Проверка показывает износ батареи ноутбука: сколько осталось от заводской ёмкости.
+В «Автозагрузке» видно, на сколько секунд каждая программа замедляет включение Windows, такие программы стоят первыми.
+
+## 3.0.8
+Кнопки у замечаний проверки называются по делу: «Исправить DNS», «Сбросить сеть», «Обновить базы», «Показать ошибки». «Исправить» больше не стоит там, где чинить нечего.
+Если исправление не помогло, появляется кнопка «Глубокая починка»: разбор причин ошибок, драйверы, службы и восстановление файлов Windows, каждый шаг объяснён в журнале.
+«Показать ошибки» сначала даёт сводку: какие источники пишут больше всего ошибок и что это значит, а безвредные (DistributedCOM, Schannel) помечены.
+«Много ошибок в журнале»: вместо «Исправить» кнопка «Показать ошибки», она открывает журнал со списком ошибок, без ложного «исправлено 0 из 1».
+Внезапные перезагрузки считаются точнее: выключения кнопкой питания не считаются сбоем, синие экраны показаны отдельно, у каждой перезагрузки написана причина.
+
+## 3.0.7
+Если задача долго не пишет в журнал (DISM на 55-65 %, SFC, проверка диска), внизу видно, сколько минут прошло без изменений, и объяснение, что это нормально.
+
+## 3.0.6
+Portable-версия для флешки: Supernova_Portable.exe хранит настройки, журналы и кэш в папке Supernova_Data рядом с собой. На чужих компьютерах ничего не остаётся.
+
+## 3.0.5
+Поля ввода пароля и выпадающие списки теперь тёмные, в стиле стекла, вместо белых.
+Выпадающий список открывается в тёмной панели с тонкой полосой прокрутки.
+
+## 3.0.4
+Результаты проверки можно свернуть кнопкой «Свернуть». Снова открыть: кнопка «Результаты» на главной.
+Полоса прокрутки тонкая и в цвет темы вместо белой.
+
+## 3.0.3
+Тема меняется сразу: Supernova перезапускается за пару секунд и снова открывает настройки. Новая тема «Как в Windows».
+После «Исправить всё» понятный итог: что исправлено, что осталось и что делать дальше. Отчёт можно сохранить и отправить мастеру.
+«До и после»: оценка компьютера, сколько места освободилось на диске, а после перезагрузки стал ли запуск Windows быстрее.
+
+## 3.0.2
+В меню «Пуск» и в «Приложениях» старое имя Syswell меняется на Supernova (Windows один раз попросит разрешение).
+Установщик теперь называется setup_supernova.exe и убирает старую установку Syswell.
+Обучение покажется один раз и тем, кто уже пользовался Syswell.
+Настройки (тема, фон, язык) надёжнее сохраняются и не сбрасываются.
+
+## 3.0.1
+Новое обучение из 9 шагов: что где находится в Supernova, на русском, казахском и английском. Пройти снова можно в «Помощь и FAQ».
+Значки можно сделать обычными, одного спокойного цвета: настройки > «Общие» > «Значки».
+«Строгий» фон теперь сразу меняет все открытые окна, а не только главное.
+
+## 3.0.0
+Программа теперь называется Supernova (Supernova Engine, Advanced System Optimization & Repair): новое имя, новый значок-искра и новый файл Supernova.exe. Настройки, ярлыки, значок у часов и задания по расписанию переезжают сами.
+Новый дизайн в стиле «стекло»: полупрозрачные карточки, светящееся кольцо с оценкой компьютера и живые показатели процессора, памяти, диска и сети.
+Живой фон «Туманность» или строгий неподвижный фон, в тёмной и светлой теме: настройки > «Общие» > «Фон».
+Слева четыре раздела: «Обзор», «Диагностика», «Инструменты» и «Журнал». Поиск инструментов вверху окна: начните печатать или нажмите Ctrl+K.
+Плитки окрашены по смыслу: сеть, защита и копии, обслуживание, устройства, проверки. Меню групп и все окна программы в том же стиле.
+Результаты диагностики сворачиваются: видны только замечания, остальное по кнопке «Показать все».
+Свои кнопки окна (свернуть, развернуть, закрыть) с подсказками; фон окна идёт до самого верха.
+Чёткий текст на любом мониторе, в том числе когда у мониторов разный масштаб.
 
 ## 2.2.2
 Новая версия Supernova ставится сразу при запуске, а не при следующем.
@@ -2565,7 +2919,42 @@ Add-Action 'net-diag' $gDiag 'Проверить интернет и DNS' 'Пр�
 Add-Action 'events-errors' $gDiag 'Показать последние ошибки Windows' 'Выводит серьёзные ошибки из журнала «Система» за 3 дня. По названию источника и коду проще найти причину сбоя.' $false 'low' '5-20 сек' @(
     (S-Ps (SB {
         try {
-            $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-3) } -MaxEvents 40 -ErrorAction Stop
+            $all = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-1) } -ErrorAction SilentlyContinue)
+            if ($all.Count) {
+                $known = @(
+                    @('DistributedCOM', 'Права служб COM (10016). Безвредно, Windows сама пишет их постоянно.'),
+                    @('Schannel', 'Защищённые соединения (TLS). Обычно безвредно: сайт или программа не договорились о шифровании.'),
+                    @('Service Control Manager', 'Служба не запустилась или упала. Смотрите название службы ниже.'),
+                    @('Time-Service', 'Не удалось синхронизировать время. Поможет «Синхронизировать время».'),
+                    @('DNS-Client', 'Не отвечает DNS. Поможет «Проверить интернет и DNS».'),
+                    @('WHEA-Logger', 'Аппаратные ошибки (процессор, память, PCIe). Проверьте перегрев и память.'),
+                    @('Kernel-Power', 'Внезапные выключения: питание или зависание.'),
+                    @('disk', 'Ошибки чтения диска. Сделайте резервную копию и проверьте диск.'),
+                    @('Ntfs', 'Ошибки файловой системы. Проверьте диск.'),
+                    @('volmgr', 'Не записался дамп памяти после сбоя.'),
+                    @('nvlddmkm', 'Драйвер видеокарты NVIDIA. Обновите или переустановите драйвер.'),
+                    @('amdkmdag', 'Драйвер видеокарты AMD. Обновите или переустановите драйвер.'),
+                    @('Display', 'Драйвер видеокарты перезапускался.'),
+                    @('BTHUSB', 'Bluetooth. Обычно безвредно, если Bluetooth работает.'),
+                    @('WindowsUpdateClient', 'Не ставится обновление. Поможет мастер «Не обновляется Windows».'),
+                    @('Netwtw', 'Драйвер Wi-Fi Intel. Обновите драйвер Wi-Fi.'),
+                    @('e1d', 'Драйвер сетевой карты Intel. Обновите драйвер.'),
+                    @('Tcpip', 'Сеть: конфликт адресов или сбой сетевого стека.'),
+                    @('stornvme', 'NVMe-диск сбрасывался. Проверьте диск и обновите его прошивку.'),
+                    @('storahci', 'SATA-контроллер сбрасывался. Проверьте кабель и диск.')
+                )
+                'Ошибок за сутки: ' + $all.Count + '. Больше всего от:'
+                foreach ($g in ($all | Group-Object { [string]$_.ProviderName + ' #' + $_.Id } | Sort-Object Count -Descending | Select-Object -First 8)) {
+                    $src = $g.Name; $hint = 'Найдите код события в интернете или откройте «Справочник ошибок».'
+                    foreach ($k in $known) { if ($src -like ('*' + $k[0] + '*')) { $hint = $k[1]; break } }
+                    '  ' + $g.Count + ' x ' + $src + ' - ' + $hint
+                }
+                $harm = @($all | Where-Object { $_.ProviderName -like '*DistributedCOM*' -or $_.ProviderName -like '*Schannel*' }).Count
+                if ($harm -gt ($all.Count / 2)) { 'Больше половины ошибок безвредные (DistributedCOM, Schannel): Windows пишет их постоянно, чинить их не нужно.' }
+                ''
+                'Последние ошибки:'
+            }
+            $ev = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = (Get-Date).AddDays(-3) } -MaxEvents 25 -ErrorAction Stop
             foreach ($e in $ev) {
                 $msg = ($e.Message -split "`r?`n")[0]
                 if ($msg.Length -gt 140) { $msg = $msg.Substring(0, 140) + '...' }
@@ -2581,7 +2970,11 @@ Add-Action 'bsod-trace' $gDiag 'Найти следы «синих экрано�
         $d = (Get-Date).AddDays(-30)
         $k = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = $d } -ErrorAction SilentlyContinue)
         'Внезапных перезагрузок (Kernel-Power 41) за 30 дней: ' + $k.Count
-        foreach ($e in ($k | Select-Object -First 8)) { '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') }
+        foreach ($e in ($k | Select-Object -First 8)) {
+            $why = 'питание пропало или ПК завис'
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'PowerButtonTimestamp' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'выключили кнопкой питания' }; if ($x.Name -eq 'BugcheckCode' -and [string]$x.'#text' -notmatch '^0?$') { $why = 'синий экран, код 0x' + ([long]$x.'#text').ToString('X') } } } catch {}
+            '  ' + $e.TimeCreated.ToString('dd.MM.yyyy HH:mm') + ' - ' + $why
+        }
         $dm = @()
         if ($IsAdmin) {
             $dm = @(Get-ChildItem (Join-Path $env:windir 'Minidump') -Filter *.dmp -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $d })
@@ -2638,6 +3031,7 @@ Add-Action 'net-connections' $gDiag 'Показать, какие програм
         $c | Sort-Object OwningProcess | Select-Object @{ N = 'Программа'; E = { $procs[[int]$_.OwningProcess] } }, @{ N = 'PID'; E = { $_.OwningProcess } }, RemoteAddress, RemotePort, LocalPort | Format-Table -AutoSize
     })) )
 Add-Action 'battery-report' $gDiag 'Отчёт о батарее ноутбука' 'Создаёт отчёт Windows о батарее: заводская и текущая ёмкость (износ), история зарядов. Отчёт откроется в браузере и сохранится на Рабочем столе. На обычном ПК без батареи отчёт будет пустым.' $false 'low' '5-10 сек' @(
+    (S-Ps (SB { $bh = Get-BatteryHealth; if ($bh.Pct -ge 0) { 'Батарея держит ' + $bh.Pct + '% от заводской ёмкости (' + $bh.Text + ').' } else { 'Батарея: ' + $bh.Text } })),
     (S-Ps (SB {
         $out = Join-Path ([Environment]::GetFolderPath('Desktop')) 'battery-report.html'
         $r = (powercfg /batteryreport /output $out 2>&1 | Out-String).Trim()
@@ -2850,7 +3244,7 @@ Add-Action 'unblock-downloads' $gNet 'Снять блокировку «файл
     })) )
 Add-Action 'firewall-reset' $gNet 'Сбросить брандмауэр Windows к заводским настройкам' 'Удаляет все правила брандмауэра, добавленные программами и вами, и возвращает стандартные. Лечит «программа не может выйти в сеть» и последствия неудачных настроек. Перед сбросом текущие правила сохраняются в файл, отменить можно кнопкой «Отменить это действие». Некоторые программы при следующем запуске снова спросят разрешение на доступ к сети.' $true 'medium' '5-10 сек' @(
     (S-Ps (SB {
-        $dir = Join-Path $env:LOCALAPPDATA 'WinHelper'
+        $dir = Join-Path $env:SUPERNOVA_ROOT 'WinHelper'
         [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction SilentlyContinue)
         $bak = Join-Path $dir ('firewall-backup-' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.wfw')
         $e = (netsh advfirewall export $bak 2>&1 | Out-String).Trim()
@@ -3081,10 +3475,16 @@ Add-Wizard 'wiz-noupdate' 'Не обновляется Windows' 'Синхрон�
     @{ ActionId = 'wu-reset' },
     @{ ActionId = 'dism-restore' }
 )
+Add-Wizard 'wiz-deep' 'Глубокая починка' 'Разберёт, откуда берутся ошибки, найдёт устройства с проблемными драйверами, проверит службы и восстановит файлы Windows (DISM + SFC). Может занять 20-40 минут.' @(
+    @{ ActionId = 'events-errors' },
+    @{ ActionId = 'devices-problems' },
+    @{ ActionId = 'services-health' },
+    @{ ActionId = 'dism-restore' }
+)
 Add-Wizard 'wiz-kk' 'Квадратики вместо казахских букв' 'Добавит казахскую раскладку, уберёт подмену шрифтов и пересоздаст кэш шрифтов Windows.' @(
     @{ ActionId = 'kk-fix' }
 )
-Mark-Boot '30'
+if (Get-Command Mark-Boot -ErrorAction SilentlyContinue) { Mark-Boot '30' }
 
 
 # ------------------------------------------------------------------------------------
@@ -3291,8 +3691,17 @@ function Invoke-QuickDiag {
         else { Chk 'ok' 'Ошибок в журнале за сутки' ('Серьёзных ошибок: ' + $e24) }
     } catch {}
     try {
-        $kp = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = (Get-Date).AddDays(-7) } -ErrorAction SilentlyContinue).Count
-        if ($kp -gt 0) { Chk 'warn' 'Были внезапные перезагрузки' ('За 7 дней: ' + $kp + '. Возможные причины: питание, перегрев, драйверы, диск.') 'bsod-trace' }
+        $kev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = (Get-Date).AddDays(-7) } -ErrorAction SilentlyContinue)
+        $kp = 0; $kbtn = 0; $kbs = 0
+        foreach ($e in $kev) {
+            $btn = $false; $bc = 0
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'PowerButtonTimestamp' -and [string]$x.'#text' -notmatch '^0?$') { $btn = $true }; if ($x.Name -eq 'BugcheckCode') { $bc = [long]('0' + [string]$x.'#text') } } } catch {}
+            if ($btn) { $kbtn++ } else { $kp++; if ($bc -ne 0) { $kbs++ } }
+        }
+        $kx = ''; if ($kbtn -gt 0) { $kx = ' Ещё ' + $kbtn + ' раз ПК выключали кнопкой питания, это не сбой.' }
+        if ($kbs -gt 0) { Chk 'warn' 'Были синие экраны' ('За 7 дней: ' + $kbs + ', всего внезапных перезагрузок: ' + $kp + '. Нажмите «Найти причину».' + $kx) 'bsod-trace' }
+        elseif ($kp -gt 0) { $kpLvl = if ($kp -ge 3) { 'warn' } else { 'info' }; Chk $kpLvl 'Были внезапные перезагрузки' ('За 7 дней: ' + $kp + '. Обычно это пропадание питания, перегрев или зависание драйвера.' + (' Один-два раза за неделю — обычно мелочь.' * [int]($kp -lt 3)) + $kx) 'bsod-trace' }
+        elseif ($kbtn -gt 0) { Chk 'info' 'ПК выключали кнопкой питания' ('За 7 дней: ' + $kbtn + '. Если компьютер зависал перед этим, нажмите «Найти причину».') 'bsod-trace' }
         else { Chk 'ok' 'Внезапных перезагрузок нет' 'За 7 дней событий Kernel-Power 41 нет.' }
     } catch {}
     try {
@@ -3307,7 +3716,7 @@ function Invoke-QuickDiag {
     } catch {} }
     try {
         $sp = Get-Service -Name Spooler -ErrorAction Stop
-        if ($sp.Status -ne 'Running') { Chk 'warn' 'Служба печати остановлена' 'Если нужна печать - запустите её в разделе «Принтеры».' }
+        if ($sp.Status -ne 'Running') { Chk 'warn' 'Служба печати остановлена' 'Если нужна печать - запустите её в разделе «Принтеры».' 'nav:Print' }
         else {
             $badP = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { @('Offline', 'Error', 'PaperJam', 'PaperOut', 'NotAvailable', 'ServerUnknown', 'DoorOpen', 'NoToner', 'UserIntervention') -contains [string]$_.PrinterStatus })
             if ($badP.Count -gt 0) { Chk 'warn' 'Есть принтеры с проблемами' (($badP | ForEach-Object { $_.Name + ' (' + $_.PrinterStatus + ')' }) -join '; ') 'nav:Print' }
@@ -3322,6 +3731,14 @@ function Invoke-QuickDiag {
         }
     } catch {}
     try { $tzs = Get-KzTzState; if ($tzs.Kz -and -not $tzs.Ok) { Chk 'warn' 'Часовой пояс не UTC+5' ('Сейчас ' + $tzs.Name + '. С 1 марта 2024 года весь Казахстан живёт по UTC+5.') 'kz-timezone' } } catch {}
+    try {
+        $bh = Get-BatteryHealth
+        if ($bh.Pct -ge 0) {
+            if ($bh.Pct -lt 50) { Chk 'warn' 'Батарея сильно изношена' ('Держит ' + $bh.Pct + '% от заводской ёмкости. Пора менять батарею.') 'battery-report' }
+            elseif ($bh.Pct -lt 70) { Chk 'warn' 'Батарея заметно изношена' ('Держит ' + $bh.Pct + '% от заводской ёмкости.') 'battery-report' }
+            else { Chk 'ok' 'Батарея в порядке' ('Держит ' + $bh.Pct + '% от заводской ёмкости.') }
+        }
+    } catch {}
     if (Get-Command winget -ErrorAction SilentlyContinue) { Chk 'ok' 'winget установлен' 'Установка программ через раздел «Программы (winget)» доступна.' }
     else { Chk 'warn' 'winget не найден' 'Откройте «Программы (winget)» и нажмите «Проверить / починить winget».' 'winget-fix' }
     Emit 'Диагностика завершена.'
@@ -3696,7 +4113,7 @@ function Get-RegExePath([string]$cmd) {
 function Invoke-RegistryClean {
     $global:Worst = 0
     Emit 'Чистый реестр: ищем записи, которые ссылаются на несуществующие файлы. Перед удалением делаем резервную копию веток.'
-    $bakDir = Join-Path $env:LOCALAPPDATA ('Supernova\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $bakDir = Join-Path $env:SUPERNOVA_ROOT ('Supernova\reg-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     try { New-Item -ItemType Directory -Path $bakDir -Force -ErrorAction Stop | Out-Null } catch { Verdict 'warn' ('Не удалось создать папку резервной копии: ' + $_.Exception.Message + '. Для безопасности очистка отменена.'); return }
     $exported = @{}
     $undo = New-Object System.Collections.Generic.List[string]
@@ -4695,7 +5112,7 @@ function Update-AppCache([string]$apps) {
     if ($ids.Count -eq 0) { return '' }
     $wg = Get-WingetExe
     if (-not $wg) { Emit 'winget на главном ПК не найден: каждый ПК скачает программы сам.'; return '' }
-    $root = Join-Path $env:LOCALAPPDATA 'Supernova\cache'
+    $root = Join-Path $env:SUPERNOVA_ROOT 'Supernova\cache'
     [void](New-Item -ItemType Directory -Force -Path $root)
     $n = 0
     foreach ($id in $ids) {
@@ -5265,7 +5682,7 @@ function Get-WEdsList {
         }
     }
     try {
-        $f = Join-Path $env:LOCALAPPDATA 'Supernova\settings.json'
+        $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\settings.json'
         if (Test-Path -LiteralPath $f) {
             $o = [IO.File]::ReadAllText($f) | ConvertFrom-Json
             if ([string]$o.EdsUntil) { [void]$r.Add(@{ Name = [string]$o.EdsName; Until = [datetime]::ParseExact([string]$o.EdsUntil, 'yyyy-MM-dd', $null) }) }
@@ -5959,7 +6376,7 @@ function Test-NewFeatures {
     try { $pr = @(Get-InstalledPrograms); Emit ('ST|программ найдено: ' + $pr.Count); if ($pr.Count -lt 3) { Emit 'STBAD|список программ пуст' } } catch { Emit ('STBAD|программы: ' + $_.Exception.Message) }
     try { $f = Get-MoveFolders; foreach ($k in 'desktop', 'documents') { if (-not (Test-Path -LiteralPath $f[$k][1])) { Emit ('STBAD|переезд: нет папки ' + $f[$k][1]) } } } catch { Emit ('STBAD|папки: ' + $_.Exception.Message) }
     Test-Features22
-    $tmp = Join-Path $env:LOCALAPPDATA ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         $a = Join-Path $tmp 'src\sub'; [void](New-Item -ItemType Directory -Force -Path $a)
         [IO.File]::WriteAllText((Join-Path $a 'файл.txt'), 'тест')
@@ -5977,7 +6394,7 @@ function Test-NewFeatures {
     } catch { Emit ('STBAD|переезд: ' + $_.Exception.Message) }
     finally { try { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction Stop } catch {} }
 }
-function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:LOCALAPPDATA ('Supernova\undo\' + $day.ToString('yyyy-MM-dd'))) }
+function Get-UndoJournalDir([datetime]$day = (Get-Date)) { return (Join-Path $env:SUPERNOVA_ROOT ('Supernova\undo\' + $day.ToString('yyyy-MM-dd'))) }
 function Add-UndoJournal([string]$title, [string]$code) {
     if (-not $code -or -not $code.Trim()) { return }
     try {
@@ -6092,7 +6509,7 @@ function Format-BitLockerShort($bl) {
     if (-not $parts.Count) { return 'нет данных' }
     return ($parts -join '; ')
 }
-function Get-BitLockerStorePath { return (Join-Path $env:LOCALAPPDATA 'Supernova\Ключи BitLocker\Ключи BitLocker.csv') }
+function Get-BitLockerStorePath { return (Join-Path $env:SUPERNOVA_ROOT 'Supernova\Ключи BitLocker\Ключи BitLocker.csv') }
 function Save-BitLockerKeys([string]$pc, $bl, [string]$serial = '', [string]$path = '') {
     if (-not $path) { $path = Get-BitLockerStorePath }
     $rows = @(); foreach ($v in @($bl)) { foreach ($k in @($v.Keys)) { $rows += , @($pc, $v.Drive, $k.Id, $k.Key, $serial) } }
@@ -6270,7 +6687,7 @@ function Invoke-BrowserReset([string]$which = 'all', [bool]$dry = $false) {
     if (-not $present.Count) { Verdict 'info' 'Chrome, Edge и Яндекс Браузер на этом ПК не найдены (для текущего пользователя).'; return }
     Emit ('Браузеры: ' + (($present | ForEach-Object { $_.Name }) -join ', ') + $(if ($dry) { '. Пробный прогон: ничего не меняется.' } else { '' }))
     $inDomain = $false; try { $inDomain = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
-    $bk = Join-Path $env:LOCALAPPDATA ('Supernova\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
+    $bk = Join-Path $env:SUPERNOVA_ROOT ('Supernova\backup\browsers\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
     if (-not $dry) { [void](New-Item -ItemType Directory -Force -Path $bk) }
     $undo = New-Object System.Collections.Generic.List[string]
     $total = 0
@@ -6465,7 +6882,7 @@ function Invoke-Debloat([string]$opts = 'at', [bool]$dry = $false) {
 }
 function Test-Features22 {
     try { $bl = @(Get-BitLockerInfo); Emit ('ST|BitLocker: ' + (Format-BitLockerShort $bl) + $(if (@($bl | Where-Object { $_.KeysRead }).Count) { ' (ключи читаются)' } else { ' (без ключей: нужны права администратора)' })) } catch { Emit ('STBAD|BitLocker: ' + $_.Exception.Message) }
-    $tmp = Join-Path $env:LOCALAPPDATA ('Supernova\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\sw22_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         $st = Join-Path $tmp 'store.csv'
         $fake = @(@{ Drive = 'C:'; State = 'on'; Keys = @(@{ Id = 'AAAA-1111'; Key = '111111-222222-333333-444444-555555-666666-777777-888888' }) })
@@ -6534,6 +6951,16 @@ $script:Xaml = @'
         Title="Supernova" UseLayoutRounding="True" Width="1320" Height="860" MinWidth="1060" MinHeight="680"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#040A09" Foreground="#E6EFEA">
   <Window.Resources>
+    <!-- Рамка фокуса: видна только при управлении с клавиатуры -->
+    <Style x:Key="FocusRing">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="-3" Stroke="#E6EFEA" StrokeThickness="2" RadiusX="10" RadiusY="10" SnapsToDevicePixels="True"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <!-- ===== Дизайн 2026: стеклянные карточки, свечение, навигация с иконками ===== -->
     <DropShadowEffect x:Key="GlowGreen" Color="#22E07A" BlurRadius="26" ShadowDepth="0" Opacity="0.55"/>
     <DropShadowEffect x:Key="GlowSoft" Color="#22E07A" BlurRadius="18" ShadowDepth="0" Opacity="0.30"/>
@@ -6555,11 +6982,11 @@ $script:Xaml = @'
       <Setter Property="Background" Value="{StaticResource GlassBg}"/>
       <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="20"/>
+      <Setter Property="CornerRadius" Value="16"/>
       <Setter Property="Padding" Value="20"/>
     </Style>
     <Style x:Key="NavPill" TargetType="ListBoxItem">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#9FB3AC"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -6595,7 +7022,7 @@ $script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="BtnPill" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#03140B"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="FontSize" Value="14"/>
@@ -6604,7 +7031,7 @@ $script:Xaml = @'
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="pbd" Background="{StaticResource AccentGrad}" CornerRadius="22" Padding="{TemplateBinding Padding}" Effect="{StaticResource GlowGreen}">
+            <Border x:Name="pbd" Background="{StaticResource AccentGrad}" CornerRadius="22" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -6617,7 +7044,7 @@ $script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="BtnFlat" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -6637,7 +7064,7 @@ $script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="BtnIcon" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="0"/>
@@ -6691,7 +7118,7 @@ $script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="BtnBase" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="#15803D"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -6701,8 +7128,8 @@ $script:Xaml = @'
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#3DDC84" BlurRadius="18" ShadowDepth="0" Opacity="0.40"/></Setter.Value></Setter></Trigger>
@@ -6714,7 +7141,10 @@ $script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-      <Setter Property="Background" Value="#1C2B27"/>
+      <Setter Property="Background" Value="{StaticResource GlassBg}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="Foreground" Value="#D6E6E0"/>
     </Style>
     <Style x:Key="BtnWarn" TargetType="Button" BasedOn="{StaticResource BtnBase}">
@@ -6726,7 +7156,7 @@ $script:Xaml = @'
     </Style>
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="Background" Value="{StaticResource GlassBg}"/>
-      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="CornerRadius" Value="16"/>
       <Setter Property="Padding" Value="18"/>
       <Setter Property="Margin" Value="0,0,0,12"/>
       <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
@@ -6744,6 +7174,7 @@ $script:Xaml = @'
       <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
     <Style x:Key="Lbl" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="Foreground" Value="#7E8C85"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
@@ -6752,7 +7183,7 @@ $script:Xaml = @'
       <Setter Property="Margin" Value="4,3"/>
     </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#A9B8B0"/>
       <Setter Property="Padding" Value="18,12"/>
       <Setter Property="FontSize" Value="14"/>
@@ -6808,9 +7239,66 @@ $script:Xaml = @'
       <Setter Property="BorderBrush" Value="#2A3530"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style TargetType="ComboBox">
+    <Style TargetType="PasswordBox">
+      <Setter Property="Background" Value="#0B0E0D"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="CaretBrush" Value="#3DDC84"/>
+      <Setter Property="SelectionBrush" Value="#22C55E"/>
       <Setter Property="Padding" Value="6,5"/>
+      <Setter Property="BorderBrush" Value="#2A3530"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- Выпадающий список в стиле стекла (стандартный в Windows белый). -->
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="cbiBd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="cbiBd" Property="Background" Value="#3322E07A"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="cbiBd" Property="Background" Value="#5522E07A"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="Foreground" Value="#E6EFEA"/>
+      <Setter Property="Background" Value="#0B0E0D"/>
+      <Setter Property="BorderBrush" Value="#2A3530"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="cbBd" Background="#0B0E0D" BorderBrush="#2A3530" BorderThickness="1" CornerRadius="8">
+                      <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Text="&#xE70D;" Foreground="#9FB3AC"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cbBd" Property="BorderBrush" Value="#3DDC84"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter IsHitTestVisible="False" Margin="10,0,30,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+              <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                <Border Background="#F20C1A17" BorderBrush="#334FE3B0" BorderThickness="1" CornerRadius="10" Padding="4" Margin="0,4,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <!-- Крупная кнопка-плитка для простого режима -->
     <Style x:Key="BtnTile" TargetType="Button" BasedOn="{StaticResource BtnGhost}">
@@ -6857,7 +7345,7 @@ $script:Xaml = @'
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
@@ -6867,7 +7355,9 @@ $script:Xaml = @'
                 <Border x:Name="swtrack" CornerRadius="11" Background="#26FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1"/>
                 <Ellipse x:Name="swknob" Width="16" Height="16" Fill="#C9D6CF" HorizontalAlignment="Left" Margin="3,0,0,0"/>
               </Grid>
-              <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+              <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True">
+                <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+              </ContentPresenter>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
@@ -6885,12 +7375,38 @@ $script:Xaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Квадратная галочка под стекло для столбцов-выбора в таблицах программ -->
+    <Style x:Key="GridCheck" TargetType="CheckBox">
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="cbx" Width="20" Height="20" CornerRadius="6" Background="#1AFFFFFF" BorderBrush="#4DFFFFFF" BorderThickness="1.3">
+              <TextBlock x:Name="cbtick" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="#04150C" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="cbx" Property="Background" Value="{StaticResource AccentGrad}"/>
+                <Setter TargetName="cbx" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="cbx" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                <Setter TargetName="cbtick" Property="Opacity" Value="1"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cbx" Property="BorderBrush" Value="#7DFFC4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <!-- Пункты меню в окнах настроек: как левое меню главного окна -->
     <Style x:Key="NavBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#9FB3AC"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -6952,7 +7468,7 @@ $script:Xaml = @'
     </Style>
     <!-- Плитка простого помощника -->
     <Style x:Key="Tile" TargetType="Button">
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Foreground" Value="#E6EFEA"/>
       <Setter Property="Background" Value="{StaticResource GlassBg}"/>
       <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}"/>
@@ -7036,6 +7552,48 @@ $script:Xaml = @'
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="Margin" Value="0,2,0,0"/>
     </Style>
+    <!-- Тонкая полоса прокрутки в цвет темы (вместо белой стандартной). -->
+    <Style TargetType="ScrollBar">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+                <Track.DecreaseRepeatButton><RepeatButton Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb>
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="sbThumb" CornerRadius="4" Background="#5534F08E" Margin="1"/>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="sbThumb" Property="Background" Value="#9934F08E"/></Trigger>
+                          <Trigger Property="IsDragging" Value="True"><Setter TargetName="sbThumb" Property="Background" Value="#CC34F08E"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="Orientation" Value="Horizontal">
+          <Setter Property="Width" Value="Auto"/>
+          <Setter Property="MinWidth" Value="0"/>
+          <Setter Property="Height" Value="8"/>
+          <Setter Property="MinHeight" Value="8"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
   </Window.Resources>
 
   <Grid x:Name="RootGrid">
@@ -7082,7 +7640,7 @@ $script:Xaml = @'
         </LinearGradientBrush>
       </Border.Background>
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,24,16,26">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,24,16,8">
           <!-- Логотип Supernova: искра звезды с градиентом и маленькая звёздочка -->
           <Grid Width="46" Height="46" Margin="0,0,12,0">
             <Grid.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.55"/></Grid.Effect>
@@ -7102,26 +7660,23 @@ $script:Xaml = @'
             <TextBlock x:Name="TbLogoSub" Text="ENGINE" Foreground="#3DDC84" FontSize="11" FontWeight="SemiBold" Margin="1,0,0,0"/>
           </StackPanel>
         </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Advanced System Optimization &amp; Repair" Foreground="#8FA89B" FontSize="11" TextWrapping="Wrap" Margin="22,0,16,22"/>
         <StackPanel DockPanel.Dock="Bottom" Margin="20,6,16,14">
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,8">
-            <Button x:Name="BtnLangRu" Style="{StaticResource BtnGhost}" Padding="7,2" Margin="0" FontSize="10" Content="RU" ToolTip="Русский"/>
-            <Button x:Name="BtnLangKk" Style="{StaticResource BtnGhost}" Padding="7,2" Margin="4,0,0,0" FontSize="10" Content="KZ" ToolTip="Қазақша"/>
-            <Button x:Name="BtnLangEn" Style="{StaticResource BtnGhost}" Padding="7,2" Margin="4,0,0,0" FontSize="10" Content="EN" ToolTip="English"/>
-          </StackPanel>
-          <TextBlock x:Name="TbAppVersionFooter" Foreground="#4F625B" FontSize="11" TextWrapping="Wrap" Text="Версия"/>
+          <UniformGrid Rows="1" Columns="3" Margin="0,0,0,10">
+            <Button x:Name="BtnLangRu" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="0,0,4,0" FontSize="13" FontWeight="SemiBold" Content="RU" ToolTip="Русский"/>
+            <Button x:Name="BtnLangKk" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="2,0,2,0" FontSize="13" FontWeight="SemiBold" Content="KZ" ToolTip="Қазақша"/>
+            <Button x:Name="BtnLangEn" Style="{StaticResource BtnGhost}" Height="34" Padding="0" Margin="4,0,0,0" FontSize="13" FontWeight="SemiBold" Content="EN" ToolTip="English"/>
+          </UniformGrid>
+          <TextBlock x:Name="TbAppVersionFooter" Foreground="#7E8C85" FontSize="11" TextWrapping="Wrap" Text="Версия"/>
         </StackPanel>
         <!-- Карточка режима: в простом режиме зовёт в Pro, в Pro - обратно в простой -->
-        <Border DockPanel.Dock="Bottom" x:Name="ModeCard" Style="{StaticResource Glass}" Margin="14,8,14,10" Padding="18,20,18,16" CornerRadius="20">
-          <StackPanel>
-            <Grid Width="44" Height="48" HorizontalAlignment="Center" Margin="0,0,0,14" Effect="{StaticResource GlowGreen}">
-              <Path Stretch="Fill" Fill="{StaticResource AccentGrad}" Data="M 50,0 L 95,16 L 95,50 C 95,78 75,94 50,104 C 25,94 5,78 5,50 L 5,16 Z"/>
-              <Path Stretch="Uniform" Margin="13,15,13,17" Stroke="#04150C" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 0,6 L 5,11 L 14,0"/>
-            </Grid>
-            <TextBlock x:Name="TbModeTitle" Text="Supernova Pro" FontSize="17" FontWeight="SemiBold" Foreground="#F2FBF6"/>
-            <TextBlock x:Name="TbModeName" Foreground="#8FA39C" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,12" Text="Расширенная защита системы"/>
-            <Button x:Name="BtnMode" Style="{StaticResource BtnFlat}" HorizontalAlignment="Left" Foreground="#3DDC84" FontWeight="SemiBold" Padding="0,2" Content="Подробнее →" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
-          </StackPanel>
-        </Border>
+        <StackPanel DockPanel.Dock="Bottom" x:Name="ModeCard" Margin="14,8,14,8">
+          <UniformGrid Rows="1" Columns="2">
+            <Button x:Name="BtnModeSimple" Style="{StaticResource BtnGreen}" Margin="0,0,3,0" Padding="4,8" HorizontalContentAlignment="Center" Content="Простой" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
+            <Button x:Name="BtnMode" Style="{StaticResource BtnGhost}" Margin="3,0,0,0" Padding="4,8" HorizontalContentAlignment="Center" Content="Pro" ToolTip="Простой режим: большие кнопки и только безопасные действия. Режим Pro: все инструменты программы."/>
+          </UniformGrid>
+          <TextBlock x:Name="TbModeName" Foreground="#8FA39C" FontSize="12" TextWrapping="Wrap" Margin="2,8,2,0" Text="Большие кнопки и только безопасные действия."/>
+        </StackPanel>
         <Button DockPanel.Dock="Bottom" x:Name="BtnSettingsSide" Visibility="Collapsed" Style="{StaticResource BtnGhost}" Margin="14,0,14,10" Padding="10,6" HorizontalAlignment="Stretch" ToolTip="Тема, язык, анимация, крупный шрифт">
           <StackPanel Orientation="Horizontal">
             <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -7165,13 +7720,13 @@ $script:Xaml = @'
       </Border>
 
       <!-- Верхняя панель: приветствие, поиск инструментов (Ctrl+K), настройки -->
-      <DockPanel Grid.Row="1" Margin="28,22,28,10" Panel.ZIndex="5">
+      <DockPanel Grid.Row="1" Margin="28,16,28,8" Panel.ZIndex="5">
         <StackPanel x:Name="TopIcons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Border x:Name="SearchBox" Width="320" Height="46" CornerRadius="23" Background="#B30C1916" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1" Padding="16,0,8,0">
             <DockPanel>
               <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Text="&#xE721;" Foreground="#C9D6D1" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <Border DockPanel.Dock="Right" Background="#1AFFFFFF" CornerRadius="10" Padding="9,4" VerticalAlignment="Center">
-                <TextBlock Text="Ctrl + K" FontSize="11.5" Foreground="#AEBFB8"/>
+                <TextBlock Text="Ctrl + K" FontSize="12" Foreground="#AEBFB8"/>
               </Border>
               <Grid VerticalAlignment="Center">
                 <TextBlock x:Name="TbSearchHint" Text="Поиск инструментов..." Foreground="#8FA39C" IsHitTestVisible="False" VerticalAlignment="Center"/>
@@ -7189,14 +7744,13 @@ $script:Xaml = @'
           </Button>
           <Button x:Name="BtnGearTop" Style="{StaticResource BtnFlat}" Width="46" Height="46" Margin="14,0,0,0" ToolTip="Настройки и помощь">
             <Grid>
-              <Ellipse Fill="{StaticResource AccentGrad}" Effect="{StaticResource GlowSoft}"/>
+              <Ellipse Fill="{StaticResource AccentGrad}"/>
               <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Text="&#xE713;" Foreground="#04150C" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
           </Button>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Центр управления системой" Foreground="#3DDC84" FontSize="13.5"/>
-          <TextBlock x:Name="TbGreeting" Text="Добрый день" Foreground="#F2FBF6" FontSize="30" FontWeight="SemiBold" Margin="0,2,0,0"/>
+          <TextBlock x:Name="TbGreeting" Text="Добрый день" Foreground="#F2FBF6" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
       </DockPanel>
 
@@ -7205,31 +7759,20 @@ $script:Xaml = @'
         <ScrollViewer x:Name="P_Overview" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <Grid Margin="28,4,28,10">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <!-- Сфера из точек: позади карточек, между главной карточкой и кольцом оценки -->
-            <Border x:Name="HeroCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Glass}" Padding="34,30" MinHeight="330" CornerRadius="24" Effect="{StaticResource CardShadow}">
-              <StackPanel VerticalAlignment="Center">
-                <Grid Width="52" Height="58" HorizontalAlignment="Left">
-                  <Grid.Effect><DropShadowEffect x:Name="HeroGlow" Color="#22E07A" BlurRadius="28" ShadowDepth="0" Opacity="0.6"/></Grid.Effect>
-                  <Path x:Name="HeroShield" Stretch="Fill" Fill="{StaticResource AccentGrad}" Data="M 50,0 L 95,16 L 95,50 C 95,78 75,94 50,104 C 25,94 5,78 5,50 L 5,16 Z"/>
-                  <Path x:Name="HeroMark" Stretch="Uniform" Margin="15,18,15,20" Stroke="#04150C" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 0,6 L 5,11 L 14,0"/>
-                </Grid>
-                <TextBlock x:Name="TbHeroTitle" Text="Всё работает отлично" Foreground="#F7FCF9" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,20,0,6"/>
-                <TextBlock x:Name="TbHeroSub" Text="Система в порядке. Можете продолжать работу." Foreground="#B5C6C0" FontSize="14.5" TextWrapping="Wrap"/>
-                <WrapPanel Margin="0,24,0,0">
-                  <Button x:Name="BtnHeroCheck" Style="{StaticResource BtnPill}" Margin="0,0,12,6">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Text="&#xE945;" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                      <TextBlock Text="Проверить компьютер" VerticalAlignment="Center"/>
-                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" VerticalAlignment="Center" Margin="12,1,0,0"/>
-                    </StackPanel>
-                  </Button>
-                  <Button x:Name="BtnHeroResults" Style="{StaticResource BtnGhost}" Padding="18,11" Margin="0,0,0,6" Visibility="Collapsed" Content="Показать результаты"/>
-                </WrapPanel>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <!-- Найденные проблемы и замечания последней проверки -->
+            <Border x:Name="OvProblems" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Glass}" Padding="24,16" Margin="0,18,0,0" CornerRadius="16" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="Что исправить" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <ItemsControl x:Name="IcProblems" ItemTemplate="{StaticResource CheckTpl}" Foreground="#E6EFEA"/>
               </StackPanel>
             </Border>
-            <StackPanel Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
-              <Grid Width="236" Height="236">
+            <!-- Сфера из точек: позади карточек, между главной карточкой и кольцом оценки -->
+            <Border x:Name="HeroCard" Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource Glass}" Padding="28,22" CornerRadius="16">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,32,0">
+                  <Viewbox Width="184" Height="184">
+                    <Grid Width="236" Height="236">
                 <Ellipse Margin="7" Stroke="#33208A62" StrokeThickness="12"/>
                 <Ellipse Margin="22" Fill="#B3040B09"/>
                 <Path x:Name="RingArc" Stroke="{StaticResource AccentGrad}" StrokeThickness="12" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
@@ -7240,131 +7783,132 @@ $script:Xaml = @'
                   <TextBlock x:Name="TbRingOf" Text="из 100" Foreground="#B5C6C0" FontSize="14" HorizontalAlignment="Center"/>
                 </StackPanel>
               </Grid>
-              <TextBlock x:Name="TbRingLabel" Text="Состояние системы" Foreground="#DDE8E3" FontSize="14.5" HorizontalAlignment="Center" Margin="0,14,0,0"/>
-            </StackPanel>
-            <Grid Grid.Row="1" Grid.ColumnSpan="3" Margin="0,20,0,0">
+                  </Viewbox>
+                  <TextBlock x:Name="TbRingLabel" Text="Состояние системы" Foreground="#DDE8E3" FontSize="14" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="TbHeroTitle" Text="Всё работает отлично" Foreground="#F7FCF9" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                  <TextBlock x:Name="TbHeroSub" Text="Система в порядке. Можете продолжать работу." Foreground="#B5C6C0" FontSize="14" TextWrapping="Wrap"/>
+                  <WrapPanel Margin="0,24,0,0">
+                  <Button x:Name="BtnHeroCheck" Style="{StaticResource BtnPill}" Margin="0,0,12,6">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Text="&#xE945;" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                      <TextBlock Text="Проверить компьютер" VerticalAlignment="Center"/>
+                      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE76C;" VerticalAlignment="Center" Margin="12,1,0,0"/>
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="BtnHeroResults" Style="{StaticResource BtnGhost}" Padding="18,11" Margin="0,0,0,6" Visibility="Collapsed" Content="Показать результаты"/>
+                </WrapPanel>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Grid Grid.Row="2" Grid.ColumnSpan="3" Margin="0,18,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="0" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A">
-                  <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#5522E07A">
+                  <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                   <TextBlock Style="{StaticResource Ico}" Text="&#xE950;" Foreground="#22E07A"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarCpu" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
-                    </Border>
-                    <TextBlock Text="Процессор" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Процессор" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetCpu" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarCpu" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="1" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="1" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF">
-                  <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#554C8DFF">
+                  <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                   <TextBlock Style="{StaticResource Ico}" Text="&#xE7F4;" Foreground="#4C8DFF"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarRam" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#4C8DFF"/>
-                    </Border>
-                    <TextBlock Text="Память" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Память" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetRam" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarRam" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource Glass}" Padding="18,18" Margin="0,0,14,0" CornerRadius="18">
+            <Border Grid.Column="2" Style="{StaticResource Glass}" Padding="12,14" Margin="0,0,10,0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55B26BFF">
-                  <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#55B26BFF">
+                  <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                   <TextBlock Style="{StaticResource Ico}" Text="&#xEDA2;" Foreground="#B26BFF"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarDisk" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#B26BFF"/>
-                    </Border>
-                    <TextBlock Text="Диск C:" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Диск C:" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetDisk" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarDisk" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border Grid.Column="3" Style="{StaticResource Glass}" Padding="18,18" Margin="0" CornerRadius="18">
+            <Border Grid.Column="3" Style="{StaticResource Glass}" Padding="12,14" Margin="0" CornerRadius="16">
               <DockPanel>
-                <Border Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#555EC8F2">
-                  <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                  <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#5EC8F2"/>
+                <Border Style="{StaticResource IcoBox}" Width="36" Height="36" BorderBrush="#55FF5FA8">
+                  <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="22" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#FF5FA8"/>
                 </Border>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Right" Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="8,0,0,0">
-                      <Border x:Name="BarNet" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#5EC8F2"/>
-                    </Border>
-                    <TextBlock Text="Сеть" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="Сеть" Foreground="#C9D6D1" FontSize="13" TextTrimming="CharacterEllipsis"/>
                   <TextBlock x:Name="TbMetNet" Text="—" Foreground="#F2FBF6" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                  <Border Width="44" Height="4" CornerRadius="2" Background="#1FFFFFFF" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <Border x:Name="BarNet" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#22E07A"/>
+                  </Border>
                 </StackPanel>
               </DockPanel>
             </Border>
             </Grid>
-            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="22" MinHeight="196">
+            <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="16" MinHeight="196">
               <StackPanel>
                 <TextBlock Text="Инструменты" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <UniformGrid x:Name="OvTools" Columns="4">
               <Button x:Name="BtnOvClean" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#664C8DFF" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xEA99;" Foreground="#4C8DFF"/>
                   </Border>
-                  <TextBlock Text="Очистка диска" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Очистка диска" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
               <Button x:Name="BtnOvNet" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
-                  <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#665EC8F2" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE701;" Foreground="#5EC8F2"/>
+                  <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66FF5FA8" HorizontalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE701;" Foreground="#FF5FA8"/>
                   </Border>
-                  <TextBlock Text="Проверка сети" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Проверка сети" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
               <Button x:Name="BtnOvUpdate" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#664C8DFF" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE895;" Foreground="#4C8DFF"/>
                   </Border>
-                  <TextBlock Text="Обновления" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Обновления" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
               <Button x:Name="BtnOvRestore" Style="{StaticResource BtnIcon}" Padding="4,8">
                 <StackPanel HorizontalAlignment="Center">
                   <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="16" BorderBrush="#66B26BFF" HorizontalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="24" Text="&#xE777;" Foreground="#B26BFF"/>
                   </Border>
-                  <TextBlock Text="Восстановление" Foreground="#DDE8E3" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
+                  <TextBlock Text="Восстановление" Foreground="#DDE8E3" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" MaxWidth="96"/>
                 </StackPanel>
               </Button>
                 </UniformGrid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="22" MinHeight="196">
+            <Border Grid.Row="3" Grid.Column="2" Style="{StaticResource Glass}" Margin="0,18,0,0" Padding="24,20" CornerRadius="16" MinHeight="196">
               <StackPanel>
                 <TextBlock Text="Последние действия" Foreground="#F2FBF6" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
                 <StackPanel x:Name="SpRecent"/>
@@ -7376,18 +7920,16 @@ $script:Xaml = @'
         <!-- ================= ИНСТРУМЕНТЫ (все разделы) ================= -->
         <ScrollViewer x:Name="P_Tools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="28,4,16,10">
-            <TextBlock Text="Инструменты" Foreground="#F2FBF6" FontSize="22" FontWeight="SemiBold"/>
             <TextBlock Text="Все разделы Supernova. Нажмите на плитку, чтобы открыть." Foreground="#8FA39C" Margin="0,4,0,16" TextWrapping="Wrap"/>
             <UniformGrid x:Name="ToolsHub" Columns="2">
               <Button Tag="Diag" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE9D9;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Диагностика и все инструменты Pro"/>
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Диагностика"/>
                     <TextBlock Style="{StaticResource TileSub}" Text="проверка, оценка, обслуживание"/>
                   </StackPanel>
                 </DockPanel>
@@ -7395,8 +7937,7 @@ $script:Xaml = @'
               <Button Tag="Fix" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE90F;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -7408,8 +7949,7 @@ $script:Xaml = @'
               <Button Tag="Disks" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xEDA2;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -7421,8 +7961,7 @@ $script:Xaml = @'
               <Button Tag="Print" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE749;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -7433,10 +7972,9 @@ $script:Xaml = @'
               </Button>
               <Button Tag="Net" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#555EC8F2" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#5EC8F2"/>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#55FF5FA8" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" Text="&#xE968;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Сеть (обслуживание ПК)"/>
@@ -7447,8 +7985,7 @@ $script:Xaml = @'
               <Button Tag="Winget" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#552EE6B0" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE719;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -7460,8 +7997,7 @@ $script:Xaml = @'
               <Button Tag="Err" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#5522E07A" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE897;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -7473,8 +8009,7 @@ $script:Xaml = @'
               <Button Tag="WinR" Style="{StaticResource Tile}" MinHeight="0" Padding="18,16">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="50" Height="50" BorderBrush="#554C8DFF" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" Text="&#xE756;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center">
@@ -7497,14 +8032,13 @@ $script:Xaml = @'
               <Button x:Name="BtnLogFolder" Style="{StaticResource BtnGhost}" Padding="12,6" Margin="6,0,0,0" Content="Папка журналов"/>
             </StackPanel>
             <StackPanel>
-              <TextBlock Text="Журнал выполнения" Foreground="#F2FBF6" FontSize="22" FontWeight="SemiBold"/>
               <TextBlock Text="Что программа делает прямо сейчас и что сделала раньше." Foreground="#8FA39C" Margin="0,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
           </DockPanel>
-          <Border Grid.Row="1" Style="{StaticResource Glass}" Padding="6" CornerRadius="20">
+          <Border Grid.Row="1" Style="{StaticResource Glass}" Background="#4D0A1714" Padding="6" CornerRadius="16">
             <Expander x:Name="ExpLog" Style="{StaticResource LogBare}" IsExpanded="True">
               <!-- Журнал: когда анимация готова, строки показываются паутиной (WebHost), текстовое поле остаётся для копирования и как запасной вид -->
-              <Grid Background="#66030706" ClipToBounds="True">
+              <Grid Background="Transparent" ClipToBounds="True">
                 <ContentControl x:Name="WebHost" Focusable="False" Visibility="Collapsed"/>
                 <TextBox x:Name="TbLog" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" Background="Transparent" Foreground="#CFE9DA" BorderThickness="0" Padding="10" VerticalContentAlignment="Top"/>
               </Grid>
@@ -7522,7 +8056,6 @@ $script:Xaml = @'
                 </StackPanel>
               </Border>
               <StackPanel>
-                <TextBlock Text="Диагностика" FontSize="22" FontWeight="SemiBold"/>
                 <TextBlock Text="Выберите, что нужно сделать. Если не знаете, начните с большой зелёной кнопки." Foreground="#8C9A93" TextWrapping="Wrap"/>
               </StackPanel>
             </DockPanel>
@@ -7530,6 +8063,9 @@ $script:Xaml = @'
             <Border x:Name="SimpleResults" Style="{StaticResource Card}" Margin="0,0,12,12" Visibility="Collapsed" BorderBrush="#1D4A31">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
+                  <Button x:Name="BtnSimpleResultsHide" DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Padding="12,7" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center" ToolTip="Свернуть результаты проверки. Снова открыть: кнопка «Результаты» на главной или новая проверка.">
+                    <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE70E;" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="Свернуть" VerticalAlignment="Center"/></StackPanel>
+                  </Button>
                   <Button x:Name="BtnFixAll" DockPanel.Dock="Right" Style="{StaticResource BtnGreen}" VerticalAlignment="Center" Padding="18,9" Content="Исправить всё" ToolTip="Запустить все предложенные исправления по очереди (перед этим создаётся точка восстановления)"/>
                   <TextBlock x:Name="TbScore" Text="-" FontSize="40" FontWeight="Bold" VerticalAlignment="Center" Foreground="#3DDC84"/>
                   <StackPanel VerticalAlignment="Center" Margin="10,0,12,0">
@@ -7558,8 +8094,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleProblem" Style="{StaticResource TileGreen}" Grid.Row="0" Grid.Column="2">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9CE;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7571,8 +8106,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleClean" Style="{StaticResource Tile}" Grid.Row="0" Grid.Column="3">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74D;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7584,8 +8118,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleReport" Style="{StaticResource Tile}" Grid.Row="1" Grid.Column="2">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8A5;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7597,8 +8130,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleUndo" Style="{StaticResource Tile}" Grid.Row="1" Grid.Column="3">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7615,7 +8147,6 @@ $script:Xaml = @'
         <ScrollViewer x:Name="P_Home" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,10,8">
             <StackPanel Margin="0,0,12,12">
-              <TextBlock Text="Режим Pro" FontSize="22" FontWeight="SemiBold"/>
               <TextBlock Text="Все инструменты Supernova. Нажмите «Быстрая диагностика», чтобы проверить систему: результаты появятся ниже." Foreground="#8C9A93" TextWrapping="Wrap"/>
             </StackPanel>
             <!-- Результаты диагностики: сразу под заголовком; после проверки сворачиваются до проблем -->
@@ -7635,7 +8166,7 @@ $script:Xaml = @'
               </StackPanel>
             </Border>
           <UniformGrid Columns="3" Margin="0,0,0,12">
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#5522E07A" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -7644,7 +8175,7 @@ $script:Xaml = @'
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Система"/><TextBlock x:Name="TbOS" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#554C8DFF" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -7653,7 +8184,7 @@ $script:Xaml = @'
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Процессор и память"/><TextBlock x:Name="TbCpuRam" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55B26BFF" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -7662,7 +8193,7 @@ $script:Xaml = @'
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Системный диск"/><TextBlock x:Name="TbDisk" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#552EE6B0" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -7671,7 +8202,7 @@ $script:Xaml = @'
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Время работы без перезагрузки"/><TextBlock x:Name="TbUptime" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#552EE6B0" VerticalAlignment="Top" Margin="0,0,12,0">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -7680,23 +8211,22 @@ $script:Xaml = @'
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="Права программы"/><TextBlock x:Name="TbAdmin" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
-            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="18">
+            <Border Style="{StaticResource Glass}" Padding="16,14" Margin="0,0,12,12" CornerRadius="16">
               <DockPanel>
-                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#555EC8F2" VerticalAlignment="Top" Margin="0,0,12,0">
-                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE90F;" Foreground="#5EC8F2"/>
+                <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="42" Height="42" CornerRadius="12" BorderBrush="#55FF5FA8" VerticalAlignment="Top" Margin="0,0,12,0">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <TextBlock Style="{StaticResource Ico}" FontSize="18" Text="&#xE90F;" Foreground="#FF5FA8"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Lbl}" Text="winget / служба печати"/><TextBlock x:Name="TbTools" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </DockPanel>
             </Border>
           </UniformGrid>
-            <TextBlock Text="Инструменты" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <TextBlock Text="Проверка" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
             <UniformGrid Columns="4">
               <Button x:Name="BtnQuick" Style="{StaticResource TileGreen}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9D9;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7705,11 +8235,49 @@ $script:Xaml = @'
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnSimpleSecurity" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72E;" Foreground="#B26BFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Безопасность"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="вирусы и подозрительные настройки"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnSimpleMonitor" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Монитор"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="нагрузка и температура"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnSimpleDevices" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE772;" Foreground="#2EE6B0"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Устройства"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="ошибки драйверов"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Ремонт" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleCare" Style="{StaticResource TileGreen}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xEA99;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7721,8 +8289,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleCareFull" Style="{StaticResource TileGreen}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE90F;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7731,24 +8298,10 @@ $script:Xaml = @'
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleSecurity" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72E;" Foreground="#B26BFF"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Безопасность"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="вирусы и подозрительные настройки"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnSimpleStartup" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE768;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7757,12 +8310,26 @@ $script:Xaml = @'
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnRegEdit" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74C;" Foreground="#4C8DFF"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Редактор реестра"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="с резервной копией перед каждым изменением"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Сеть" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleSpeed" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#555EC8F2" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE701;" Foreground="#5EC8F2"/>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE701;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Скорость интернета"/>
@@ -7770,11 +8337,37 @@ $script:Xaml = @'
                   </StackPanel>
                 </DockPanel>
               </Button>
+              <Button x:Name="BtnNetDiag" Style="{StaticResource Tile}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Проверить интернет"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="DNS, шлюз, прокси"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button x:Name="BtnNetMode" Style="{StaticResource TileGreen}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#FF5FA8"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource TileTitle}" Text="Сетевое обслуживание"/>
+                    <TextBlock Style="{StaticResource TileSub}" Text="починить все ПК в сети по IP"/>
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </UniformGrid>
+            <TextBlock Text="Система и другое" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <UniformGrid Columns="4">
               <Button x:Name="BtnSimpleBackup" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8F1;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7786,8 +8379,7 @@ $script:Xaml = @'
               <Button x:Name="BtnTray" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7799,8 +8391,7 @@ $script:Xaml = @'
               <Button x:Name="BtnInstallSelf" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE896;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7812,8 +8403,7 @@ $script:Xaml = @'
               <Button x:Name="BtnRecovery" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE777;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7824,10 +8414,9 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnPxe" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#555EC8F2" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#5EC8F2"/>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Сетевая загрузка"/>
@@ -7838,8 +8427,7 @@ $script:Xaml = @'
               <Button x:Name="BtnEds" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8D7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7851,8 +8439,7 @@ $script:Xaml = @'
               <Button x:Name="BtnTelegram" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE724;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7864,8 +8451,7 @@ $script:Xaml = @'
               <Button x:Name="BtnProUndo" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7877,8 +8463,7 @@ $script:Xaml = @'
               <Button x:Name="BtnMove" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8DE;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7890,8 +8475,7 @@ $script:Xaml = @'
               <Button x:Name="BtnPassport" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7EE;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7900,24 +8484,10 @@ $script:Xaml = @'
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnRegEdit" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74C;" Foreground="#4C8DFF"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Редактор реестра"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="с резервной копией перед каждым изменением"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnTheme" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE790;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7926,50 +8496,10 @@ $script:Xaml = @'
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnNetMode" Style="{StaticResource TileGreen}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#555EC8F2" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE968;" Foreground="#5EC8F2"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Сетевое обслуживание"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="починить все ПК в сети по IP"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
-              <Button x:Name="BtnSimpleMonitor" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F4;" Foreground="#2EE6B0"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Монитор"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="нагрузка и температура"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
-              <Button x:Name="BtnNetDiag" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#555EC8F2" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#5EC8F2"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Проверить интернет"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="DNS, шлюз, прокси"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnRestorePoint" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE81C;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7981,8 +8511,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleLicense" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8D7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -7991,24 +8520,10 @@ $script:Xaml = @'
                   </StackPanel>
                 </DockPanel>
               </Button>
-              <Button x:Name="BtnSimpleDevices" Style="{StaticResource Tile}">
-                <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE772;" Foreground="#2EE6B0"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Style="{StaticResource TileTitle}" Text="Устройства"/>
-                    <TextBlock Style="{StaticResource TileSub}" Text="ошибки драйверов"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
               <Button x:Name="BtnSimpleHardware" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7F8;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8020,8 +8535,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleDrivers" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8B7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8033,8 +8547,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE719;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8046,8 +8559,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleUpdateApps" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE895;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8059,8 +8571,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleAutoCheck" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE787;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8072,8 +8583,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSimpleUpdate" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE72C;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8085,8 +8595,7 @@ $script:Xaml = @'
               <Button x:Name="BtnCopyChecks" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8C8;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8098,8 +8607,7 @@ $script:Xaml = @'
               <Button x:Name="BtnSaveReport" Style="{StaticResource Tile}" Visibility="Collapsed">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74E;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8115,8 +8623,7 @@ $script:Xaml = @'
               <Button x:Name="BtnGrpSettings" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE713;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8128,8 +8635,7 @@ $script:Xaml = @'
               <Button x:Name="BtnGrpReports" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE9F9;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8141,8 +8647,7 @@ $script:Xaml = @'
               <Button x:Name="BtnGrpBackup" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE8C8;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8154,8 +8659,7 @@ $script:Xaml = @'
               <Button x:Name="BtnGrpRestore" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7A7;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8167,8 +8671,7 @@ $script:Xaml = @'
               <Button x:Name="BtnGrpApps" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE71D;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8180,8 +8683,7 @@ $script:Xaml = @'
               <Button x:Name="BtnGrpInfo" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#5522E07A" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#22E07A" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E7A4A" Offset="0"/><GradientStop Color="#0C3520" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE946;" Foreground="#22E07A"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8193,8 +8695,7 @@ $script:Xaml = @'
               <Button x:Name="BtnGrpWizards" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE897;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8205,9 +8706,8 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnGrpRecovery" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55B26BFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#66B26BFF" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#B26BFF" BlurRadius="24" ShadowDepth="0" Opacity="0.5"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A2A7C" Offset="0"/><GradientStop Color="#22123F" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE777;" Foreground="#B26BFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8222,8 +8722,7 @@ $script:Xaml = @'
               <Button x:Name="BtnWizSlow" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE916;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8234,10 +8733,9 @@ $script:Xaml = @'
               </Button>
               <Button x:Name="BtnWizNoInet" Style="{StaticResource Tile}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#555EC8F2" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#5EC8F2" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F5168" Offset="0"/><GradientStop Color="#0C2330" Offset="1"/></LinearGradientBrush></Border.Background>
-                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#5EC8F2"/>
+                  <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#55FF5FA8" VerticalAlignment="Center">
+                    <Border.Effect><DropShadowEffect Color="#FF5FA8" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#702A52" Offset="0"/><GradientStop Color="#3A1028" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE774;" Foreground="#FF5FA8"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                     <TextBlock Style="{StaticResource TileTitle}" Text="Нет интернета"/>
@@ -8248,8 +8746,7 @@ $script:Xaml = @'
               <Button x:Name="BtnWizNoPrint" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE749;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8261,8 +8758,7 @@ $script:Xaml = @'
               <Button x:Name="BtnWizNoUpdate" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE895;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8274,8 +8770,7 @@ $script:Xaml = @'
               <Button Tag="wiz-nostart" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE700;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8287,8 +8782,7 @@ $script:Xaml = @'
               <Button Tag="wiz-nospace" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#554C8DFF" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#4C8DFF" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1E3A70" Offset="0"/><GradientStop Color="#0D1B3A" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE74D;" Foreground="#4C8DFF"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8300,8 +8794,7 @@ $script:Xaml = @'
               <Button Tag="wiz-bsod" Style="{StaticResource Tile}">
                 <DockPanel>
                   <Border DockPanel.Dock="Left" Style="{StaticResource IcoBox}" Width="48" Height="48" BorderBrush="#552EE6B0" VerticalAlignment="Center">
-                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
-                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
+                    <Border.Effect><DropShadowEffect Color="#2EE6B0" BlurRadius="20" ShadowDepth="0" Opacity="0.4"/></Border.Effect><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1A6B55" Offset="0"/><GradientStop Color="#0B2E26" Offset="1"/></LinearGradientBrush></Border.Background>
                     <TextBlock Style="{StaticResource Ico}" FontSize="21" Text="&#xE7BA;" Foreground="#2EE6B0"/>
                   </Border>
                   <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
@@ -8318,7 +8811,6 @@ $script:Xaml = @'
         <Grid x:Name="P_Fix" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Исправление Windows"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите действие и нажмите «Запустить». Под каждым действием написано простыми словами, что оно делает, нужны ли права администратора и насколько оно рискованно. Результат появится в журнале внизу."/>
           </StackPanel>
           <Border Grid.Row="1" Style="{StaticResource Card}">
@@ -8355,7 +8847,6 @@ $script:Xaml = @'
         <!-- ================= ДИСКИ ================= -->
         <ScrollViewer x:Name="P_Disks" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Диски (SSD / HDD)"/>
             <TextBlock Style="{StaticResource Sub}" Text="Здесь видно, здоровы ли диски. «Healthy» - всё хорошо; «Warning» или «Unhealthy» - срочно сделайте резервную копию. Большинство проверок только читают данные."/>
             <WrapPanel>
               <Button x:Name="BtnDiskRefresh" Style="{StaticResource BtnBase}" Content="Обновить список"/>
@@ -8410,7 +8901,6 @@ $script:Xaml = @'
         <!-- ================= ПРИНТЕРЫ ================= -->
         <ScrollViewer x:Name="P_Print" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Принтеры"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите принтер в списке и нажмите нужную кнопку. Самые частые проблемы: зависшая очередь (кнопка «Очистить очередь») и статус «Не в сети» (кнопка «Проверить принтер»)."/>
             <WrapPanel>
               <Button x:Name="BtnPrnRefresh" Style="{StaticResource BtnBase}" Content="Обновить список принтеров"/>
@@ -8510,7 +9000,6 @@ $script:Xaml = @'
         <Grid x:Name="P_Winget" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Программы (winget)"/>
             <TextBlock x:Name="TbWingetState" Style="{StaticResource Sub}" Text="Проверяю winget..."/>
           </StackPanel>
           <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12,8">
@@ -8536,7 +9025,7 @@ $script:Xaml = @'
                 </DockPanel>
                 <DataGrid x:Name="GridSearch" Grid.Row="1" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Программа" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="ID (для установки)" Binding="{Binding Id}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="Версия" Binding="{Binding Version}" IsReadOnly="True" Width="110"/>
@@ -8568,7 +9057,7 @@ $script:Xaml = @'
                 </WrapPanel>
                 <DataGrid x:Name="GridCatalog" Grid.Row="2" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Категория" Binding="{Binding Category}" IsReadOnly="True" Width="190" ElementStyle="{StaticResource Wrap}"/>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource Wrap}"/>
                     <DataGridTextColumn Header="Программа и назначение" Binding="{Binding Name}" IsReadOnly="True" Width="3*" ElementStyle="{StaticResource Wrap}"/>
@@ -8591,7 +9080,7 @@ $script:Xaml = @'
                 </WrapPanel>
                 <DataGrid x:Name="GridInst" Grid.Row="1" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Программа" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="Версия" Binding="{Binding Version}" IsReadOnly="True" Width="110"/>
@@ -8616,7 +9105,6 @@ $script:Xaml = @'
         <Grid x:Name="P_Err" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Справочник ошибок"/>
             <TextBlock Style="{StaticResource Sub}" Text="Введите код (например, 0x80070005 или 1603) или слово из сообщения. Можно вставить весь текст ошибки в поле внизу - программа найдёт в нём коды."/>
           </StackPanel>
           <DockPanel Grid.Row="1" Margin="0,0,0,8">
@@ -8645,9 +9133,12 @@ $script:Xaml = @'
         </Grid>
 
         <!-- ================= СЕТЬ (обслуживание других ПК по IP) ================= -->
-        <ScrollViewer x:Name="P_Net" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <DockPanel x:Name="P_Net" Visibility="Collapsed">
+          <Border DockPanel.Dock="Bottom" Margin="22,0,22,4" Padding="0,10,0,0" BorderThickness="0,1,0,0" BorderBrush="{StaticResource GlassBorder}">
+            <Button x:Name="BtnNetStart" Style="{StaticResource BtnGreen}" HorizontalAlignment="Left" Content="Запустить обслуживание"/>
+          </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="22,16,22,8">
-            <TextBlock Style="{StaticResource H1}" Text="Сетевое обслуживание"/>
             <TextBlock Style="{StaticResource Sub}" Text="Этот компьютер становится главным. На каждом ПК Supernova установится сам, проверит систему, исправит найденное, поставит драйверы и программы, починит печать, проверит диски и пришлёт отчёт сюда. Подходит для класса, офиса или всей школы (сотни ПК, по очереди партиями)."/>
             <Border Style="{StaticResource Card}">
               <StackPanel>
@@ -8659,14 +9150,22 @@ $script:Xaml = @'
                   <Button x:Name="BtnNetScan" Style="{StaticResource BtnBase}" Content="Искать снова" ToolTip="Повторить поиск компьютеров в сети этого ПК."/>
                   <Button x:Name="BtnNetHelp" Style="{StaticResource BtnGhost}" Content="Как подготовить ПК"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,10,0,0" Text="2. Учётная запись администратора, которая подходит ко всем ПК (доменная, например SCHOOL\admin, или одинаковая локальная, например .\Администратор). Пустое поле: вход под текущим пользователем. Пароль запоминается в зашифрованном виде."/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="2. Учётная запись администратора, которая подходит ко всем ПК (доменная, например SCHOOL\admin, или одинаковая локальная, например .\Администратор). Пустое поле: вход под текущим пользователем. Пароль запоминается в зашифрованном виде."/>
                 <WrapPanel Margin="0,4,0,0">
                   <TextBlock Text="Логин:" VerticalAlignment="Center" Margin="0,0,6,6"/>
                   <TextBox x:Name="TbNetUser" Width="220" Margin="0,0,14,6"/>
                   <TextBlock Text="Пароль:" VerticalAlignment="Center" Margin="0,0,6,6"/>
                   <PasswordBox x:Name="PbNetPass" Width="200" Margin="0,0,0,6"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,10,0,0" Text="3. Что сделать на каждом ПК (диагностика, проверка дисков, инвентаризация и отчёт выполняются всегда)"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="3. Что сделать на каждом ПК (диагностика, проверка дисков, инвентаризация и отчёт выполняются всегда)"/>
                 <WrapPanel Margin="0,4,0,0">
                   <CheckBox x:Name="ChkNetRepair" IsChecked="True" Margin="0,0,16,6" Content="Исправить Windows (очистка, время, DNS, Защитник, DISM + SFC)"/>
                   <CheckBox x:Name="ChkNetDrivers" IsChecked="True" Margin="0,0,16,6" Content="Установить драйверы из интернета"/>
@@ -8693,14 +9192,17 @@ $script:Xaml = @'
                   <TextBlock Text="ПК (остальные ждут своей очереди)" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </WrapPanel>
                 <WrapPanel Margin="0,12,0,0">
-                  <Button x:Name="BtnNetStart" Style="{StaticResource BtnGreen}" Content="Запустить обслуживание"/>
                   <Button x:Name="BtnNetInstall" Style="{StaticResource BtnBase}" Content="Установить / обновить Supernova на всех ПК" ToolTip="Копирует этот Supernova.exe в C:\Program Files\Supernova на каждом ПК и добавляет ярлык в меню «Пуск»."/>
                   <Button x:Name="BtnNetOpen" Style="{StaticResource BtnGhost}" Content="Папка с отчётами" IsEnabled="False"/>
                   <Button x:Name="BtnNetSummary" Style="{StaticResource BtnGhost}" Content="Сводка" IsEnabled="False"/>
                   <Button x:Name="BtnNetPdf" Style="{StaticResource BtnGhost}" Content="Отчёт для руководства (PDF)" IsEnabled="False" ToolTip="Одна страница для директора: сколько ПК в порядке, что сломано и что нужно купить или заменить."/>
                   <Button x:Name="BtnNetInv" Style="{StaticResource BtnGhost}" Content="Инвентаризация (Excel)" IsEnabled="False"/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,14,0,0" Text="Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="Быстрые команды (выделенные в таблице ПК, иначе выбранная группа):"/>
                 <WrapPanel Margin="0,4,0,0">
                   <Button x:Name="BtnNetReboot" Style="{StaticResource BtnGhost}" Content="Перезагрузить"/>
                   <Button x:Name="BtnNetOff" Style="{StaticResource BtnGhost}" Content="Выключить"/>
@@ -8718,7 +9220,11 @@ $script:Xaml = @'
                   <Button x:Name="BtnNetInbox" Style="{StaticResource BtnGhost}" Content="Сообщения о проблемах"/>
                   <TextBlock x:Name="TbNetInbox" VerticalAlignment="Center" Margin="4,0,0,6" Foreground="#F5A524" TextWrapping="Wrap" Text=""/>
                 </WrapPanel>
-                <TextBlock Style="{StaticResource Lbl}" Margin="0,14,0,0" Text="4. Расписание: Supernova сама откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен)."/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Lbl}" Margin="0" Text="4. Расписание: Supernova сама откроется на этом ПК и обслужит компьютеры с этими настройками (этот ПК должен быть включён, вход в Windows выполнен)."/>
                 <WrapPanel Margin="0,4,0,0">
                   <ComboBox x:Name="CbNetDay" Width="150" SelectedIndex="4" Margin="0,0,8,6">
                     <ComboBoxItem Content="Понедельник" Tag="Monday"/>
@@ -8761,12 +9267,12 @@ $script:Xaml = @'
             <TextBlock Style="{StaticResource Sub}" Text="Двойной щелчок по строке открывает отчёт этого ПК. На каждом обслуживаемом ПК в углу экрана видно окно Supernova с этапом и оставшимся временем, пользователь может продолжать работу. Полное обслуживание одного ПК занимает 20-60 минут."/>
           </StackPanel>
         </ScrollViewer>
+        </DockPanel>
 
         <!-- ================= WIN+R ================= -->
         <Grid x:Name="P_WinR" Visibility="Collapsed" Margin="22,16,22,8">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0">
-            <TextBlock Style="{StaticResource H1}" Text="Команды Win+R"/>
             <TextBlock Style="{StaticResource Sub}" Text="Выберите команду в списке и нажмите «Запустить» - она откроется так же, как из окна «Выполнить». Команды со значками &lt;...&gt; требуют подстановки своих значений: их можно только скопировать."/>
           </StackPanel>
           <DockPanel Grid.Row="1" Margin="0,0,0,8">
@@ -9143,7 +9649,7 @@ if ($Uninstall) {
     Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Supernova' -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($tn in 'Supernova weekly check', 'Supernova network') { try { Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop } catch {} }
     Get-Process -Name Supernova -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c timeout /t 3 /nobreak >nul & rd /s /q "' + $inst + '" & rd /s /q "' + (Join-Path $env:LOCALAPPDATA 'Supernova\app') + '"') -WindowStyle Hidden
+    Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c timeout /t 3 /nobreak >nul & rd /s /q "' + $inst + '" & rd /s /q "' + (Join-Path $env:SUPERNOVA_ROOT 'Supernova\app') + '"') -WindowStyle Hidden
     [void](Show-SwDialog $null 'Supernova удалена. Настройки остались в %LOCALAPPDATA%\Supernova (их можно удалить вручную).' 'Supernova')
     exit 0
 }
@@ -9173,7 +9679,7 @@ if ($Tray) {
     }
     $trend = {
         try {
-            $f = Join-Path $env:LOCALAPPDATA 'Supernova\space.txt'
+            $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\space.txt'
             $today = (Get-Date).ToString('yyyy-MM-dd')
             $free = [math]::Round((New-Object System.IO.DriveInfo ($env:SystemDrive)).AvailableFreeSpace / 1GB, 2)
             $rows = @(); if (Test-Path -LiteralPath $f) { $rows = @([IO.File]::ReadAllLines($f) | Where-Object { $_ -match '^\d{4}-\d\d-\d\d;' }) }
@@ -9273,7 +9779,7 @@ if ($Tray) {
             } catch {}
         }
         if ((Send-TgMain ('Supernova: проблема на ПК ' + $o.pc + ' (' + $o.user + ')' + "`n" + $o.text)) -eq 'ok') { return 'tg' }
-        foreach ($dir in @((Join-Path $env:ProgramData 'Supernova\inbox'), (Join-Path $env:LOCALAPPDATA 'Supernova\inbox'))) {
+        foreach ($dir in @((Join-Path $env:ProgramData 'Supernova\inbox'), (Join-Path $env:SUPERNOVA_ROOT 'Supernova\inbox'))) {
             try { [void](New-Item -ItemType Directory -Force -Path $dir -ErrorAction Stop); [System.IO.File]::WriteAllText((Join-Path $dir ((Get-Date).ToString('yyyyMMdd-HHmmss') + '_' + $o.pc + '.json')), $json, (New-Object System.Text.UTF8Encoding $false)); return 'saved' } catch {}
         }
         return 'fail'
@@ -9320,7 +9826,14 @@ if ($Tray) {
 }
 Mark-Boot '61'
 $script:UiCfg = Get-Cfg
-$script:Theme = [string]$script:UiCfg['Theme']; if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
+$script:Theme = [string]$script:UiCfg['Theme']
+if ($script:Theme -eq 'system') { $script:Theme = 'dark'; try { if ((Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction Stop).AppsUseLightTheme -eq 1) { $script:Theme = 'light' } } catch {} }
+if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
+$script:HighContrast = [bool][System.Windows.SystemParameters]::HighContrast -or $env:SUPERNOVA_HC -eq '1'
+$script:Bg = [string]$script:UiCfg['Bg']
+if ($script:Bg -eq 'mica' -or -not $script:Bg) { $script:Bg = 'plain' }
+$script:IconsPlain = ([string]$script:UiCfg['Icons'] -ne 'color')
+$script:BgPlain = $script:HighContrast -or $script:Bg -eq 'plain'
 $script:Lang = [string]$script:UiCfg['Lang']; if ($script:Lang -notin 'en', 'kk') { $script:Lang = 'ru' }
 $script:LightMap = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 foreach ($pair in @(
@@ -9335,6 +9848,7 @@ foreach ($pair in @(
 foreach ($pair in @('#040A09=#E3EAE7', '#071311=#E9F0ED', '#030706=#DFE7E3', '#102521=#FFFFFF', '#0A1714=#FAFCFB', '#0C1A17=#FFFFFF', '#081110=#FAFCFB', '#123826=#E6F5EC', '#0A1D15=#F2FAF5')) {
     $kv = $pair.Split('='); $script:LightMap[$kv[0]] = $kv[1]
 }
+$script:LightMapA = @{ '#B8102521' = '#8CFFFFFF'; '#A60A1714' = '#70FAFCFB'; '#C80C1A17' = '#94FFFFFF'; '#C8081110' = '#78FAFCFB'; '#4D0A1714' = '#52FFFFFF' }
 function Convert-HueToRgb([double]$p, [double]$q, [double]$t) {
     if ($t -lt 0.0) { $t = $t + 1.0 }
     if ($t -gt 1.0) { $t = $t - 1.0 }
@@ -9362,9 +9876,34 @@ function Convert-ToLightColor([string]$rgb) {
     return ('{0:X2}{1:X2}{2:X2}' -f $o[0], $o[1], $o[2])
 }
 foreach ($c0 in @('#030504', '#03140B', '#0B7A3B', '#0B7FB8', '#0E8FA6', '#0F1412', '#13201A', '#138A4A', '#15803D', '#17944F', '#1B3427', '#1E3A2A', '#1F2A44', '#1F9D55', '#1FBF64', '#1FBF68', '#22C55E', '#2BB866', '#2E7D32', '#3B4942', '#47564F', '#4A5952', '#56655E', '#5E6E66', '#5E8F0A', '#65736C', '#66746D', '#6B7488', '#6F8A7C', '#7A4800', '#7F9A8B', '#9AD3B1', '#9FB5A8', '#A86400', '#C0392B', '#C2410C', '#C3CFC8', '#C55A11', '#C62828', '#C9D6CF', '#D2DCD6', '#D3EFDF', '#D9534A', '#D9F7E5', '#DAE3DD', '#DDE3EE', '#E1EDE6', '#E1F2E8', '#E3EBE6', '#E5484D', '#E5C285', '#E8EEEA', '#E8F5EE', '#EEF1F6', '#F3F5F9', '#F3F6F4', '#F3F7F4', '#F7FAF8', '#FDEAEA', '#FFF2D9', '#FFFFFF')) { if (-not $script:LightMap.ContainsKey($c0)) { $script:LightMap[$c0] = $c0 } }
+function Get-HcColor([string]$hex, [string]$role = '') {
+    $a = 255; $rgb = $hex.Substring(1)
+    if ($rgb.Length -eq 8) { $a = [Convert]::ToInt32($rgb.Substring(0, 2), 16); $rgb = $rgb.Substring(2) }
+    $r = [Convert]::ToInt32($rgb.Substring(0, 2), 16) / 255.0; $g = [Convert]::ToInt32($rgb.Substring(2, 2), 16) / 255.0; $b = [Convert]::ToInt32($rgb.Substring(4, 2), 16) / 255.0
+    $mx = [Math]::Max($r, [Math]::Max($g, $b)); $mn = [Math]::Min($r, [Math]::Min($g, $b)); $l = ($mx + $mn) / 2
+    $s = 0.0; if ($mx -ne $mn) { $s = ($mx - $mn) / $(if ($l -gt 0.5) { 2 - $mx - $mn } else { $mx + $mn }) }
+    $accent = $s -ge 0.45 -and $l -ge 0.25
+    $sc = [System.Windows.SystemColors]
+    if ($role -eq 'Stroke' -and $a -lt 64) { return '#00' + $sc::WindowColor.ToString().Substring(3) }
+    if ($role -match 'Border|Stroke') { if ($a -eq 0) { return $hex }; return $sc::WindowTextColor.ToString() }
+    if ($role -eq 'Foreground') { if ($l -lt 0.25) { return $sc::HighlightTextColor.ToString() }; return $sc::WindowTextColor.ToString() }
+    if ($a -lt 64) { return '#00' + $sc::WindowColor.ToString().Substring(3) }
+    if ($accent) { return $sc::HighlightColor.ToString() }
+    if ($l -lt 0.36) { return $sc::WindowColor.ToString() }
+    return $sc::WindowTextColor.ToString()
+}
+function Convert-XamlHighContrast([string]$xaml) {
+    $ev = [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups['pre'].Value + (Get-HcColor $m.Groups['hex'].Value $m.Groups['role'].Value) + '"' }
+    $xaml = [regex]::Replace($xaml, '(?s)<LinearGradientBrush x:Key="(\w*Border\w*)".*?</LinearGradientBrush>', '<SolidColorBrush x:Key="$1" Color="#FFFFFF"/>')
+    $xaml = $xaml -replace '(Foreground(?:" Value)?=")White"', '${1}#000000"'
+    $rx = '(?<pre>(?:Property="(?<role>\w+)"\s+Value|x:Key="(?<role>\w+)"\s+Color|\b(?<role>Foreground|Background|BorderBrush|Stroke|Fill|Color|CaretBrush))=")(?<hex>#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6})"'
+    return [regex]::Replace($xaml, $rx, $ev)
+}
 function Get-ThemeColor([string]$hex) {
+    if ($script:HighContrast) { return (Get-HcColor $hex) }
     if ($script:Theme -eq 'light') {
         $k = $hex.ToUpperInvariant()
+        if ($script:LightMapA.ContainsKey($k)) { return $script:LightMapA[$k] }
         if ($k.Length -eq 9) {
             $rgb = '#' + $k.Substring(3)
             if ($script:LightMap.ContainsKey($rgb)) { return '#' + $k.Substring(1, 2) + $script:LightMap[$rgb].Substring(1) }
@@ -9375,7 +9914,9 @@ function Get-ThemeColor([string]$hex) {
     }
     return $hex
 }
-if ($script:Theme -eq 'light') {
+if ($script:HighContrast) {
+    $script:Xaml = Convert-XamlHighContrast $script:Xaml
+} elseif ($script:Theme -eq 'light') {
     $script:Xaml = [regex]::Replace($script:Xaml, '#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) Get-ThemeColor $m.Value })
 }
 $script:LangDict = $null
@@ -9436,7 +9977,7 @@ try { foreach ($v in 'TEMP', 'TMP') { $tv = [Environment]::GetEnvironmentVariabl
 function Get-TypeCachePath([string]$name, [string]$code) {
     $md5 = [System.Security.Cryptography.MD5]::Create()
     $h = ([BitConverter]::ToString($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($code))) -replace '-', '').Substring(0, 12)
-    $dir = Join-Path $env:LOCALAPPDATA 'Supernova\cache'
+    $dir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\cache'
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
     $dir = Get-AsciiPath $dir; if (-not $dir) { return $null }
     return (Join-Path $dir ($name + '_' + $h + '.dll'))
@@ -9470,12 +10011,109 @@ try {
 } catch {}
 Mark-Boot 'shell'
 function Set-DarkTitleBar($win) {
-    if ($script:Theme -eq 'light') { return }
+    if ($script:Theme -eq 'light' -or $script:HighContrast) { return }
     try {
         $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
         $v = 1; if ([Supernova.Shell]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) -ne 0) { [void][Supernova.Shell]::DwmSetWindowAttribute($h, 19, [ref]$v, 4) }
         $c = 0x00090A04; [void][Supernova.Shell]::DwmSetWindowAttribute($h, 35, [ref]$c, 4)
     } catch {}
+}
+$script:CapH = 40
+$script:CapBtnXaml = @'
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Border x:Name="bd" Width="34" Height="32" CornerRadius="10" Margin="3,0" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="bd" Property="Background" Value="HOVERBG"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="White" BlurRadius="14" ShadowDepth="0" Opacity="0.18"/></Setter.Value></Setter>
+    </Trigger>
+    <MultiTrigger>
+      <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="close"/></MultiTrigger.Conditions>
+      <Setter TargetName="bd" Property="Background" Value="#E8484D"/>
+      <Setter TargetName="bd" Property="BorderBrush" Value="#F06A6E"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter TargetName="bd" Property="Effect"><Setter.Value><DropShadowEffect Color="#E8484D" BlurRadius="18" ShadowDepth="0" Opacity="0.55"/></Setter.Value></Setter>
+    </MultiTrigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Opacity" Value="0.8"/></Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+'@
+function Set-GlassChrome($win) {
+    try {
+        $wc = New-Object System.Windows.Shell.WindowChrome
+        $wc.CaptionHeight = $script:CapH - 4; $wc.ResizeBorderThickness = '6'; $wc.GlassFrameThickness = '0,0,0,1'
+        $wc.UseAeroCaptionButtons = $false; $wc.CornerRadius = '0'
+        [System.Windows.Shell.WindowChrome]::SetWindowChrome($win, $wc)
+        return $true
+    } catch { return $false }
+}
+function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
+    if ($script:HighContrast -or -not ($root -is [System.Windows.Controls.Grid])) { return }
+    if (-not (Set-GlassChrome $win)) { return }
+    foreach ($c in @($root.Children)) {
+        if ($c -is [System.Windows.Shapes.Rectangle] -or ($c -is [System.Windows.Controls.ContentControl] -and $c.Name -eq 'AuroraHost') -or $c.GetType().FullName -like 'SupernovaUi.*') { continue }
+        $m = $c.Margin; $c.Margin = New-Object System.Windows.Thickness($m.Left, ($m.Top + $script:CapH - 8), $m.Right, $m.Bottom)
+    }
+    $bar = New-Object System.Windows.Controls.DockPanel
+    $bar.Height = $script:CapH; $bar.VerticalAlignment = 'Top'; $bar.LastChildFill = $true
+    [System.Windows.Controls.Panel]::SetZIndex($bar, 1000)
+    if ($root.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($bar, $root.ColumnDefinitions.Count) }
+    if ($root.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($bar, $root.RowDefinitions.Count) }
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.Margin = '0,4,10,0'; $btns.VerticalAlignment = 'Center'
+    [System.Windows.Controls.DockPanel]::SetDock($btns, 'Right')
+    $tpl = [Windows.Markup.XamlReader]::Parse($script:CapBtnXaml.Replace('HOVERBG', $(if ($script:Theme -eq 'light') { '#F2FFFFFF' } else { '#3DFFFFFF' })))
+    $defs = @(@('min', [string][char]0xE921, 'Свернуть', 'Убрать окно вниз, на панель задач'), @('max', [string][char]0xE922, 'Развернуть', 'Развернуть окно на весь экран'), @('close', [string][char]0xE8BB, 'Закрыть', 'Закрыть окно'))
+    $lightCap = ($script:Theme -eq 'light')
+    $capBg = $script:BC.ConvertFromString($(if ($lightCap) { '#A6FFFFFF' } else { '#1FFFFFFF' }))
+    $capBd = $script:BC.ConvertFromString($(if ($lightCap) { '#E6FFFFFF' } else { '#33FFFFFF' }))
+    $capFg = $script:BC.ConvertFromString($(if ($lightCap) { '#1E2A25' } else { '#E6F0EB' }))
+    foreach ($d in $defs) {
+        if ($d[0] -ne 'close' -and $win.ResizeMode -eq 'NoResize') { continue }
+        if ($d[0] -eq 'max' -and $win.ResizeMode -eq 'CanMinimize') { continue }
+        $b = New-Object System.Windows.Controls.Button
+        $b.Template = $tpl; $b.Background = $capBg; $b.BorderBrush = $capBd; $b.Foreground = $capFg; $b.Tag = $d[0]; $b.Focusable = $false; $b.Cursor = 'Hand'
+        $hasT = [bool](Get-Command T -ErrorAction SilentlyContinue)
+        $cp = New-Object System.Windows.Controls.StackPanel; $cp.Orientation = 'Horizontal'
+        $gi = New-Object System.Windows.Controls.TextBlock; $gi.Text = $d[1]; $gi.FontFamily = 'Segoe MDL2 Assets'; $gi.FontSize = 11; $gi.VerticalAlignment = 'Center'
+        $lt = New-Object System.Windows.Controls.TextBlock; $lt.Text = $(if ($hasT) { T $d[2] } else { $d[2] }); $lt.Visibility = 'Collapsed'
+        [void]$cp.Children.Add($gi); [void]$cp.Children.Add($lt); $b.Content = $cp
+        $b.ToolTip = $(if ($hasT) { T $d[3] } else { $d[3] })
+        [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
+        $b.Add_Click({ param($s, $e)
+            $w = [System.Windows.Window]::GetWindow($s)
+            switch ([string]$s.Tag) {
+                'min' { $w.WindowState = 'Minimized' }
+                'max' { if ($w.WindowState -eq 'Maximized') { $w.WindowState = 'Normal' } else { $w.WindowState = 'Maximized' } }
+                'close' { $w.Close() }
+            } })
+        [void]$btns.Children.Add($b)
+    }
+    [void]$bar.Children.Add($btns)
+    $tp = New-Object System.Windows.Controls.StackPanel; $tp.Orientation = 'Horizontal'; $tp.VerticalAlignment = 'Center'; $tp.Margin = '16,2,0,0'; $tp.IsHitTestVisible = $false
+    if ($showTitle) {
+        $light = ($script:Theme -eq 'light')
+        $star = New-Object System.Windows.Shapes.Path; $star.Width = 15; $star.Height = 15; $star.Stretch = 'Fill'; $star.Margin = '0,0,8,0'; $star.VerticalAlignment = 'Center'
+        $star.Data = [System.Windows.Media.Geometry]::Parse('M 50,0 L 55.7,44.3 L 100,50 L 55.7,55.7 L 50,100 L 44.3,55.7 L 0,50 L 44.3,44.3 Z')
+        $sg = New-Object System.Windows.Media.LinearGradientBrush; $sg.StartPoint = '0,0'; $sg.EndPoint = '1,1'
+        [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#33F28C').Color), 0)); [void]$sg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ((Br '#996BFF').Color), 1))
+        $star.Fill = $sg; [void]$tp.Children.Add($star)
+        $name = New-Object System.Windows.Controls.TextBlock; $name.Text = 'Supernova'; $name.FontSize = 14; $name.FontWeight = 'SemiBold'; $name.VerticalAlignment = 'Center'
+        $name.Foreground = $script:BC.ConvertFromString($(if ($light) { '#1A2420' } else { '#F2FBF6' })); [void]$tp.Children.Add($name)
+        $rest = [string]$win.Title
+        foreach ($pre in @(($script:AppTitle + ': '), 'Supernova: ', 'Supernova')) { if ($rest.StartsWith($pre)) { $rest = $rest.Substring($pre.Length); break } }
+        if ($rest) {
+            $rest = $rest.Substring(0, 1).ToUpper() + $rest.Substring(1)
+            $sub = New-Object System.Windows.Controls.TextBlock; $sub.Text = '   ' + [char]0x2022 + '   ' + $rest; $sub.FontSize = 14; $sub.VerticalAlignment = 'Center'; $sub.TextTrimming = 'CharacterEllipsis'
+            $sub.Foreground = $script:BC.ConvertFromString($(if ($light) { '#3F4E48' } else { '#B9CCC2' })); [void]$tp.Children.Add($sub)
+        }
+    }
+    [void]$bar.Children.Add($tp)
+    [void]$root.Children.Add($bar)
+    $win.Add_StateChanged({ param($s, $e)
+        try { foreach ($c in $s.Content.Children) { if ($c -is [System.Windows.Controls.DockPanel] -and $c.Height -eq $script:CapH) { foreach ($bb in $c.Children[0].Children) { if ([string]$bb.Tag -eq 'max') { $bb.Content.Children[0].Text = $(if ($s.WindowState -eq 'Maximized') { [string][char]0xE923 } else { [string][char]0xE922 }); $bb.Content.Children[1].Text = $(if ($s.WindowState -eq 'Maximized') { T 'Уменьшить' } else { T 'Развернуть' }) } } } } } catch {}
+        try { $r = $s.Content; if ($s.WindowState -eq 'Maximized') { $t = [System.Windows.SystemParameters]::WindowResizeBorderThickness; $r.Margin = New-Object System.Windows.Thickness(($t.Left + 4), ($t.Top + 4), ($t.Right + 4), ($t.Bottom + 4)) } else { $r.Margin = '0' } } catch {} })
 }
 $script:OsPs = $null
 try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
@@ -9575,8 +10213,11 @@ function Open-Win([string]$cmd) {
 $script:dtChecks = New-DT -Names @('Level', 'Title', 'Details', 'Brush', 'ActionId', 'ActionLabel', 'ActionVis')
 $script:dvChecksPro = New-Object System.Data.DataView($script:dtChecks)
 $script:UI.LbChecks.ItemsSource = $script:dvChecksPro
+$script:dvOv = New-Object System.Data.DataView($script:dtChecks)
+$script:dvOv.RowFilter = "Level='bad' OR Level='warn'"; $script:dvOv.Sort = 'Level ASC'
+$script:UI.IcProblems.ItemsSource = $script:dvOv
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
-$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину' }
+$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину'; 'events-errors' = 'Показать ошибки'; 'defender-update' = 'Обновить базы'; 'dns-public' = 'Исправить DNS'; 'net-reset' = 'Сбросить сеть'; 'services-fix' = 'Включить службы'; 'kz-timezone' = 'Исправить пояс'; 'winget-fix' = 'Установить winget'; 'battery-report' = 'Отчёт о батарее' }
 $script:NextSteps = @(
     @{ Re = 'проверьте диск|ошибки дисков|ошибки файловой системы'; Id = 'chkdsk-scan' },
     @{ Re = 'mdsched|проверьте .{0,40}памят|ошибки памяти'; Id = 'memtest' },
@@ -9587,6 +10228,7 @@ function Invoke-NextStep([string]$aid, [string]$checkTitle = '') {
     if ($aid -eq 'ui:clean') { Start-CleanScan; return }
     if ($aid -eq 'ui:eds') { Show-EdsDialog; return }
     if ($aid.StartsWith('nav:')) { Set-NavTo ($aid.Substring(4)); return }
+    if ($aid -eq 'events-errors' -or $aid -eq 'bsod-trace') { Invoke-FixAction $aid; try { Set-NavTo 'Log' } catch {}; return }
     if ($checkTitle -and $aid -ne 'reboot-now') { $script:FixBefore = @($checkTitle); $script:RecheckAfterJob = $true }
     Invoke-FixAction $aid
     if (-not ($script:Job -and -not $script:Job.Done)) { $script:FixBefore = $null; $script:RecheckAfterJob = $false }
@@ -9605,6 +10247,21 @@ function Show-FixResult {
     } else {
         $txt = (T 'Проверено повторно: исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $before.Count + '. ' + (T 'Не исправилось:') + ' ' + ($left -join '; ') + '.'
         Show-Verdict 'warn' $txt ((T 'Что можно сделать: перезагрузите компьютер и проверьте ещё раз. Если не помогло - откройте мастер «Что-то не работает» или раздел «Исправление Windows».'))
+        try {
+            $deep = 'wiz-deep'
+            foreach ($t in $left) {
+                if ($t -match 'интернет|DNS|прокси') { $deep = 'wiz-noinet'; break }
+                if ($t -match 'перезагрузк|синие экраны|дампы') { $deep = 'wiz-bsod'; break }
+                if ($t -match 'принтер|печат') { $deep = 'wiz-noprint'; break }
+            }
+            $b = New-Object System.Windows.Controls.Button
+            $b.Style = $script:Window.FindResource('BtnGreen'); $b.Padding = '14,6'; $b.Margin = '0,0,8,0'
+            $b.Content = T 'Глубокая починка'; $b.Tag = $deep
+            $b.ToolTip = T 'Пошагово: разбор причин, драйверы, службы и восстановление файлов Windows. Каждый шаг объяснён в журнале.'
+            $b.Add_Click({ param($s, $e) Start-Wizard ([string]$s.Tag); try { Set-NavTo 'Log' } catch {} })
+            $script:UI.VerdictActions.Children.Clear()
+            [void]$script:UI.VerdictActions.Children.Add($b); $script:UI.VerdictActions.Visibility = 'Visible'
+        } catch {}
         if (@($left | Where-Object { $_ -like 'Свободное место*' }).Count) {
             $script:UI.TbHints.Text = (T 'Временные файлы удалены, но места всё ещё мало: нажмите «Очистить диск» и удалите большие файлы или ненужные программы.') + "`r`n" + $script:UI.TbHints.Text
             $script:UI.TbHints.Visibility = 'Visible'
@@ -9669,7 +10326,7 @@ try {
     [void]$script:WebPs.AddScript([string]$script:LoadCachedType).AddArgument('SupernovaUi.WebView').AddArgument($dllWeb).AddArgument($script:WebCs).AddArgument([string[]]@('PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')).AddArgument($false)
     $script:WebH = $script:WebPs.BeginInvoke()
 } catch {}
-$script:AnimOn = ($script:UiCfg['Anim'] -ne $false)
+$script:AnimOn = ($script:UiCfg['Anim'] -ne $false) -and -not $script:HighContrast
 function Enable-WebLog {
     if ($null -ne $script:WebView -or -not $script:AnimOn) { return }
     if (-not ('SupernovaUi.WebView' -as [type])) { return }
@@ -9677,6 +10334,7 @@ function Enable-WebLog {
         $v = New-Object SupernovaUi.WebView
         $v.LogMode = $true; $v.Fill = $true; $v.MinH = 96; $v.MaxH = 4000; $v.Height = [double]::NaN
         $v.Top = 16; $v.MaxSteps = 3000
+        $v.AmbientCount = 0
         $v.Accent = (Br '#3DDC84').Color
         $v.TextColor = (Br '#E6EFEA').Color
         $script:UI.WebHost.Content = $v
@@ -9791,7 +10449,7 @@ function Complete-Job {
     }
     if ($script:RecheckAfterJob) {
         $script:RecheckAfterJob = $false
-        if ($j.IsDryRun) { $script:FixBefore = $null }
+        if ($j.IsDryRun) { $script:FixBefore = $null; $script:FixSummary = $null }
         else { [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { try { Start-QuickDiag } catch {} }) }
     }
 }
@@ -9853,13 +10511,39 @@ function Abandon-Job {
     Show-Verdict 'info' 'Задача остановлена. То, что успело выполниться, сохранено. Можно запускать другие задачи.' ''
     Append-Log ('=== Остановлено: ' + $j.Title + ' ===')
 }
+function Update-StallHint($j) {
+    if ($j.StopAt) { return }
+    $lm = $j.LastMove; if (-not $lm) { $lm = $j.Start }
+    $idle = ((Get-Date) - $lm).TotalSeconds
+    if ($idle -lt 60) {
+        if ($j.StallShown) { $j.StallShown = $false; Set-Status ('Выполняется: ' + $j.Title); try { $script:UI.TbStatus.ToolTip = $null } catch {} }
+        return
+    }
+    $min = [int][math]::Floor($idle / 60)
+    $c = [string]$j.CurCmd
+    $why = 'Задача работает, просто давно не писала в журнал.'
+    if ($c -match '(?i)dism') { $why = 'DISM проверяет файлы Windows. На 55-65 % он часто думает 10-20 минут, это нормально.' }
+    elseif ($c -match '(?i)sfc') { $why = 'SFC проверяет системные файлы, это может занять 10-20 минут.' }
+    elseif ($c -match '(?i)chkdsk') { $why = 'Проверка диска идёт долго на больших дисках, это нормально.' }
+    elseif ($c -match '(?i)winget') { $why = 'Идёт загрузка или установка программ, скорость зависит от интернета.' }
+    elseif ($c -match '(?i)mpcmdrun') { $why = 'Защитник Windows проверяет файлы, это может занять несколько минут.' }
+    if (-not $j.StallShown) { Append-Log ((T 'Пауза в журнале:') + ' ' + (T $why) + ' ' + (T 'Не останавливайте задачу, она продолжится сама.')) }
+    Set-Status ((T 'Выполняется:') + ' ' + $j.Title + ' ' + [char]0x00B7 + ' ' + (T 'без изменений') + ' ' + $min + ' ' + (T 'мин.') + ' ' + [char]0x00B7 + ' ' + (T 'это нормально, не останавливайте'))
+    try { $script:UI.TbStatus.ToolTip = (T $why) } catch {}
+    $j.StallShown = $true
+}
 function Tick-Job {
     try {
         $j = $script:Job
         if ($null -eq $j -or $j.Done) { return }
         $line = $null
         $n = 0
-        while ($n -lt 500 -and $j.Queue.TryDequeue([ref]$line)) { $n++; Process-Line $line }
+        while ($n -lt 500 -and $j.Queue.TryDequeue([ref]$line)) {
+            $n++
+            if (-not $line.StartsWith('@@')) { $j.LastMove = Get-Date; if ($line.StartsWith('> ')) { $j.CurCmd = $line } }
+            Process-Line $line
+        }
+        Update-StallHint $j
         if (-not $j.RealProg -and $j.Est -and -not $j.Done) {
             $el = ((Get-Date) - $j.Start).TotalSeconds
             Set-JobProg ([int](95 * (1 - [math]::Exp(-1.6 * $el / $j.Est)))) $false
@@ -9965,6 +10649,7 @@ function Start-WorkJob {
     return $true
 }
 Wait-SwData
+Mark-Boot 'data'
 function Update-HomeInfo {
     $ui = $script:UI
     try {
@@ -9984,14 +10669,14 @@ function Update-HomeInfo {
         $v = New-Object System.IO.DriveInfo ($env:SystemDrive)
         $ui.TbDisk.Text = $env:SystemDrive + ' свободно ' + [math]::Round($v.AvailableFreeSpace / 1GB, 1) + ' ГБ из ' + [math]::Round($v.TotalSize / 1GB, 1) + ' ГБ'
     } catch { $ui.TbDisk.Text = '-' }
-    if ($script:IsAdmin) { $ui.TbAdmin.Text = 'Администратор: доступны все функции' } else { $ui.TbAdmin.Text = 'Обычный пользователь: часть функций недоступна' }
+    if ($script:IsAdmin) { $ui.TbAdmin.Text = (T 'Администратор: доступны все функции') } else { $ui.TbAdmin.Text = (T 'Обычный пользователь: часть функций недоступна') }
     $wg = 'winget не найден'
     if (Get-WingetPath) { $wg = 'winget есть' }
     $sp = 'печать: служба не найдена'
     try { $s = Get-Service Spooler -ErrorAction Stop; $sp = 'служба печати: ' + $s.Status } catch {}
     $ui.TbTools.Text = $wg + '; ' + $sp
     if (-not $script:IsAdmin) {
-        $ui.TbBanner.Text = 'Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.'
+        $ui.TbBanner.Text = (T 'Программа запущена без прав администратора: проверки доступны, а многие исправления (SFC, DISM, сброс обновлений и сети) - нет. Нажмите кнопку справа.')
         $ui.BannerAdmin.Visibility = 'Visible'
     }
 }
@@ -10010,6 +10695,7 @@ function Set-ChecksCollapsed([bool]$on) {
 }
 $script:UI.BtnChecksToggle.Add_Click({ Set-ChecksCollapsed (-not $script:ChecksCollapsed) })
 $script:UI.BtnChecksClose.Add_Click({ $script:UI.ProChecksCard.Visibility = 'Collapsed' })
+$script:UI.BtnSimpleResultsHide.Add_Click({ $script:UI.SimpleResults.Visibility = 'Collapsed' })
 $script:dtChecks.Add_RowChanged({ if (-not $script:ChecksCollapsed) { try { Set-ChecksCollapsed $false } catch {} } })
 function Start-QuickDiag {
     $script:dtChecks.Rows.Clear()
@@ -10027,6 +10713,7 @@ function Start-QuickDiag {
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
         $sc = Update-Score
         try { Add-RecentAction (T 'Проверка системы завершена') $(if ($bad -gt 0) { 'bad' } elseif ($warn -gt 0) { 'warn' } else { 'ok' }) } catch {}
+        if ($script:FixSummary) { $script:FixBefore = $null; try { Show-FixSummary } catch { Append-Log ('Итог: ' + $_.Exception.Message) }; return }
         if (Show-FixResult) { return }
         if ($script:Mode -eq 'simple') { Hide-Verdict; return }
         if ($bad -gt 0) { Show-Verdict 'bad' ('Оценка ' + $sc + ' из 100. Найдено проблем: ' + $bad + ', замечаний: ' + $warn + '. Смотрите красные и оранжевые пункты в списке «Результаты проверки».') '' }
@@ -10087,6 +10774,7 @@ function Get-WizardSteps($acts) {
     $steps = @()
     foreach ($a in $acts) {
         $steps += ,(S-Ps ("Emit '--- " + ([string]$a.Title -replace "'", "''") + "'"))
+        if ($a.Desc) { $steps += ,(S-Ps ("Emit 'Зачем: " + ([string]$a.Desc -replace "'", "''") + "'")) }
         foreach ($st in @($a.Steps)) { $steps += ,$st }
     }
     $steps += ,(S-Ps "Emit '--- Проверяю, стало ли лучше...'")
@@ -10542,7 +11230,10 @@ function Fill-WingetGrid([string]$text, $dt, [string]$mode) {
         [void]$dt.Rows.Add($r)
         $count++
     }
-    if ($count -eq 0) { Show-Verdict 'warn' 'Список пуст или не удалось разобрать вывод winget. Смотрите журнал ниже.' '' }
+    if ($count -eq 0) {
+        if ($mode -eq 'upgrade') { Show-Verdict 'ok' 'Доступных обновлений нет — все программы актуальны.' '' }
+        else { Show-Verdict 'warn' 'Список пуст или не удалось разобрать вывод winget. Смотрите журнал ниже.' '' }
+    }
     else { Show-Verdict 'ok' ('Найдено: ' + $count + '. Отметьте нужные галочкой.') '' }
 }
 function Build-InstallStep([string]$id, [string]$source) {
@@ -10862,7 +11553,21 @@ $script:Panels = @{
     Overview = $script:UI.P_Overview; Tools = $script:UI.P_Tools; Log = $script:UI.P_Log
 }
 $script:Loaded = @{}
+$script:PrevNav = 'Overview'
+function Switch-LogPage {
+    $cur = $null; try { $cur = [string]$script:UI.Nav.SelectedItem.Tag } catch {}
+    if ($cur -eq 'Log') { $back = [string]$script:PrevNav; if (-not $back -or $back -eq 'Log') { $back = 'Overview' }; Set-NavTo $back } else { Set-NavTo 'Log' }
+}
+$script:UI.Nav.Add_PreviewMouseLeftButtonDown({
+    param($s, $e)
+    try {
+        $it = [System.Windows.Controls.ItemsControl]::ContainerFromElement($s, $e.OriginalSource)
+        if ($it -and $it.IsSelected -and [string]$it.Tag -eq 'Log') { $e.Handled = $true; Switch-LogPage }
+    } catch {}
+})
 $script:UI.Nav.Add_SelectionChanged({
+    param($s, $e)
+    try { foreach ($r in $e.RemovedItems) { if ([string]$r.Tag -and [string]$r.Tag -ne 'Log') { $script:PrevNav = [string]$r.Tag } } } catch {}
     $sel = $script:UI.Nav.SelectedItem
     if ($null -eq $sel) { return }
     $tag = [string]$sel.Tag
@@ -10870,6 +11575,7 @@ $script:UI.Nav.Add_SelectionChanged({
     foreach ($k in @($script:Panels.Keys)) {
         if ($k -eq $tag) { $script:Panels[$k].Visibility = 'Visible' } else { $script:Panels[$k].Visibility = 'Collapsed' }
     }
+    try { Update-Greeting } catch {}
     if (-not $script:Loaded.ContainsKey($tag)) {
         $script:Loaded[$tag] = $true
         try {
@@ -10904,6 +11610,7 @@ $script:ChecksClick = [System.Windows.RoutedEventHandler]{
 }
 $script:UI.LbChecks.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
 $script:UI.LbChecksSimple.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
+$script:UI.IcProblems.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, $script:ChecksClick)
 Mark-Boot '63'
 $script:Mode = 'simple'
 function Set-AppMode([string]$mode) {
@@ -10933,17 +11640,12 @@ function Set-AppMode([string]$mode) {
 }
 function Update-ModeCard {
     $ui = $script:UI
-    if ($script:Mode -eq 'pro') {
-        $ui.TbLogoSub.Text = 'ENGINE  ' + [char]0x2022 + '  PRO'
-        $ui.TbModeTitle.Text = (T 'Простой режим')
-        $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.')
-        $ui.BtnMode.Content = (T 'Перейти') + ' ' + [char]0x2192
-    } else {
-        $ui.TbLogoSub.Text = 'ENGINE'
-        $ui.TbModeTitle.Text = 'Supernova Pro'
-        $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы')
-        $ui.BtnMode.Content = (T 'Подробнее') + ' ' + [char]0x2192
-    }
+    $pro = ($script:Mode -eq 'pro')
+    if ($pro) { $ui.TbLogoSub.Text = 'ENGINE  ' + [char]0x2022 + '  PRO'; $ui.TbModeName.Text = (T 'Все инструменты и расширенная защита системы') }
+    else { $ui.TbLogoSub.Text = 'ENGINE'; $ui.TbModeName.Text = (T 'Большие кнопки и только безопасные действия.') }
+    $ui.BtnMode.Style = $script:Window.FindResource($(if ($pro) { 'BtnGreen' } else { 'BtnGhost' }))
+    $ui.BtnModeSimple.Style = $script:Window.FindResource($(if ($pro) { 'BtnGhost' } else { 'BtnGreen' }))
+    foreach ($b in $ui.BtnMode, $ui.BtnModeSimple) { $b.Margin = '0,0,3,0'; $b.Padding = '4,8'; $b.HorizontalContentAlignment = 'Center' }
 }
 function Switch-ModeTimed([string]$mode) {
     Set-AppMode $mode
@@ -10955,7 +11657,8 @@ function Switch-ModeTimed([string]$mode) {
 }
 function Switch-ToPro { Switch-ModeTimed 'pro' }
 function Switch-ToSimple { Switch-ModeTimed 'simple' }
-$script:UI.BtnMode.Add_Click({ if ($script:Mode -eq 'simple') { Switch-ToPro } else { Switch-ToSimple } })
+$script:UI.BtnMode.Add_Click({ if ($script:Mode -ne 'pro') { Switch-ToPro } })
+$script:UI.BtnModeSimple.Add_Click({ if ($script:Mode -ne 'simple') { Switch-ToSimple } })
 function Get-ActionSteps([string[]]$ids) {
     $all = @()
     foreach ($id in $ids) {
@@ -11033,36 +11736,61 @@ function New-Tb([string]$text, [double]$size = 13, [string]$color = '#E6EFEA', [
 function New-DarkWindow([string]$title, [int]$w, [int]$h) {
     $win = New-Object System.Windows.Window
     $win.Title = $script:AppTitle + ': ' + $title
-    $win.Width = $w; $win.Height = $h
+    $win.Width = $w + 24; $win.Height = $h + 16
     if ($script:Window -and $script:Window.IsVisible) { $win.WindowStartupLocation = 'CenterOwner'; $win.Owner = $script:Window } else { $win.WindowStartupLocation = 'CenterScreen' }
     $win.Background = Br '#040A09'; $win.Foreground = Br '#E6EFEA'
     $win.Add_SourceInitialized({ param($s, $e) Set-DarkTitleBar $s })
     $win.FontFamily = $script:Window.FontFamily; $win.FontSize = $script:Window.FontSize
     try { $win.Icon = $script:Window.Icon } catch {}
     try { foreach ($k in @($script:Window.Resources.Keys)) { $win.Resources[$k] = $script:Window.Resources[$k] } } catch {}
-    $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {} })
+    $win.Add_Loaded({ param($s, $e) try { $c = $s.Content; if ($c -and -not ($c -is [System.Windows.Controls.Grid] -and [string]$c.Tag -eq 'swweb')) { $s.Content = $null; Set-WebBackground $s $c } } catch {}
+        try { if ($s.Content -is [System.Windows.Controls.Grid] -and [string]$s.Content.Tag -eq 'swweb' -and -not $s.Content.Uid) { $s.Content.Uid = 'cap'; Add-GlassCaption $s $s.Content } } catch {} })
     return $win
 }
+$script:BgGrids = New-Object System.Collections.ArrayList
+function Update-WindowBackgrounds {
+    foreach ($g in @($script:BgGrids)) {
+        try {
+            $neb = $null; foreach ($c in $g.Children) { $tn = $c.GetType().FullName; if ($tn -eq 'SupernovaUi.Nebula' -or $tn -eq 'SupernovaUi.WebView') { $neb = $c } }
+            if ($script:BgPlain) { if ($neb) { $neb.Visibility = 'Collapsed' } }
+            elseif ($neb) { $neb.Visibility = 'Visible' }
+            elseif ('SupernovaUi.Nebula' -as [type]) {
+                $au = New-Object SupernovaUi.Nebula
+                $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
+                if ($au.Light) { $au.Opacity = 0.9 } else { $au.Opacity = 1.0 }
+                $g.Children.Insert([math]::Min(1, $g.Children.Count), $au)
+            }
+        } catch {}
+    }
+}
 function Set-WebBackground($win, $content) {
+    if ($content -is [System.Windows.FrameworkElement] -and [string]$content.Tag -ne 'noglass') {
+        try {
+            $card = New-Object System.Windows.Controls.Border; $card.Margin = '12,4,12,12'; $card.CornerRadius = '20'; $card.BorderThickness = '1'; $card.Padding = '4'
+            $card.Background = $script:Window.FindResource('GlassBg'); $card.BorderBrush = $script:Window.FindResource('GlassBorder')
+            $card.Child = $content; $content = $card
+        } catch {}
+    }
     $g = New-Object System.Windows.Controls.Grid; $g.ClipToBounds = $true; $g.Tag = 'swweb'
+    [void]$script:BgGrids.Add($g); $win.Add_Closed({ param($s, $e) try { [void]$script:BgGrids.Remove($s.Content) } catch {} })
     try {
         $bg = New-Object System.Windows.Shapes.Rectangle; $bg.IsHitTestVisible = $false
         $lg = New-Object System.Windows.Media.LinearGradientBrush; $lg.StartPoint = '0,0'; $lg.EndPoint = '1,1'
         foreach ($st in @(@('#071311', 0), @('#040A09', 0.55), @('#030706', 1))) { $lg.GradientStops.Add((New-Object System.Windows.Media.GradientStop((Br $st[0]).Color, $st[1]))) }
         $bg.Fill = $lg; [void]$g.Children.Add($bg)
     } catch {}
-    if ('SupernovaUi.Nebula' -as [type]) {
+    if (-not $script:BgPlain -and ('SupernovaUi.Nebula' -as [type])) {
         try {
             $au = New-Object SupernovaUi.Nebula
             $au.Light = ($script:Theme -eq 'light'); $au.Animate = ($script:AnimOn -ne $false)
-            if ($au.Light) { $au.Opacity = 0.5 } else { $au.Opacity = 1.0 }
+            if ($au.Light) { $au.Opacity = 0.9 } else { $au.Opacity = 1.0 }
             [void]$g.Children.Add($au)
             [void]$g.Children.Add($content)
             $win.Content = $g
             return
         } catch {}
     }
-    if ($script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
+    if (-not $script:BgPlain -and $script:AnimOn -ne $false -and ('SupernovaUi.WebView' -as [type])) {
         try {
             $v = New-Object SupernovaUi.WebView
             $v.AmbientCount = 34; $v.LinkDistance = 120
@@ -11138,6 +11866,7 @@ function Start-FixAll {
     $list = ($acts | ForEach-Object { '- ' + $_.Title }) -join "`r`n"
     $script:FixAllReboot = $needReboot
     $script:FixBefore = @(Get-FixableProblems)
+    $script:FixSummary = @{ Score = $script:LastScore; Problems = @(Get-CheckProblems); Free = (Get-FreeBytesC); Boot = (Get-BootSeconds); At = (Get-Date) }
     $started = (Start-WorkJob -Title 'Исправить всё' -Steps @(Get-ActionSteps $ids) -NeedAdmin $admin -Risk 'medium' -Warn ('По очереди будут выполнены исправления (' + $acts.Count + '):' + "`r`n" + $list) -SkipVerdict $true -OnDone {
         param($t, $x)
         $msg = 'Исправления выполнены. Сейчас Supernova проверит компьютер ещё раз.'
@@ -11145,7 +11874,100 @@ function Start-FixAll {
         Set-Status $msg
         Start-QuickDiag
     })
-    if (-not $started) { $script:FixBefore = $null }
+    if (-not $started) { $script:FixBefore = $null; $script:FixSummary = $null }
+}
+function Get-FreeBytesC {
+    try { $d = New-Object System.IO.DriveInfo ($env:SystemDrive.Substring(0, 1)); return [double]$d.AvailableFreeSpace } catch { return -1.0 }
+}
+function Get-BootSeconds {
+    try {
+        $e = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction Stop
+        $x = [xml]$e.ToXml()
+        foreach ($d in $x.Event.EventData.Data) { if ($d.Name -eq 'BootTime') { return [math]::Round([double]$d.'#text' / 1000.0) } }
+    } catch {}
+    return -1
+}
+function Format-Gb([double]$b) { return ('{0:0.0}' -f ($b / 1GB)) + ' ' + (T 'ГБ') }
+function Show-FixSummary {
+    $s = $script:FixSummary; $script:FixSummary = $null
+    if (-not $s) { return }
+    $now = @(Get-CheckProblems)
+    $fixed = @($s.Problems | Where-Object { $now -notcontains $_ })
+    $left = @($s.Problems | Where-Object { $now -contains $_ })
+    $free = Get-FreeBytesC
+    $score = $script:LastScore
+    if ($s.Boot -gt 0) { try { Set-CfgValue 'BootBefore' $s.Boot } catch {} }
+    $rep = New-Object System.Collections.ArrayList
+    [void]$rep.Add('Supernova ' + $script:AppVersion + ' · ' + (T 'Итог исправлений') + ' · ' + (Get-Date).ToString('yyyy-MM-dd HH:mm'))
+    $win = New-DarkWindow (T 'Итог') 560 560
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '22,14,22,14'
+    [void]$sp.Children.Add((New-Tb (T 'Итог исправлений') 22 '#E6EFEA' $true))
+    $sub = New-Tb (T 'Что было, что исправлено и что осталось.') 13 '#8C9A93'; $sub.Margin = '0,4,0,14'; [void]$sp.Children.Add($sub)
+    $g = New-Object System.Windows.Controls.Primitives.UniformGrid; $g.Columns = 2; $g.Margin = '0,0,0,12'
+    $tile = {
+        param($cap, $big, $small, $good)
+        $b = New-Object System.Windows.Controls.Border; $b.CornerRadius = '14'; $b.Padding = '14,10'; $b.Margin = '0,0,8,8'; $b.BorderThickness = '1'
+        try { $b.Background = $script:Window.FindResource('GlassBg'); $b.BorderBrush = $script:Window.FindResource('GlassBorder') } catch {}
+        $p = New-Object System.Windows.Controls.StackPanel
+        [void]$p.Children.Add((New-Tb $cap 12 '#8C9A93'))
+        $t = New-Tb $big 20 $(if ($good) { '#3DDC84' } else { '#E6EFEA' }) $true; $t.Margin = '0,2,0,0'; [void]$p.Children.Add($t)
+        if ($small) { [void]$p.Children.Add((New-Tb $small 12 '#8C9A93')) }
+        $b.Child = $p; return $b
+    }
+    $sb = [int]$s.Score; $sa = [int]$score
+    [void]$g.Children.Add((& $tile (T 'Оценка компьютера') ([string]$sb + ' → ' + [string]$sa) ((T 'из 100')) ($sa -gt $sb)))
+    [void]$rep.Add((T 'Оценка компьютера') + ': ' + $sb + ' → ' + $sa)
+    if ($s.Free -ge 0 -and $free -ge 0) {
+        $gain = $free - $s.Free
+        $small = $(if ($gain -ge 50MB) { (T 'освободилось') + ' ' + (Format-Gb $gain) } else { (T 'свободно сейчас') })
+        [void]$g.Children.Add((& $tile ((T 'Свободно на диске') + ' ' + $env:SystemDrive) (Format-Gb $free) $small ($gain -ge 50MB)))
+        [void]$rep.Add((T 'Свободно на диске') + ' ' + $env:SystemDrive + ': ' + (Format-Gb $s.Free) + ' → ' + (Format-Gb $free))
+    }
+    [void]$sp.Children.Add($g)
+    if ($s.Boot -gt 0) {
+        $bt = New-Tb ((T 'Запуск Windows сейчас занимает') + ' ' + $s.Boot + ' ' + (T 'с. После перезагрузки Supernova покажет, стал ли он быстрее.')) 12.5 '#8C9A93'; $bt.Margin = '0,0,0,12'
+        [void]$sp.Children.Add($bt); [void]$rep.Add((T 'Запуск Windows') + ': ' + $s.Boot + ' ' + (T 'с'))
+    }
+    $sec = {
+        param($title, $items, $mark, $color)
+        if (-not $items.Count) { return }
+        $h = New-Tb $title 15 '#E6EFEA' $true; $h.Margin = '0,6,0,6'; [void]$sp.Children.Add($h)
+        [void]$rep.Add(''); [void]$rep.Add($title)
+        foreach ($it in $items) {
+            $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,4'
+            $m = New-Tb $mark 14 $color $true; $m.Width = 22; [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [void]$row.Children.Add($m)
+            [void]$row.Children.Add((New-Tb (T $it) 13.5 '#E6EFEA')); [void]$sp.Children.Add($row)
+            [void]$rep.Add($mark + ' ' + (T $it))
+        }
+    }
+    & $sec ((T 'Исправлено') + ' (' + $fixed.Count + ')') $fixed '✓' '#3DDC84'
+    & $sec ((T 'Осталось') + ' (' + $left.Count + ')') $left '!' '#F5A524'
+    if (-not $fixed.Count -and -not $left.Count) { [void]$sp.Children.Add((New-Tb (T 'Замечаний не было.') 13.5 '#E6EFEA')) }
+    $adv = $(if ($left.Count) { T 'Что делать дальше: перезагрузите компьютер и проверьте ещё раз. Если не помогло, откройте «Что-то не работает» или отправьте этот отчёт мастеру.' } else { T 'Всё, что Supernova умеет исправлять сама, исправлено. Перезагрузите компьютер, чтобы изменения вступили в силу.' })
+    $at = New-Tb $adv 13 '#B9C7C0'; $at.Margin = '0,12,0,0'; [void]$sp.Children.Add($at); [void]$rep.Add(''); [void]$rep.Add($adv)
+    $btns = New-Object System.Windows.Controls.StackPanel; $btns.Orientation = 'Horizontal'; $btns.HorizontalAlignment = 'Right'; $btns.Margin = '0,16,0,0'
+    $bSave = New-DlgButton (T 'Сохранить отчёт'); $bClose = New-DlgButton (T 'Закрыть') 'BtnGreen'
+    $bSave.Tag = ($rep -join "`r`n")
+    $bSave.Add_Click({
+        try {
+            $f = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Supernova_итог_' + (Get-Date).ToString('yyyy-MM-dd_HH-mm') + '.txt')
+            [System.IO.File]::WriteAllText($f, [string]$this.Tag, (New-Object System.Text.UTF8Encoding $true))
+            $this.Content = (T 'Сохранено на рабочий стол'); $this.IsEnabled = $false
+        } catch { Show-Msg ((T 'Ошибка:') + ' ' + $_.Exception.Message) '' 'Warning' }
+    })
+    $bClose.Add_Click({ try { [System.Windows.Window]::GetWindow($this).Close() } catch {} })
+    [void]$btns.Children.Add($bSave); [void]$btns.Children.Add($bClose); [void]$sp.Children.Add($btns)
+    $sv = New-Object System.Windows.Controls.ScrollViewer; $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Content = $sp
+    $win.Content = $sv
+    try { Add-RecentAction ((T 'Исправлено') + ' ' + $fixed.Count + ' ' + (T 'из') + ' ' + $s.Problems.Count) $(if ($left.Count) { 'warn' } else { 'ok' }) } catch {}
+    if ($script:ShotNoModal) { $script:ShotWin = $win; $win.Show() } else { [void]$win.ShowDialog() }
+}
+function Test-BootImproved {
+    $c = Get-Cfg; $before = 0; try { $before = [int]$c['BootBefore'] } catch {}
+    if ($before -le 0) { return }
+    $now = Get-BootSeconds; if ($now -le 0 -or $now -eq $before) { return }
+    Set-CfgValue 'BootBefore' 0
+    if ($now -lt $before) { Add-RecentAction ((T 'Windows запускается быстрее:') + ' ' + $before + ' → ' + $now + ' ' + (T 'с')) 'ok'; Append-Log ('Запуск Windows стал быстрее: было ' + $before + ' с, стало ' + $now + ' с.') }
 }
 $script:UI.BtnFixAll.Add_Click({ Start-FixAll })
 function Get-ApprovedOn([string]$key, [string]$name) {
@@ -11216,8 +12038,28 @@ function Set-StartupFromCheck($cb) {
         [void](Show-SwDialog $owner ('Не удалось изменить: ' + $_.Exception.Message) $script:AppTitle 'OK' 'Warning')
     }
 }
+function Get-StartupSlowdown {
+    $m = @{}
+    try {
+        foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 101; StartTime = (Get-Date).AddDays(-60) } -MaxEvents 300 -ErrorAction Stop)) {
+            $nm = ''; $deg = 0
+            try { foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { if ($x.Name -eq 'Name') { $nm = [string]$x.'#text' }; if ($x.Name -eq 'DegradationTime') { $deg = [int]('0' + [string]$x.'#text') } } } catch {}
+            $k = [System.IO.Path]::GetFileNameWithoutExtension($nm).ToLowerInvariant()
+            if ($k -and (-not $m.ContainsKey($k) -or $m[$k] -lt $deg)) { $m[$k] = $deg }
+        }
+    } catch {}
+    return $m
+}
+function Get-StartupExeKey([string]$cmd) {
+    $c = [System.Net.WebUtility]::HtmlDecode($cmd).Trim()
+    if ($c -match '^"([^"]+)"') { $c = $Matches[1] } elseif ($c -match '^(\S+\.(exe|lnk))') { $c = $Matches[1] } else { $c = ($c -split '\s')[0] }
+    try { return [System.IO.Path]::GetFileNameWithoutExtension($c).ToLowerInvariant() } catch { return '' }
+}
 function Show-StartupManager {
     $entries = @(Get-StartupEntries)
+    $slow = @{}; try { $slow = Get-StartupSlowdown } catch {}
+    $bootS = -1; try { $bootS = Get-BootSeconds } catch {}
+    foreach ($e in $entries) { $e.Slow = 0; $k = Get-StartupExeKey ([string]$e.Command); if (-not $k) { $k = [System.IO.Path]::GetFileNameWithoutExtension([string]$e.Name).ToLowerInvariant() }; if ($k -and $slow.ContainsKey($k)) { $e.Slow = [int]$slow[$k] } }
     $win = New-DarkWindow 'автозагрузка' 820 640
     $dock = New-Object System.Windows.Controls.DockPanel
     $dock.Margin = '20'
@@ -11225,8 +12067,14 @@ function Show-StartupManager {
     [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb 'Что запускается вместе с Windows' 20 '#E6EFEA' $true))
     $sub = New-Tb ('Найдено программ: ' + $entries.Count + '. Снимите галочку, чтобы программа не запускалась сама. Программа не удаляется, галочку можно вернуть в любой момент. Изменения заработают после перезагрузки.') 13 '#8C9A93'
-    $sub.Margin = '0,4,0,12'
+    $sub.Margin = '0,4,0,6'
     [void]$head.Children.Add($sub)
+    $bt = if ($bootS -gt 0) { (T 'Windows сейчас загружается за') + ' ' + $bootS + ' ' + (T 'с.') + ' ' } else { '' }
+    if ($slow.Count) { $bt += T 'Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.' }
+    elseif (-not $script:IsAdmin) { $bt += T 'Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.' }
+    else { $bt += T 'Windows не замечала программ, которые заметно замедляют включение.' }
+    $btTb = New-Tb $bt 12 '#9FB3AC'; $btTb.TextWrapping = 'Wrap'; $btTb.Margin = '0,0,0,12'
+    [void]$head.Children.Add($btTb)
     [void]$dock.Children.Add($head)
     $bottom = New-Object System.Windows.Controls.StackPanel
     $bottom.Orientation = 'Horizontal'; $bottom.HorizontalAlignment = 'Right'; $bottom.Margin = '0,12,0,0'
@@ -11239,7 +12087,7 @@ function Show-StartupManager {
     $sv.VerticalScrollBarVisibility = 'Auto'
     $sp = New-Object System.Windows.Controls.StackPanel
     $order = @{ 'можно отключить' = 0; 'по желанию' = 1; 'лучше оставить' = 2 }
-    $rows = @($entries | ForEach-Object { $h = Get-StartupHint $_.Name $_.Command; @{ E = $_; H = $h; O = $order[$h[0]] } } | Sort-Object { $_.O }, { $_.E.Name })
+    $rows = @($entries | ForEach-Object { $h = Get-StartupHint $_.Name $_.Command; @{ E = $_; H = $h; O = $order[$h[0]] } } | Sort-Object { -[int]$_.E.Slow }, { $_.O }, { $_.E.Name })
     if ($rows.Count -eq 0) { [void]$sp.Children.Add((New-Tb 'В автозагрузке ничего нет.' 14 '#8C9A93')) }
     foreach ($r in $rows) {
         $e = $r.E; $h = $r.H
@@ -11268,6 +12116,7 @@ function Show-StartupManager {
         [void]$right.Children.Add((New-Tb $h[0] 13 $h[1] $true))
         $whereTb = New-Tb ([string]$e.Where) 11 '#6E7C75'
         [void]$right.Children.Add($whereTb)
+        if ($e.Slow -ge 500) { [void]$right.Children.Add((New-Tb ((T 'замедляет включение на') + ' ' + [math]::Round($e.Slow / 1000, 1) + ' ' + (T 'с')) 11 '#F5A524' $true)) }
         $right.ToolTip = $h[2]
         [System.Windows.Controls.Grid]::SetColumn($right, 2); [void]$g.Children.Add($right)
         $bd.Child = $g
@@ -11299,8 +12148,14 @@ function Show-CleanDialog($items) {
     [System.Windows.Controls.DockPanel]::SetDock($head, 'Top')
     [void]$head.Children.Add((New-Tb 'Что удалить?' 20 '#E6EFEA' $true))
     $sub = New-Tb 'Отмечено то, что точно безопасно удалить. Личные файлы, документы и пароли браузеров не затрагиваются.' 13 '#8C9A93'
-    $sub.Margin = '0,4,0,12'
+    $sub.Margin = '0,4,0,6'
     [void]$head.Children.Add($sub)
+    $bt = if ($bootS -gt 0) { (T 'Windows сейчас загружается за') + ' ' + $bootS + ' ' + (T 'с.') + ' ' } else { '' }
+    if ($slow.Count) { $bt += T 'Программы, которые заметно замедляют включение, стоят первыми, рядом написано на сколько секунд.' }
+    elseif (-not $script:IsAdmin) { $bt += T 'Насколько каждая программа замедляет включение, Windows показывает только с правами администратора.' }
+    else { $bt += T 'Windows не замечала программ, которые заметно замедляют включение.' }
+    $btTb = New-Tb $bt 12 '#9FB3AC'; $btTb.TextWrapping = 'Wrap'; $btTb.Margin = '0,0,0,12'
+    [void]$head.Children.Add($btTb)
     [void]$dock.Children.Add($head)
     $bottom = New-Object System.Windows.Controls.DockPanel
     $bottom.Margin = '0,12,0,0'
@@ -11859,7 +12714,7 @@ function Show-RegKey([string]$path) {
     } catch { $r.St.Text = (T 'Ошибка чтения:') + ' ' + $_.Exception.Message }
 }
 function Backup-RegKey([string]$path) {
-    $dir = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'
+    $dir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'
     [void](New-Item -ItemType Directory -Path $dir -Force)
     $safe = ($path -replace '[\\/:*?"<>|]', '_') -replace '_+', '_'
     if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80) }
@@ -11973,12 +12828,12 @@ function Show-RegEditor {
         try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Applets\Regedit' -Name LastKey -Value ('Компьютер\' + (ConvertTo-RegExePath $script:Reg.Path)) -ErrorAction SilentlyContinue } catch {}
         try { Start-Process regedit.exe } catch { Show-Msg ((T 'Не удалось открыть regedit:') + ' ' + $_.Exception.Message) '' 'Warning' }
     })
-    $bBk.Add_Click({ $d = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
+    $bBk.Add_Click({ $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Path $d -Force); Start-Process explorer.exe $d })
     $win.Add_ContentRendered({ Show-RegKey 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' })
     [void]$win.ShowDialog()
 }
 Mark-Boot '64'
-$script:LangOrig = New-Object System.Collections.Hashtable
+$script:LangOrig = @{}
 function Get-LangReverse([string]$lang) {
     $rev = New-Object 'System.Collections.Generic.Dictionary[string,string]'
     if ($lang -eq 'ru') { return $rev }
@@ -12026,6 +12881,11 @@ function Set-UiTextsLang([string]$from, [string]$to) {
         }
     }
 }
+$script:A11yNames = @{ BtnGearTop = 'Настройки'; TbToolSearch = 'Поиск инструментов'; TbNetIps = 'Компьютеры'; CbNetGroup = 'Обслужить'; TbNetUser = 'Логин'; PbNetPass = 'Пароль'; TbNetApps = 'Установить программы'; TbNetStudents = 'Учётные записи учеников'; TbNetPrinters = 'Принтеры'; TbNetPar = 'Обслуживать одновременно'; TbNetMsg = 'Сообщение на экран'; CbNetDay = 'День недели'; TbNetTime = 'Время'; TbErrPaste = 'Текст ошибки'; CmbErrGroup = 'Группа'; CmbRGroup = 'Группа'; TbRFilter = 'Поиск'; TbFixFilter = 'Поиск'; CmbScope = 'Для кого'; CmbCat = 'Каталог'; CmbDrivers = 'Драйверы' }
+function Set-A11yNames {
+    foreach ($k in $script:A11yNames.Keys) { $el = $script:UI[$k]; if ($el) { [System.Windows.Automation.AutomationProperties]::SetName($el, (T $script:A11yNames[$k])) } }
+}
+try { Set-A11yNames } catch {}
 function Set-AppLang([string]$lang) {
     if ($lang -eq $script:Lang) { return }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -12038,15 +12898,16 @@ function Set-AppLang([string]$lang) {
     }
     try { Set-UiTextsLang $from $lang } catch { Append-Log ('Смена языка: ' + $_.Exception.Message) }
     try { Set-ActionsLang } catch {}
-    try { $script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + '  ' + [char]0x2022 + '  Windows 10/11' } catch {}
+    try { $script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + $(if ($script:Portable) { ' Portable' } else { '' }) + '  ' + [char]0x2022 + '  Windows 10/11' } catch {}
     try { Update-ModeCard } catch {}
+    try { Set-A11yNames } catch {}
     $script:SearchIdx = $null
     try { Update-Overview } catch {}
     try { if ($script:FixReady) { Build-FixList } } catch {}
     foreach ($p in @(@('BtnLangRu', 'ru'), @('BtnLangKk', 'kk'), @('BtnLangEn', 'en'))) {
         $b = $script:UI[$p[0]]
         if ($p[1] -eq $lang) { $b.Foreground = Br '#3DDC84'; $b.BorderBrush = Br '#3DDC84'; $b.FontWeight = 'Bold' }
-        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.ClearValue([System.Windows.Controls.Control]::FontWeightProperty) }
+        else { $b.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $b.ClearValue([System.Windows.Controls.Control]::BorderBrushProperty); $b.FontWeight = 'SemiBold' }
     }
     try { Write-SpeedLog ('смена языка ' + $from + ' -> ' + $lang + ': ' + $sw.ElapsedMilliseconds + ' мс') } catch {}
 }
@@ -12363,7 +13224,16 @@ function Test-TrayOn { try { return [bool](Get-ItemProperty -Path 'HKCU:\Softwar
 function Test-WeeklyOn { try { return [bool](Get-ScheduledTask -TaskName 'Supernova weekly check' -ErrorAction Stop) } catch { return $false } }
 function Set-SetOption([string]$key, $val) {
     switch ($key) {
-        'Theme' { Set-CfgValue 'Theme' $val; Show-SetRestart }
+        'Theme' {
+            $prevTh = [string](Get-Cfg)['Theme']; if (-not $prevTh) { $prevTh = 'dark' }
+            if ($prevTh -eq [string]$val) { return }
+            Set-CfgValue 'Theme' $val
+            if ($script:Job -and -not $script:Job.Done) { Show-SetRestart; return }
+            if ($script:SetW) { try { $script:SetW.Win.Close() } catch {} }
+            Restart-Self 'settings'
+        }
+        'Icons' { Set-CfgValue 'Icons' $val; try { Set-IconStyle ([string]$val -eq 'plain') } catch {} }
+        'Bg' { Set-CfgValue 'Bg' $val; $script:Bg = [string]$val; $script:BgPlain = $script:HighContrast -or $val -eq 'plain'; try { Show-Nebula } catch {} }
         'BigFont' { Set-CfgValue 'BigFont' $val; Show-SetRestart }
         'Anim' { Set-CfgValue 'Anim' $val; Show-SetRestart }
         'Voice' { Set-CfgValue 'Voice' $val; $script:Voice = [bool]$val }
@@ -12387,8 +13257,8 @@ function Invoke-SetButton([string]$tag) {
         'whatsnew' { Show-SwDialog $null ('Supernova ' + $script:AppVersion + "`r`n`r`n" + (Get-WhatsNewText '')) (T 'Что нового') 'OK' 'Information' | Out-Null }
         'undo' { if ($s) { $s.Win.Close() }; try { Invoke-FixAction 'undo-today' } catch {} }
         'logs' { try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $script:LogDir + '"') } catch {} }
-        'regbak' { $d = Join-Path $env:LOCALAPPDATA 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
-        'cfgdir' { $d = Join-Path $env:LOCALAPPDATA 'Supernova'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'regbak' { $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\reg-backup'; [void](New-Item -ItemType Directory -Force -Path $d); try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
+        'cfgdir' { $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova'; try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $d + '"') } catch {} }
         'reset' {
             if ((Show-SwDialog $null (T 'Сбросить все настройки Supernova (тема, уведомления, Telegram, сеть)? Программа перезапустится.') (T 'Сброс настроек') 'YesNo' 'Warning') -ne 'Yes') { return }
             try { Remove-Item -LiteralPath $script:CfgPath -Force -ErrorAction Stop } catch {}
@@ -12408,11 +13278,15 @@ function Build-SetSection([string]$id) {
     $c = Get-Cfg
     switch ($id) {
         'general' {
-            [void]$sp.Children.Add((New-SetRow 'Тема' '' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая')) $(if ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            [void]$sp.Children.Add((New-SetRow 'Тема' 'меняется сразу, Supernova перезапустится за пару секунд' (New-SetChoice 'Theme' @(@('dark', 'Тёмная'), @('light', 'Светлая'), @('system', 'Как в Windows')) $(if ([string](Get-Cfg)['Theme'] -eq 'system') { 'system' } elseif ($script:Theme -eq 'light') { 'light' } else { 'dark' }))))
+            $bgOpts = @(@('nebula', 'Туманность'), @('plain', 'Строгий'))
+            $bgCur = $script:Bg; if ($bgCur -ne 'plain') { $bgCur = 'nebula' }
+            [void]$sp.Children.Add((New-SetRow 'Фон' 'живая туманность или строгий неподвижный фон' (New-SetChoice 'Bg' $bgOpts $bgCur)))
+            [void]$sp.Children.Add((New-SetRow 'Значки' 'цветные по смыслу или обычные, одного цвета' (New-SetChoice 'Icons' @(@('color', 'Цветные'), @('plain', 'Обычные')) $(if ($script:IconsPlain) { 'plain' } else { 'color' }))))
             [void]$sp.Children.Add((New-SetRow 'Крупный шрифт' 'для тех, кому мелко' (New-SetCheck 'BigFont' ([bool]$c['BigFont']))))
             [void]$sp.Children.Add((New-SetRow 'Анимация «паутина»' 'журнал и окна-вопросы с живым фоном' (New-SetCheck 'Anim' ($c['Anim'] -ne $false))))
             [void]$sp.Children.Add((New-SetRow 'Озвучивать результаты' 'Supernova прочитает итог вслух' (New-SetCheck 'Voice' ([bool]$c['Voice']))))
-            $sm = [string]$c['StartMode']; if (-not $sm) { $sm = 'simple' }
+            $sm = [string]$c['StartMode']; if (-not $sm) { $sm = 'last' }
             [void]$sp.Children.Add((New-SetRow 'При запуске открывать' 'простой режим, Pro или как в прошлый раз' (New-SetChoice 'StartMode' @(@('simple', 'Простой'), @('pro', 'Pro'), @('last', 'Как в прошлый раз')) $sm)))
             $n = New-Tb (T 'Язык меняется кнопками RU / KZ / EN внизу меню.') 12 '#7F9A8B'; $n.Margin = '0,12,0,0'; [void]$sp.Children.Add($n)
         }
@@ -12469,7 +13343,7 @@ function Select-SetSection([string]$id) {
 }
 function New-SettingsWindow([string]$section = 'general') {
     $win = New-DarkWindow (T 'настройки') 960 680
-    $g = New-Object System.Windows.Controls.Grid
+    $g = New-Object System.Windows.Controls.Grid; $g.Tag = 'noglass'
     $c0 = New-Object System.Windows.Controls.ColumnDefinition; $c0.Width = '244'; $c1 = New-Object System.Windows.Controls.ColumnDefinition
     [void]$g.ColumnDefinitions.Add($c0); [void]$g.ColumnDefinitions.Add($c1)
     $nb = New-Object System.Windows.Controls.Border; $nb.Margin = '14,14,0,14'; $nb.CornerRadius = '22'; $nb.BorderThickness = '1'
@@ -12520,15 +13394,15 @@ function Show-SettingsWindow([string]$section = 'general') {
 $script:UI.BtnGearTop.Add_Click({ try { Show-SettingsWindow 'general' } catch { Show-Msg ((T 'Ошибка:') + ' ' + $_.Exception.Message) '' 'Warning' } })
 $script:UI.BtnHelpTop.Add_Click({ try { Show-SettingsWindow 'help' } catch { Show-Msg ((T 'Ошибка:') + ' ' + $_.Exception.Message) '' 'Warning' } })
 $script:TourSteps = @(
-    @('', 'Какой режим вам удобнее?', 'Простой - большие кнопки и только безопасные действия, если вы не разбираетесь в компьютерах. Pro - все инструменты для мастера: диски, принтеры, сеть, реестр. Выбор можно поменять в любой момент кнопкой внизу меню или в настройках.'),
+    @('', 'Добро пожаловать в Supernova', 'Supernova проверяет и чинит Windows простыми кнопками. Сначала выберите режим. Простой: большие кнопки и только безопасные действия. Pro: все инструменты для мастера. Режим можно поменять в любой момент.'),
     @('BtnHeroCheck', 'Проверить компьютер', 'Главная кнопка. За минуту Supernova проверит диски, память, интернет и обновления и покажет оценку из 100. Проверка ничего не меняет.'),
-    @('BtnSimpleProblem', 'Что-то не работает', 'Выберите, что случилось: тормозит, нет интернета, не печатает. Supernova пойдёт по шагам от простого к сложному и спросит, помогло ли.'),
-    @('StatusBar', 'Журнал', 'Здесь видно, что программа делает прямо сейчас. Если что-то пошло не так, кнопка «Сообщить об ошибке» соберёт сведения для мастера.'),
-    @('BtnMode', 'Простой режим и Pro', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть, реестр, «Переезд».'),
-    @('NavNet', 'Сетевое обслуживание', 'В режиме Pro раздел «Сеть» находит компьютеры вашей сети и обслуживает их все сразу: исправление Windows, драйверы, программы, принтеры, выключение после работы. Можно поставить по расписанию и получать отчёты в Telegram.', 'pro'),
+    @('Nav', 'Главное меню', 'Слева четыре раздела: Обзор, Диагностика, Инструменты и Журнал. Если открыть Журнал и нажать на него ещё раз, вы вернётесь туда, где были.'),
+    @('OvTools', 'Быстрые действия', 'Частые дела в один клик: очистка диска, проверка сети, обновления и восстановление. Перед изменениями Supernova сохраняет копию, чтобы всё можно было вернуть.'),
+    @('SearchBox', 'Поиск', 'Не знаете, где нужная кнопка? Напишите слово, например «принтер» или «интернет». Поиск открывается и сочетанием Ctrl+K.'),
+    @('ModeCard', 'Простой режим и Pro', 'В простом режиме только большие кнопки и безопасные действия. Pro открывает все инструменты: диски, принтеры, сеть, реестр, «Переезд».'),
+    @('BtnGearTop', 'Настройки', 'Шестерёнка справа вверху открывает настройки: тема, фон, цветные или обычные значки, уведомления, обновления и безопасность.'),
     @('LangPanel', 'Язык программы', 'Здесь можно переключить язык: русский, казахский или английский. Язык меняется сразу.'),
-    @('TopIcons', 'Настройки и помощь', 'Значок «⚙» справа вверху открывает настройки: тема, уведомления, обновления и безопасность. Значок «?» рядом - помощь и ответы на частые вопросы.'),
-    @('TbAppVersionFooter', 'Версия и обновления', 'Supernova обновляется сам при запуске. Что нового в версии - в настройках, раздел «Обновления». Обучение можно пройти снова в «Помощь и FAQ».')
+    @('StatusBar', 'Что происходит сейчас', 'Внизу видно, что Supernova делает прямо сейчас. Программа обновляется сама, а обучение можно пройти снова в «Помощь и FAQ».')
 )
 function Get-TourElement([string]$name) {
     if (-not $name) { return $null }
@@ -12541,16 +13415,33 @@ function Start-Tour([bool]$NoSave = $false) {
     $w = $script:Window; $root = $w.Content
     if (-not ($root -is [System.Windows.Controls.Grid])) { return }
     $prevMode = $script:Mode
+    try { Set-NavTo 'Overview' } catch {}
     $cv = New-Object System.Windows.Controls.Canvas; $cv.Background = [System.Windows.Media.Brushes]::Transparent
     [System.Windows.Controls.Panel]::SetZIndex($cv, 1000)
     if ($root.ColumnDefinitions.Count -gt 0) { [System.Windows.Controls.Grid]::SetColumnSpan($cv, $root.ColumnDefinitions.Count) }
     if ($root.RowDefinitions.Count -gt 0) { [System.Windows.Controls.Grid]::SetRowSpan($cv, $root.RowDefinitions.Count) }
-    $dim = New-Object System.Windows.Shapes.Path; $dim.Fill = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(200, 0, 0, 0))
-    $ring = New-Object System.Windows.Controls.Border; $ring.BorderBrush = Br '#3DDC84'; $ring.BorderThickness = '2'; $ring.CornerRadius = '8'; $ring.IsHitTestVisible = $false
-    $box = New-Object System.Windows.Controls.Border; $box.Background = Br '#111513'; $box.BorderBrush = Br '#3DDC84'; $box.BorderThickness = '1'; $box.CornerRadius = '12'; $box.Padding = '18,14'; $box.Width = 380
-    $box.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 24; ShadowDepth = 0; Opacity = 0.7; Color = [System.Windows.Media.Colors]::Black }
+    $lt = ($script:Theme -eq 'light'); $cs = { param($h) $script:BC.ConvertFromString($h) }
+    $dim = New-Object System.Windows.Shapes.Path
+    $dim.Fill = New-Object System.Windows.Media.SolidColorBrush ($(if ($lt) { [System.Windows.Media.Color]::FromArgb(120, 24, 44, 38) } else { [System.Windows.Media.Color]::FromArgb(175, 2, 8, 7) }))
+    $rg = New-Object System.Windows.Media.LinearGradientBrush; $rg.StartPoint = '0,0'; $rg.EndPoint = '1,1'
+    [void]$rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString('#34F08E')), 0))
+    [void]$rg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString('#8B7CFF')), 1))
+    $ring = New-Object System.Windows.Controls.Border; $ring.BorderBrush = $rg; $ring.BorderThickness = '2'; $ring.CornerRadius = '14'; $ring.IsHitTestVisible = $false
+    $ring.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 22; ShadowDepth = 0; Opacity = 0.85; Color = [System.Windows.Media.ColorConverter]::ConvertFromString('#22E07A') }
+    $bg = New-Object System.Windows.Media.LinearGradientBrush; $bg.StartPoint = '0,0'; $bg.EndPoint = '1,1'
+    [void]$bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString($(if ($lt) { '#F5FFFFFF' } else { '#EC132A24' }))), 0))
+    [void]$bg.GradientStops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.ColorConverter]::ConvertFromString($(if ($lt) { '#E8F3FAF7' } else { '#E60A1714' }))), 1))
+    $box = New-Object System.Windows.Controls.Border; $box.Background = $bg; $box.BorderThickness = '1'; $box.CornerRadius = '18'; $box.Padding = '22,18'; $box.Width = 400
+    $box.BorderBrush = $(if ($lt) { & $cs '#FFFFFFFF' } else { $script:Window.FindResource('GlassBorder') })
+    $box.Effect = New-Object System.Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 30; ShadowDepth = 6; Opacity = $(if ($lt) { 0.25 } else { 0.6 }); Color = [System.Windows.Media.Colors]::Black }
     $bsp = New-Object System.Windows.Controls.StackPanel
-    $tStep = New-Tb '' 12 '#7F9A8B'; $tTitle = New-Tb '' 17 '#3DDC84' $true; $tTitle.Margin = '0,4,0,6'; $tText = New-Tb '' 13 '#E6EFEA'
+    $head = New-Object System.Windows.Controls.DockPanel
+    $spk = New-Object System.Windows.Shapes.Path; $spk.Data = [System.Windows.Media.Geometry]::Parse('M 50,0 L 57,43 L 100,50 L 57,57 L 50,100 L 43,57 L 0,50 L 43,43 Z'); $spk.Stretch = 'Uniform'; $spk.Width = 14; $spk.Height = 14; $spk.Fill = $rg; $spk.Margin = '0,0,8,0'; $spk.VerticalAlignment = 'Center'
+    [System.Windows.Controls.DockPanel]::SetDock($spk, 'Left')
+    $tStep = New-Tb '' 12 '#7F9A8B'; $tStep.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($tStep, 'Left')
+    $dots = New-Object System.Windows.Controls.StackPanel; $dots.Orientation = 'Horizontal'; $dots.HorizontalAlignment = 'Right'; $dots.VerticalAlignment = 'Center'
+    [void]$head.Children.Add($spk); [void]$head.Children.Add($tStep); [void]$head.Children.Add($dots)
+    $tTitle = New-Tb '' 19 '#3DDC84' $true; $tTitle.Margin = '0,10,0,6'; $tText = New-Tb '' 13.5 '#E6EFEA'; $tText.LineHeight = 20
     $btns = New-Object System.Windows.Controls.DockPanel; $btns.Margin = '0,14,0,0'
     $bSkip = New-DlgButton (T 'Пропустить'); $bSkip.Margin = '0'; [System.Windows.Controls.DockPanel]::SetDock($bSkip, 'Left')
     $bNext = New-DlgButton (T 'Далее') 'BtnGreen'; [System.Windows.Controls.DockPanel]::SetDock($bNext, 'Right')
@@ -12568,12 +13459,12 @@ function Start-Tour([bool]$NoSave = $false) {
         })
         [void]$choice.Children.Add($cb)
     }
-    [void]$bsp.Children.Add($tStep); [void]$bsp.Children.Add($tTitle); [void]$bsp.Children.Add($tText); [void]$bsp.Children.Add($choice); [void]$bsp.Children.Add($btns)
+    [void]$bsp.Children.Add($head); [void]$bsp.Children.Add($tTitle); [void]$bsp.Children.Add($tText); [void]$bsp.Children.Add($choice); [void]$bsp.Children.Add($btns)
     $box.Child = $bsp
     [void]$cv.Children.Add($dim); [void]$cv.Children.Add($ring); [void]$cv.Children.Add($box)
     [void]$root.Children.Add($cv)
     $steps = @($script:TourSteps | Where-Object { -not $_[0] -or $null -ne (Get-TourElement $_[0]) })
-    $script:Tour = @{ Canvas = $cv; Dim = $dim; Ring = $ring; Box = $box; Step = $tStep; Title = $tTitle; Text = $tText; Next = $bNext; Back = $bBack; Choice = $choice; I = 0; Steps = $steps; NoSave = $NoSave; PrevMode = $prevMode; Chosen = '' }
+    $script:Tour = @{ Canvas = $cv; Dim = $dim; Ring = $ring; Box = $box; Step = $tStep; Dots = $dots; Grad = $rg; Title = $tTitle; Text = $tText; Next = $bNext; Back = $bBack; Choice = $choice; I = 0; Steps = $steps; NoSave = $NoSave; PrevMode = $prevMode; Chosen = '' }
     $bSkip.Add_Click({ Stop-Tour })
     $bNext.Add_Click({ $t = $script:Tour; if ($t.I -ge $t.Steps.Count - 1) { Stop-Tour } else { Show-TourStep ($t.I + 1) } })
     $bBack.Add_Click({ $t = $script:Tour; if ($t.I -gt 0) { Show-TourStep ($t.I - 1) } })
@@ -12607,13 +13498,13 @@ function Show-TourStep([int]$i) {
         $p = $el.TransformToAncestor($root).Transform((New-Object System.Windows.Point 0, 0))
         $x = $p.X; $y = $p.Y; $ew = [double]$el.ActualWidth; $eh = [double]$el.ActualHeight
     } catch { $noEl = $true } }
-    $pad = 6
+    $pad = 8
     $hx = [math]::Max(0, $x - $pad); $hy = [math]::Max(0, $y - $pad); $hw = $ew + 2 * $pad; $hh = $eh + 2 * $pad
     if ($hh -gt 300 -and $st[0] -eq 'ExpLog') { $hh = 160 }
     $full = New-Object System.Windows.Media.RectangleGeometry (New-Object System.Windows.Rect 0, 0, $W, $H)
     if ($noEl) { $t.Dim.Data = $full; $t.Ring.Visibility = 'Collapsed' }
     else {
-        $hole = New-Object System.Windows.Media.RectangleGeometry ((New-Object System.Windows.Rect $hx, $hy, $hw, $hh), 8, 8)
+        $hole = New-Object System.Windows.Media.RectangleGeometry ((New-Object System.Windows.Rect $hx, $hy, $hw, $hh), 14, 14)
         $t.Dim.Data = New-Object System.Windows.Media.CombinedGeometry ([System.Windows.Media.GeometryCombineMode]::Exclude, $full, $hole)
         $t.Ring.Visibility = 'Visible'
     }
@@ -12621,6 +13512,12 @@ function Show-TourStep([int]$i) {
     [System.Windows.Controls.Canvas]::SetLeft($t.Ring, $hx); [System.Windows.Controls.Canvas]::SetTop($t.Ring, $hy)
     $t.Step.Text = (T 'Шаг') + ' ' + ($i + 1) + ' ' + (T 'из') + ' ' + $t.Steps.Count
     $t.Title.Text = (T $st[1]); $t.Text.Text = (T $st[2])
+    $t.Dots.Children.Clear()
+    for ($d = 0; $d -lt $t.Steps.Count; $d++) {
+        $e = New-Object System.Windows.Controls.Border; $e.Height = 6; $e.CornerRadius = '3'; $e.Margin = '3,0,0,0'
+        if ($d -eq $i) { $e.Width = 18; $e.Background = $t.Grad } else { $e.Width = 6; $e.Background = $script:BC.ConvertFromString($(if ($d -lt $i) { '#9934F08E' } elseif ($script:Theme -eq 'light') { '#33000000' } else { '#40FFFFFF' })) }
+        [void]$t.Dots.Children.Add($e)
+    }
     $t.Back.Visibility = $(if ($i -gt 0) { 'Visible' } else { 'Hidden' })
     $t.Next.Content = $(if ($i -ge $t.Steps.Count - 1) { (T 'Готово') } else { (T 'Далее') })
     $t.Choice.Visibility = $(if (-not $st[0]) { 'Visible' } else { 'Collapsed' })
@@ -12628,15 +13525,15 @@ function Show-TourStep([int]$i) {
         $cur = $t.Chosen; if (-not $cur) { $cur = $t.PrevMode }
         foreach ($x2 in $t.Choice.Children) { try { $x2.Style = $script:Window.FindResource($(if ([string]$x2.Tag -eq $cur) { 'BtnGreen' } else { 'BtnGhost' })) } catch {} }
     }
-    $t.Box.Measure((New-Object System.Windows.Size 380, ([double]::PositiveInfinity)))
+    $t.Box.Measure((New-Object System.Windows.Size 400, ([double]::PositiveInfinity)))
     $bh = [double]$t.Box.DesiredSize.Height; if ($bh -le 0) { $bh = 190 }
-    if ($noEl) { $bx = ($W - 380) / 2; $by = ($H - $bh) / 2 }
+    if ($noEl) { $bx = ($W - 400) / 2; $by = ($H - $bh) / 2 }
     else {
         $by = $hy + $hh + 14
         if ($by + $bh -gt $H - 8) { $by = $hy - $bh - 14 }
         if ($by -lt 8) { $by = [math]::Max(8, [math]::Min($H - $bh - 8, $hy + 20)); $bx = $hx + $hw + 16 } else { $bx = $hx }
     }
-    if ($bx + 380 -gt $W - 8) { $bx = $W - 388 }
+    if ($bx + 400 -gt $W - 8) { $bx = $W - 408 }
     if ($bx -lt 8) { $bx = 8 }
     [System.Windows.Controls.Canvas]::SetLeft($t.Box, $bx); [System.Windows.Controls.Canvas]::SetTop($t.Box, $by)
     try { [void]$t.Next.Focus() } catch {}
@@ -12650,23 +13547,15 @@ function Stop-Tour {
     try { [void]$w.Content.Children.Remove($t.Canvas) } catch {}
     $end = $t.PrevMode; if ($t.Chosen) { $end = $t.Chosen }
     if ($end -and $end -ne $script:Mode) { Set-AppMode $end }
-    if (-not $t.NoSave) { Set-CfgValue 'TourDone2' $true }
+    if (-not $t.NoSave) { Set-CfgValue 'TourDone3' $true; try { Set-CfgValue 'LastMode' $script:Mode } catch {} }
 }
-$cats = @($script:AppDb | ForEach-Object { [string]$_.k } | Select-Object -Unique)
-[void]$script:UI.CmbCat.Items.Add('Все категории')
-foreach ($c in $cats) { [void]$script:UI.CmbCat.Items.Add($c) }
-$script:UI.CmbCat.SelectedIndex = 0
-$grpsE = @($script:ErrorDb | ForEach-Object { [string]$_.g } | Select-Object -Unique)
-[void]$script:UI.CmbErrGroup.Items.Add('Все группы')
-foreach ($g in $grpsE) { [void]$script:UI.CmbErrGroup.Items.Add($g) }
-$script:UI.CmbErrGroup.SelectedIndex = 0
-$grpsR = @($script:WinRDb | ForEach-Object { [string]$_.g } | Select-Object -Unique)
-[void]$script:UI.CmbRGroup.Items.Add('Все разделы')
-foreach ($g in $grpsR) { [void]$script:UI.CmbRGroup.Items.Add($g) }
-$script:UI.CmbRGroup.SelectedIndex = 0
+Add-UniqueItems $script:UI.CmbCat $script:AppDb 'k' 'Все категории'
+Add-UniqueItems $script:UI.CmbErrGroup $script:ErrorDb 'g' 'Все группы'
+Add-UniqueItems $script:UI.CmbRGroup $script:WinRDb 'g' 'Все разделы'
 Update-CatCount
 $script:Window.Title = 'Supernova Engine ' + $script:AppVersion + '  ·  Advanced System Optimization & Repair'
-$script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + '  ' + [char]0x2022 + '  Windows 10/11'
+try { Add-GlassCaption $script:Window $script:UI.RootGrid $false } catch {}
+$script:UI.TbAppVersionFooter.Text = 'Supernova ' + $script:AppVersion + $(if ($script:Portable) { ' Portable' } else { '' }) + '  ' + [char]0x2022 + '  Windows 10/11'
 $script:StartupDone = $false
 $script:HomeReady = $false; $script:FixReady = $false
 $script:Window.Add_ContentRendered({
@@ -12683,15 +13572,15 @@ $script:Window.Add_ContentRendered({
     Mark-Boot 'shown'
     $exeMs = -1; try { $t0 = [long]$env:SUPERNOVA_T0; if ($t0 -gt 0) { $exeMs = [int](([DateTime]::UtcNow.Ticks - $t0) / 10000) } } catch {}
     Write-SpeedLog ('запуск: от Supernova.exe ' + $exeMs + ' мс; окно ' + $shownMs + ' мс; до скрипта ' + $script:BootPre + ' мс; этапы: ' + ($script:BootMarks -join ', ') + '; вкладки ' + $sw.ElapsedMilliseconds + ' мс; режим ' + $script:Mode)
-    try { [System.IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'Supernova\started.ok'), $script:AppVersion) } catch {}
+    try { [System.IO.File]::WriteAllText((Join-Path $env:SUPERNOVA_ROOT 'Supernova\started.ok'), $script:AppVersion) } catch {}
     [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] {
         if ($Shot) { return }
         try { Show-WhatsNew } catch {}
-        try { if (-not $SelfTest -and -not $NetAuto -and -not (Get-Cfg)['TourDone2']) { Start-Tour } } catch { Append-Log ('Обучение: ' + $_.Exception.Message) }
+        try { if (-not $SelfTest -and -not $NetAuto -and -not (Get-Cfg)['TourDone3']) { Start-Tour } } catch { Append-Log ('Обучение: ' + $_.Exception.Message) }
     })
 })
 function Show-WhatsNew {
-    $rbf = Join-Path $env:LOCALAPPDATA 'Supernova\update_rollback.txt'
+    $rbf = Join-Path $env:SUPERNOVA_ROOT 'Supernova\update_rollback.txt'
     if (Test-Path -LiteralPath $rbf) {
         $rb = @([System.IO.File]::ReadAllText($rbf) -split "`n"); Remove-Item -LiteralPath $rbf -Force -ErrorAction SilentlyContinue
         Append-Log ('Обновление до ' + $rb[0].Trim() + ' не запустилось, Supernova вернула версию ' + $script:AppVersion + '.')
@@ -12720,6 +13609,7 @@ $script:Window.Dispatcher.Add_UnhandledException({
 })
 $adminText = 'без прав администратора'; if ($script:IsAdmin) { $adminText = 'с правами администратора' }
 Append-Log ($script:AppTitle + ' ' + $script:AppVersion + ' запущен ' + $adminText + '. Windows сборка ' + $script:OsBuild + '. Журнал: ' + $script:LogFile)
+Mark-Boot '65'
 $script:dtNet = New-DT -Names @('Group', 'Ip', 'Name', 'State', 'Pct', 'Fin', 'Score', 'Rep')
 $script:UI.GridNet.ItemsSource = $script:dtNet.DefaultView
 $script:NetOut = ''; $script:NetIdx = ''; $script:NetAutoRun = $false
@@ -12957,7 +13847,7 @@ $script:UI.BtnNetHelp.Add_Click({
     Show-Msg $t 'Как подготовить ПК' 'Information'
 })
 try { Restore-NetUi } catch {}
-$script:HistPath = Join-Path $env:LOCALAPPDATA 'Supernova\history.json'
+$script:HistPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\history.json'
 function Get-NetSelectedIps { return @($script:UI.GridNet.SelectedItems | ForEach-Object { [string]$_['Ip'] } | Where-Object { $_ }) }
 function Start-NetCmd([string]$kind) {
     if (-not $script:IsAdmin) { Restart-AsAdmin $true; return }
@@ -13102,7 +13992,7 @@ function Switch-WebPanel {
 $script:UI.BtnNetWeb.Add_Click({ Switch-WebPanel })
 $script:Window.Add_Closed({ $script:Web.Run = $false })
 $script:RepPort = 8766
-$script:InboxDir = Join-Path $env:LOCALAPPDATA 'Supernova\inbox'
+$script:InboxDir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\inbox'
 $script:Rep = [hashtable]::Synchronized(@{ Run = $false; Key = ''; Err = ''; Dir = $script:InboxDir; New = (New-Object System.Collections.ArrayList) })
 $script:RepCode = {
     param($W, $port)
@@ -13351,7 +14241,7 @@ function New-Shortcut([string]$lnk, [string]$target, [string]$arguments = '') {
     $l = $sh.CreateShortcut($lnk); $l.TargetPath = $target; $l.Arguments = $arguments; $l.WorkingDirectory = (Split-Path $target); $l.IconLocation = $target + ',0'; $l.Description = 'Supernova'; $l.Save()
 }
 function Invoke-RenameMigration {
-    $mark = Join-Path $env:LOCALAPPDATA 'Supernova\renamed.txt'
+    $mark = Join-Path $env:SUPERNOVA_ROOT 'Supernova\renamed.txt'
     $oldInst = Join-Path $env:LOCALAPPDATA 'Programs\Syswell'
     if ((Test-Path -LiteralPath $oldInst) -and -not ($script:ExePath -and $script:ExePath.StartsWith($oldInst, [StringComparison]::OrdinalIgnoreCase))) {
         if (Test-Path -LiteralPath (Join-Path $script:InstDir 'Supernova.exe')) { Remove-Item -LiteralPath $oldInst -Recurse -Force -ErrorAction SilentlyContinue }
@@ -13412,10 +14302,51 @@ function Invoke-RenameMigration {
     try { [System.IO.File]::WriteAllText($mark, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + ($log -join '; ')) } catch {}
     if ($log.Count) { try { Append-Log ('Переход на новое имя Supernova: ' + ($log -join ', ') + '.') } catch {} }
 }
+$script:RenamePcScript = @'
+$sh = New-Object -ComObject WScript.Shell
+foreach ($d in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) {
+    if (-not $d) { continue }
+    $ol = Join-Path $d 'Syswell.lnk'
+    if (-not (Test-Path -LiteralPath $ol)) { continue }
+    try {
+        $l = $sh.CreateShortcut($ol); $n = $sh.CreateShortcut((Join-Path $d 'Supernova.lnk'))
+        $n.TargetPath = $l.TargetPath; $n.Arguments = $l.Arguments; $n.WorkingDirectory = $l.WorkingDirectory
+        $n.IconLocation = [string]$l.TargetPath + ',0'; $n.Description = 'Supernova: проверка и исправление Windows'; $n.Save()
+        Remove-Item -LiteralPath $ol -Force
+    } catch {}
+}
+$k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Syswell'
+if (Test-Path -LiteralPath $k) { Set-ItemProperty -LiteralPath $k -Name 'DisplayName' -Value 'Supernova'; Set-ItemProperty -LiteralPath $k -Name 'Publisher' -Value 'Supernova' }
+$r = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+try { $v = (Get-ItemProperty -LiteralPath $r -Name 'Syswell tray' -ErrorAction Stop).'Syswell tray'; Set-ItemProperty -LiteralPath $r -Name 'Supernova tray' -Value $v; Remove-ItemProperty -LiteralPath $r -Name 'Syswell tray' } catch {}
+'@
+function Test-OldPcInstall {
+    foreach ($d in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('CommonDesktopDirectory'))) { if ($d -and (Test-Path -LiteralPath (Join-Path $d 'Syswell.lnk'))) { return $true } }
+    try { if ((Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Syswell' -ErrorAction Stop).DisplayName -eq 'Syswell') { return $true } } catch {}
+    try { if ($null -ne (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'Syswell tray' -ErrorAction Stop)) { return $true } } catch {}
+    return $false
+}
+function Invoke-RenamePcMigration {
+    if (-not (Test-OldPcInstall)) { return }
+    if ($script:IsAdmin) {
+        try { & ([scriptblock]::Create($script:RenamePcScript)); Append-Log 'Переход на новое имя Supernova: ярлыки для всех пользователей и «Удаление программ».' } catch {}
+        return
+    }
+    if ((Get-Cfg)['RenamePcAsked']) { return }
+    Set-CfgValue 'RenamePcAsked' $true
+    $q = (T 'В меню «Пуск» Supernova ещё называется Syswell. Переименовать ярлыки? Windows попросит разрешение.')
+    if ((Show-SwDialog $script:Window $q (T 'Новое имя Supernova') 'YesNo' 'Question') -ne 'Yes') { return }
+    try {
+        $enc = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script:RenamePcScript))
+        $pr = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', $enc) -Verb RunAs -WindowStyle Hidden -PassThru
+        if ($pr) { [void]$pr.WaitForExit(20000) }
+        if (-not (Test-OldPcInstall)) { Append-Log 'Переход на новое имя Supernova: ярлыки для всех пользователей и «Удаление программ».' }
+    } catch {}
+}
 if (-not $Shot -and -not $SelfTest) {
     $script:RenameTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:RenameTimer.Interval = [TimeSpan]::FromSeconds(6)
-    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); try { Invoke-RenameMigration } catch {} })
+    $script:RenameTimer.Add_Tick({ $script:RenameTimer.Stop(); if (-not $script:Portable) { try { Invoke-RenameMigration } catch {}; try { Invoke-RenamePcMigration } catch {} }; try { Test-BootImproved } catch {} })
     $script:RenameTimer.Start()
 }
 function Install-Self {
@@ -13528,7 +14459,7 @@ function Show-RecoveryDialog {
     })
     $b2.Add_Click({
         try {
-            $d = Join-Path $env:LOCALAPPDATA 'Supernova\recovery'
+            $d = Join-Path $env:SUPERNOVA_ROOT 'Supernova\recovery'
             Write-RecoveryFiles $d $true
             Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c "' + (Join-Path $d 'make_usb.cmd') + '"') -Verb RunAs
             $win.Close()
@@ -13648,8 +14579,9 @@ function Show-TelegramDialog {
     })
     [void]$win.ShowDialog()
 }
-function Restart-Self {
+function Restart-Self([string]$Then = '') {
     $argLine = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '"'
+    if ($Then -match '^[a-z0-9:-]+$') { $argLine += ' -Then ' + $Then }
     if ($script:ExePath) { $argLine += ' -ExePath "' + $script:ExePath + '"' }
     if ($script:Mode -eq 'pro') { $argLine += ' -StartPro' }
     Start-Process -FilePath 'conhost.exe' -ArgumentList $argLine
@@ -13897,7 +14829,7 @@ if (-not @(Get-ChildItem -LiteralPath $d -Filter '*.jpg' -ErrorAction SilentlyCo
     [void](& net.exe use $share /delete /y 2>&1)
     return $res
 }
-$script:ShotDir = Join-Path $env:LOCALAPPDATA 'Supernova\shots'
+$script:ShotDir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\shots'
 $script:ShotJobs = New-Object System.Collections.ArrayList
 function Get-ShotFile([string]$ip) {
     [void](New-Item -ItemType Directory -Force -Path $script:ShotDir)
@@ -13988,9 +14920,9 @@ function Start-BotShot($p, [string]$chat) {
     if ($own -and $p.From -and $p.From -ne $own) { Send-BotMsg $own ('Supernova: пользователь ' + $p.From + ' сделал снимок экрана ' + $p.Label + '.') }
     Start-NetShot $ip @{ Kind = 'bot'; Chat = $chat; Label = $p.Label }
 }
-$script:IcoPalette = @{ green = @('#22E07A', '#1E7A4A', '#0C3520'); sky = @('#5EC8F2', '#1F5168', '#0C2330'); purple = @('#B26BFF', '#4A2A7C', '#22123F'); teal = @('#2EE6B0', '#1A6B55', '#0B2E26'); blue = @('#4C8DFF', '#1E3A70', '#0D1B3A') }
+$script:IcoPalette = @{ green = @('#22E07A', '#1E7A4A', '#0C3520'); rose = @('#FF5FA8', '#702A52', '#3A1028'); purple = @('#B26BFF', '#4A2A7C', '#22123F'); teal = @('#2EE6B0', '#1A6B55', '#0B2E26'); blue = @('#4C8DFF', '#1E3A70', '#0D1B3A') }
 $script:IcoRules = @(
-    @('sky', 'интернет|сеть|сети|сетев|wi-?fi|dns|прокси|\bip\b|скорост|подключ|роутер|удалённ|удаленн'),
+    @('rose', 'интернет|сеть|сети|сетев|wi-?fi|dns|прокси|\bip\b|скорост|подключ|роутер|удалённ\w* (доступ|управл|помощ|рабоч|подключ)|удаленн\w* (доступ|управл|помощ|рабоч|подключ)'),
     @('purple', 'безопас|bitlocker|эцп|egov|актива|ключ|вирус|пароль|защит|лиценз|шифр|права|резервн|восстановл|откат|отмен|копия'),
     @('blue', 'обслуж|очист|мусор|реклам|браузер|автозагруз|реестр|обновл|удал|оптимиз|ускор|sfc|dism|исправ|ремонт|сброс|переезд|win\+r|команд|настрой|мало места'),
     @('teal', 'устройств|драйвер|диск|ssd|hdd|принтер|печат|батаре|звук|экран|монитор|память|процессор|система\b|время работы|winget|программ|приложен|установ'),
@@ -14015,8 +14947,35 @@ function New-IcoBox([string]$icon, [string]$title) {
     try { $tb.Style = $script:Window.FindResource('Ico') } catch {}
     $tb.FontSize = 21; $tb.Foreground = Br $c[0]
     $bx.Child = $tb
+    if ($script:IconsPlain) { Set-IcoBoxPlain $bx $true }
     return $bx
 }
+$script:IcoOrig = @{}
+function Set-IcoBoxPlain($bx, [bool]$plain) {
+    if ($script:HighContrast -or -not ($bx -is [System.Windows.Controls.Border])) { return }
+    $tb = $bx.Child
+    if ($plain) {
+        if (-not $script:IcoOrig.ContainsKey($bx)) { $script:IcoOrig[$bx] = @($bx.Background, $bx.BorderBrush, $bx.Effect, $tb.Foreground) }
+        $l = ($script:Theme -eq 'light')
+        $bx.Background = $script:BC.ConvertFromString($(if ($l) { '#B3FFFFFF' } else { '#14FFFFFF' }))
+        $bx.BorderBrush = $script:BC.ConvertFromString($(if ($l) { '#1F000000' } else { '#2EFFFFFF' }))
+        $tb.Foreground = $script:BC.ConvertFromString($(if ($l) { '#2A3631' } else { '#DCE8E2' }))
+        $bx.Effect = $null
+    } elseif ($script:IcoOrig.ContainsKey($bx)) {
+        $o = $script:IcoOrig[$bx]; $bx.Background = $o[0]; $bx.BorderBrush = $o[1]; $bx.Effect = $o[2]; $tb.Foreground = $o[3]
+    }
+}
+function Set-IconStyle([bool]$plain) {
+    $script:IconsPlain = $plain
+    $st = $script:Window.FindResource('IcoBox')
+    $stack = New-Object System.Collections.Stack; $stack.Push($script:Window)
+    while ($stack.Count) {
+        $e = $stack.Pop()
+        if ($e -is [System.Windows.Controls.Border] -and $e.Style -eq $st) { Set-IcoBoxPlain $e $plain }
+        if ($e -is [System.Windows.DependencyObject]) { foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($e)) { if ($c -is [System.Windows.DependencyObject]) { $stack.Push($c) } } }
+    }
+}
+$script:Window.Add_ContentRendered({ if ($script:IconsPlain) { try { Set-IconStyle $true } catch {} } })
 function New-FeatTile([string]$name, [string]$icon, [string]$title, [string]$sub, [string]$style = 'Tile') {
     $b = New-Object System.Windows.Controls.Button; $b.Name = $name
     try { $b.Style = $script:Window.FindResource($style) } catch {}
@@ -14086,7 +15045,7 @@ function Initialize-Features22 {
         $b = New-Object System.Windows.Controls.Button; $b.Content = (T 'Ключи BitLocker'); $b.ToolTip = (T 'Ключи восстановления BitLocker, собранные с ПК при обслуживании'); try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
         [void](Add-AfterElement $ui.BtnNetHistory $b); $ui['BtnNetBlKeys'] = $b
         $b.Add_Click({
-            $f = Join-Path $env:LOCALAPPDATA 'Supernova\Ключи BitLocker\Ключи BitLocker.csv'
+            $f = Join-Path $env:SUPERNOVA_ROOT 'Supernova\Ключи BitLocker\Ключи BitLocker.csv'
             if (Test-Path -LiteralPath $f) { Start-Process explorer.exe ('/select,"' + $f + '"') } else { Show-Msg (T 'Ключей пока нет: они собираются при сетевом обслуживании с ПК, где диск зашифрован BitLocker.') '' }
         })
     }
@@ -14110,7 +15069,7 @@ function Test-Features22Ui {
     $lj = $script:LangJson | ConvertFrom-Json
     foreach ($lg in 'en', 'kk') {
         foreach ($k in 'Сбросить браузер', 'Вернуть браузер как было', 'Убрать рекламу Windows', 'Снимок экрана', 'Ключи BitLocker') { if (-not $lj.$lg.$k) { $bad += ('нет перевода ' + $lg + ': ' + $k) } }
-        foreach ($id in 'bitlocker-check', 'browser-reset', 'debloat') { if (-not $lj.('actions_' + $lg).$id) { $bad += ('нет перевода действия ' + $lg + ': ' + $id) } }
+        foreach ($id in 'bitlocker-check', 'browser-reset', 'debloat') { $sec = 'actions_' + $lg; if (-not $lj.$sec.$id) { $bad += ('нет перевода действия ' + $lg + ': ' + $id) } }
     }
     if (-not $bad.Count) { $res += 'кнопки 2.2 (BitLocker, браузер, реклама, снимок экрана): ok' }
     return @{ Ok = $res; Bad = $bad }
@@ -14170,7 +15129,7 @@ $script:BotAwait = @{}
 $script:BotFails = @{}
 $script:BotLockUntil = @{}
 $script:BotRate = @{}
-$script:BotAuditPath = Join-Path $env:LOCALAPPDATA 'Supernova\telegram_audit.log'
+$script:BotAuditPath = Join-Path $env:SUPERNOVA_ROOT 'Supernova\telegram_audit.log'
 function Get-BotPinHash([string]$pin, [byte[]]$salt) {
     $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pin, $salt, 100000)
     try { return [Convert]::ToBase64String($kdf.GetBytes(32)) } finally { $kdf.Dispose() }
@@ -14315,12 +15274,12 @@ function Invoke-BotCommand([string]$chat, [string]$text, [string]$from = '') {
     Send-BotMsg $chat 'Не понял команду. Напишите «помощь».'
 }
 $script:BotKindRu = @{ reboot = 'Перезагрузить'; off = 'Выключить'; service = 'Обслужить'; wake = 'Включить'; cancel = 'Отменить перезагрузку/выключение'; msg = 'Показать сообщение'; shot = 'Снимок экрана' }
-function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$confirm, [string]$from = '') {
+function Request-BotAction([string]$chat, [string]$kind, [string]$target, [string]$msg, [bool]$needPin, [string]$from = '') {
     $r = Resolve-BotTarget $target
     if ($r.Error) { Send-BotMsg $chat $r.Error; return }
     if (-not ([string]$r.Text).Trim()) { Send-BotMsg $chat 'Список IP для этой цели пуст. Заполните адреса на странице «Сеть».'; return }
     $p = @{ Kind = $kind; Text = [string]$r.Text; Label = [string]$r.Label; Msg = $msg; Exp = (Get-Date).AddMinutes(2); From = $from }
-    if (-not $confirm) { Write-BotAudit $from ($kind + ' ' + $p.Label) 'выполнено'; Invoke-BotAction $p $chat; return }
+    if (-not $needPin) { Write-BotAudit $from ($kind + ' ' + $p.Label) 'выполнено'; Invoke-BotAction $p $chat; return }
     if (-not (Test-BotPinSet)) { Send-BotMsg $chat 'Опасные команды выключены: в Supernova не задан PIN-код бота (Pro - «Отчёты в Telegram»).'; Write-BotAudit $from ($kind + ' ' + $p.Label) 'отказ: PIN не задан'; return }
     if ($script:BotLockUntil[$from] -and $script:BotLockUntil[$from] -gt (Get-Date)) { Send-BotMsg $chat ('Опасные команды заблокированы до ' + $script:BotLockUntil[$from].ToString('HH:mm') + ' из-за неверного PIN-кода.'); return }
     $script:BotAwait[$chat] = $p
@@ -14669,9 +15628,12 @@ function Show-PxeDialog {
 $script:UI.BtnPxe.Add_Click({ try { Show-PxeDialog } catch { Show-Msg ('Ошибка: ' + $_.Exception.Message) '' 'Warning' } })
 if ($script:IsAdmin -and -not $NetAuto -and -not $SelfTest -and (Get-Cfg)['PxeOn']) { try { $e = Start-PxeServer; if ($e) { Add-PxeLog ('Сервер не запущен: ' + $e) } } catch {} }
 $sm0 = 'simple'
-try { $c0 = Get-Cfg; $sm0 = [string]$c0['StartMode']; if ($sm0 -eq 'last') { $sm0 = [string]$c0['LastMode'] } } catch {}
+try { $c0 = Get-Cfg; $sm0 = [string]$c0['StartMode']; if (-not $sm0 -or $sm0 -eq 'last') { $sm0 = [string]$c0['LastMode'] } } catch {}
 if ($StartPro -or $sm0 -eq 'pro') { Set-AppMode 'pro' } else { Set-AppMode 'simple' }
+$script:PageTitles = @{ Diag = 'Диагностика'; Simple = 'Диагностика'; Home = 'Диагностика'; Tools = 'Инструменты'; Log = 'Журнал выполнения'; Fix = 'Исправление Windows'; Disks = 'Диски (SSD / HDD)'; Print = 'Принтеры'; Winget = 'Программы (winget)'; Err = 'Справочник ошибок'; Net = 'Сетевое обслуживание'; WinR = 'Команды Win+R' }
 function Update-Greeting {
+    $tag = ''; try { $tag = [string]$script:UI.Nav.SelectedItem.Tag } catch {}
+    if ($script:PageTitles.ContainsKey($tag)) { $script:UI.TbGreeting.Text = (T $script:PageTitles[$tag]); return }
     $h = (Get-Date).Hour
     if ($h -ge 5 -and $h -lt 12) { $g = 'Доброе утро' }
     elseif ($h -ge 12 -and $h -lt 18) { $g = 'Добрый день' }
@@ -14695,6 +15657,26 @@ function Get-RingGeometry([double]$frac) {
     if ($sb.Length -eq 0) { return $null }
     return [System.Windows.Media.Geometry]::Parse($sb.ToString().Trim())
 }
+$script:RingShown = -1.0
+$script:RingTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:RingTimer.Interval = [TimeSpan]::FromMilliseconds(16)
+$script:RingTimer.Add_Tick({
+    $t = [Math]::Min(1.0, $script:RingWatch.ElapsedMilliseconds / 700.0)
+    $script:UI.RingArc.Data = Get-RingGeometry ($script:RingShown * (1.0 - [Math]::Pow(1.0 - $t, 3)))
+    if ($t -ge 1.0) { $script:RingTimer.Stop() }
+})
+function Show-Ring([double]$frac) {
+    if ($frac -eq $script:RingShown -and $script:RingTimer.IsEnabled) { return }
+    $anim = $script:AnimOn -and [System.Windows.SystemParameters]::ClientAreaAnimation -and $script:UI.P_Overview.Visibility -eq 'Visible'
+    if ($anim -and $frac -ne $script:RingShown) {
+        $script:RingShown = $frac; $script:UI.RingArc.Data = $null
+        $script:RingWatch = [System.Diagnostics.Stopwatch]::StartNew(); $script:RingTimer.Start()
+        return
+    }
+    $script:RingTimer.Stop()
+    $script:UI.RingArc.Data = Get-RingGeometry $frac
+}
+function Hide-Ring { $script:RingTimer.Stop(); $script:RingShown = -1.0; $script:UI.RingArc.Data = $null }
 function Get-ScoreColors([int]$score) {
     if ($score -ge 85) { return @('#34F08E', '#13A85A', '#22E07A') }
     if ($score -ge 60) { return @('#FFC35A', '#D9820B', '#F5A524') }
@@ -14735,20 +15717,20 @@ function Update-Overview {
     if ($script:OvChecking -and -not ($script:Job -and -not $script:Job.Done)) { $script:OvChecking = $false }
     if ($script:OvChecking) {
         $ui.TbRingScore.Text = '...'; $ui.TbRingOf.Text = (T 'идёт проверка')
-        $ui.RingArc.Data = $null
+        Hide-Ring
         $ui.TbHeroTitle.Text = (T 'Идёт проверка...')
         $ui.TbHeroSub.Text = (T 'Это займёт около минуты. Программа только смотрит и ничего не меняет.')
         $cols = Get-ScoreColors 100
     } elseif ($score -lt 0) {
         $ui.TbRingScore.Text = [string][char]0x2014; $ui.TbRingOf.Text = (T 'нет проверки')
-        $ui.RingArc.Data = $null
+        Hide-Ring
         $ui.TbHeroTitle.Text = (T 'Проверим компьютер?')
         $ui.TbHeroSub.Text = (T 'Около минуты. Программа только смотрит и ничего не меняет.')
         $cols = Get-ScoreColors 100
     } else {
         $cols = Get-ScoreColors $score
         $ui.TbRingScore.Text = [string]$score; $ui.TbRingOf.Text = (T 'из 100')
-        $ui.RingArc.Data = Get-RingGeometry ($score / 100.0)
+        Show-Ring ($score / 100.0)
         if ($score -ge 85) {
             $ui.TbHeroTitle.Text = (T 'Всё работает отлично')
             if ($warn -gt 0) { $ui.TbHeroSub.Text = (T 'Система в порядке. Есть мелкие замечания:') + ' ' + $warn + '.' }
@@ -14760,13 +15742,12 @@ function Update-Overview {
         if ($at) { try { $ui.TbHeroSub.Text += "`r`n" + (T 'Последняя проверка:') + ' ' + (Format-WhenUi ([datetime]::ParseExact($at, 'yyyy-MM-dd HH:mm', $null))).ToLower() } catch {} }
     }
     $ui.RingArc.Stroke = New-GradBrush $cols[0] $cols[1]
-    $ui.HeroShield.Fill = New-GradBrush $cols[0] $cols[1]
     try { $ui.RingArc.Effect.Color = (Br $cols[2]).Color } catch {}
-    try { $ui.HeroCard.Child.Children[0].Effect.Color = (Br $cols[2]).Color } catch {}
     if ($hasRows -and -not $script:OvChecking) { $ui.BtnHeroResults.Visibility = 'Visible' } else { $ui.BtnHeroResults.Visibility = 'Collapsed' }
+    if (-not $script:OvChecking -and $script:dvOv -and $script:dvOv.Count -gt 0) { $ui.OvProblems.Visibility = 'Visible' } else { $ui.OvProblems.Visibility = 'Collapsed' }
     Update-RecentList
 }
-$script:RecentFile = Join-Path $env:LOCALAPPDATA 'Supernova\recent.json'
+$script:RecentFile = Join-Path $env:SUPERNOVA_ROOT 'Supernova\recent.json'
 function Get-RecentActions {
     try {
         if (Test-Path -LiteralPath $script:RecentFile) {
@@ -14799,7 +15780,7 @@ function Update-RecentList {
             'warn' { $col = '#F5A524'; $bg1 = '#6E4710'; $bg2 = '#2F1F08'; $gl = [string][char]0xE7BA; $sub = 'Готово, есть замечания' }
             'bad'  { $col = '#F87171'; $bg1 = '#6E1F1F'; $bg2 = '#2E0D0D'; $gl = [string][char]0xE711; $sub = 'Есть ошибки, смотрите журнал' }
             'stop' { $col = '#8FA39C'; $bg1 = '#2A3A36'; $bg2 = '#131C1A'; $gl = [string][char]0xE71A; $sub = 'Остановлено' }
-            default { $col = '#5EC8F2'; $bg1 = '#1F5168'; $bg2 = '#0C2330'; $gl = [string][char]0xE73E; $sub = 'Выполнено' }
+            default { $col = '#4C8DFF'; $bg1 = '#1E3A70'; $bg2 = '#0D1B3A'; $gl = [string][char]0xE73E; $sub = 'Выполнено' }
         }
         $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,12'
         $box = New-Object System.Windows.Controls.Border
@@ -14875,7 +15856,23 @@ $script:Window.Add_ContentRendered({ try { Update-Metrics } catch {}; $script:Me
 $script:Aurora = $null
 $script:AuroraBoot = New-Object System.Windows.Threading.DispatcherTimer
 $script:AuroraBoot.Interval = [TimeSpan]::FromMilliseconds(200)
+function Show-Nebula {
+    if ($script:BgPlain) { $script:UI.AuroraHost.Content = $null; $script:Aurora = $null; return }
+    if (-not ('SupernovaUi.Nebula' -as [type])) { return }
+    try {
+        $a = New-Object SupernovaUi.Nebula
+        $a.Light = ($script:Theme -eq 'light')
+        $a.Animate = ($script:AnimOn -ne $false)
+        $a.Opacity = 0.0
+        $script:UI.AuroraHost.Content = $a
+        $script:Aurora = $a
+        $to = 1.0; if ($a.Light) { $to = 0.9 }
+        $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
+        $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+    } catch {}
+}
 $script:AuroraBoot.Add_Tick({
+    if ($script:BgPlain) { $script:AuroraBoot.Stop(); return }
     if ('SupernovaUi.Nebula' -as [type]) {
         $script:AuroraBoot.Stop()
         try {
@@ -14885,7 +15882,7 @@ $script:AuroraBoot.Add_Tick({
             $a.Opacity = 0.0
             $script:UI.AuroraHost.Content = $a
             $script:Aurora = $a
-            $to = 1.0; if ($a.Light) { $to = 0.5 }
+            $to = 1.0; if ($a.Light) { $to = 0.9 }
             $fade = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, $to, [System.Windows.Duration][TimeSpan]::FromMilliseconds(900))
             $a.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
         } catch {}
@@ -14893,12 +15890,12 @@ $script:AuroraBoot.Add_Tick({
 })
 $script:AuroraBoot.Start()
 $script:UI.BtnHeroCheck.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleCheck })
-$script:UI.BtnHeroResults.Add_Click({ Set-NavTo 'Diag' })
+$script:UI.BtnHeroResults.Add_Click({ Set-NavTo 'Diag'; try { if ($script:Mode -eq 'simple') { $script:UI.SimpleResults.Visibility = 'Visible' } else { $script:UI.ProChecksCard.Visibility = 'Visible' } } catch {} })
 $script:UI.BtnOvClean.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleClean })
 $script:UI.BtnOvNet.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleSpeed })
 $script:UI.BtnOvUpdate.Add_Click({ Invoke-TileClick $script:UI.BtnSimpleUpdateApps })
 $script:UI.BtnOvRestore.Add_Click({ Invoke-TileClick $script:UI.BtnGrpRestore })
-$script:UI.BtnOpenLog.Add_Click({ Set-NavTo 'Log' })
+$script:UI.BtnOpenLog.Add_Click({ Switch-LogPage })
 $script:UI.ToolsHub.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, [System.Windows.RoutedEventHandler] {
     param($s, $e)
     $b = $e.OriginalSource
@@ -15003,23 +16000,32 @@ function Invoke-TileClick($btn) {
 function Show-TileMenu([string]$title, $items) {
     if ($null -ne $script:TileMenuProbe) { [void]$script:TileMenuProbe.Add($title + ':' + @($items).Count); return }
     $items = @($items)
-    $h = 150 + $items.Count * 70
+    $h = 140 + $items.Count * 78
     if ($h -gt 760) { $h = 760 }
-    $win = New-DarkWindow $title 470 $h
+    $title = T $title
+    $win = New-DarkWindow $title 500 $h
     $sv = New-Object System.Windows.Controls.ScrollViewer
-    $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Margin = '20'
+    $sv.VerticalScrollBarVisibility = 'Auto'; $sv.Margin = '18,16,18,18'
     $sp = New-Object System.Windows.Controls.StackPanel
-    $tt = New-Tb $title 18 '#3DDC84' $true; $tt.HorizontalAlignment = 'Center'; $tt.TextAlignment = 'Center'; [void]$sp.Children.Add($tt)
-    $hint = New-Tb 'Выберите действие:' 12 '#8C9A93'; $hint.Margin = '0,4,0,4'; $hint.HorizontalAlignment = 'Center'; $hint.TextAlignment = 'Center'; [void]$sp.Children.Add($hint)
+    $tt = New-Tb $title 22 '#F2FBF6' $true; [void]$sp.Children.Add($tt)
+    $hint = New-Tb (T 'Выберите действие:') 13 '#8FA39C'; $hint.Margin = '0,2,0,8'; [void]$sp.Children.Add($hint)
+    $icoByKey = @{ green = [string][char]0xE9D9; rose = [string][char]0xE701; purple = [string][char]0xE72E; blue = [string][char]0xE90F; teal = [string][char]0xE7F4 }
     foreach ($it in $items) {
         $b = New-Object System.Windows.Controls.Button
         try { $b.Style = $script:Window.FindResource('BtnGhost') } catch {}
-        $b.HorizontalContentAlignment = 'Center'; $b.HorizontalAlignment = 'Stretch'
-        $b.Padding = '14,10'; $b.Margin = '0,8,0,0'
-        $inner = New-Object System.Windows.Controls.StackPanel; $inner.HorizontalAlignment = 'Center'
-        $lb = New-Tb ([string]$it.Label) 15 '#E6EFEA' $true; $lb.HorizontalAlignment = 'Center'; $lb.TextAlignment = 'Center'; [void]$inner.Children.Add($lb)
-        if ($it.Sub) { $sub = New-Tb ([string]$it.Sub) 12 '#8C9A93'; $sub.Margin = '0,2,0,0'; $sub.HorizontalAlignment = 'Center'; $sub.TextAlignment = 'Center'; [void]$inner.Children.Add($sub) }
-        $b.Content = $inner
+        $b.HorizontalContentAlignment = 'Stretch'; $b.HorizontalAlignment = 'Stretch'
+        $b.Padding = '12,10,14,10'; $b.Margin = '0,8,0,0'
+        $dp = New-Object System.Windows.Controls.DockPanel
+        $key = 'green'; try { $key = Get-IcoColorKey ([string]$it.Label + ' ' + [string]$it.Sub) } catch {}
+        $ico = $null; try { $ico = New-IcoBox $icoByKey[$key] ([string]$it.Label + ' ' + [string]$it.Sub); $ico.Width = 40; $ico.Height = 40; $ico.Child.FontSize = 17 } catch {}
+        if ($ico) { [System.Windows.Controls.DockPanel]::SetDock($ico, 'Left'); [void]$dp.Children.Add($ico) }
+        $chev = New-Tb ([string][char]0x203A) 22 '#6F8A7E'; $chev.VerticalAlignment = 'Center'; $chev.Margin = '10,0,0,2'
+        [System.Windows.Controls.DockPanel]::SetDock($chev, 'Right'); [void]$dp.Children.Add($chev)
+        $inner = New-Object System.Windows.Controls.StackPanel; $inner.VerticalAlignment = 'Center'; $inner.Margin = '14,0,0,0'
+        $lb = New-Tb (T ([string]$it.Label)) 15 '#F2FBF6' $true; [void]$inner.Children.Add($lb)
+        if ($it.Sub) { $sub = New-Tb (T ([string]$it.Sub)) 12 '#8FA39C'; $sub.Margin = '0,2,0,0'; $sub.TextWrapping = 'Wrap'; [void]$inner.Children.Add($sub) }
+        [void]$dp.Children.Add($inner)
+        $b.Content = $dp
         $b.Tag = $it.Act
         $b.Add_Click({
             param($s, $e)
@@ -15031,6 +16037,7 @@ function Show-TileMenu([string]$title, $items) {
     }
     $sv.Content = $sp; $win.Content = $sv
     $script:TileMenuWin = $win
+    if ($script:ShotNoModal) { $script:ShotWin = $win; $win.Show(); return }
     [void]$win.ShowDialog()
 }
 $script:UI.BtnGrpSettings.Add_Click({
@@ -15101,6 +16108,7 @@ if ($SelfTest) {
     $uiRes = New-Object System.Collections.ArrayList
     try { $script:WebPs.EndInvoke($script:WebH) | Out-Null } catch { [void]$problems.Add('анимация не скомпилировалась: ' + $_.Exception.Message) }
     if (-not ('SupernovaUi.WebView' -as [type])) { [void]$problems.Add('нет типа SupernovaUi.WebView') }
+    elseif (-not $script:AnimOn) { [void]$uiRes.Add('журнал-паутина: выключен (настройка или высокая контрастность)') }
     else {
         try { Enable-WebLog; if (-not $script:WebView) { throw 'журнал-паутина не создан' }; [void]$uiRes.Add('журнал-паутина: ok') } catch { [void]$problems.Add('журнал-паутина: ' + $_) }
         try {
@@ -15217,7 +16225,7 @@ if ($SelfTest) {
         foreach ($sec in $script:SetSections) { Select-SetSection $sec[0]; if ($script:SetW.Cur -ne $sec[0] -or $script:SetW.Host.Content.Children.Count -lt 2) { [void]$problems.Add('настройки: раздел ' + $sec[0] + ' пустой') } }
         $sw4.Close(); $script:SetW = $null
         [void]$uiRes.Add('настройки: разделов ' + $script:SetSections.Count + ' ok')
-        $td0 = (Get-Cfg)['TourDone2']; $md0 = $script:Mode
+        $td0 = (Get-Cfg)['TourDone3']; $md0 = $script:Mode
         Start-Tour $true
         if (-not $script:Tour) { throw 'обучение не запустилось' }
         $nst = $script:Tour.Steps.Count
@@ -15226,7 +16234,7 @@ if ($SelfTest) {
         Show-TourStep ($nst - 1); Stop-Tour
         if ($script:Mode -ne $md0) { [void]$problems.Add('обучение не вернуло режим ' + $md0) }
         if ($script:Tour) { [void]$problems.Add('обучение не закрылось') }
-        if ((Get-Cfg)['TourDone2'] -ne $td0) { [void]$problems.Add('обучение при самопроверке изменило настройку') }
+        if ((Get-Cfg)['TourDone3'] -ne $td0) { [void]$problems.Add('обучение при самопроверке изменило настройку') }
         [void]$uiRes.Add('обучение: шагов ' + $nst + ' ok')
         foreach ($lg in 'en', 'kk') { foreach ($q in $script:Faq) { foreach ($k in $q) { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k.Substring(0, [math]::Min(40, $k.Length))) } } }; foreach ($st in $script:TourSteps) { foreach ($k in $st[1], $st[2]) { if (-not $lj.$lg.$k) { [void]$problems.Add('нет перевода ' + $lg + ': ' + $k.Substring(0, [math]::Min(40, $k.Length))) } } } }
     } catch { [void]$problems.Add('настройки/обучение: ' + $_.Exception.Message) }
@@ -15261,13 +16269,14 @@ if ($SelfTest) {
         Append-Log 'проверка журнала'; Flush-LogFile
         if (-not ((Get-Content -LiteralPath $script:LogFile -Tail 3 -Encoding UTF8) -match 'проверка журнала')) { [void]$problems.Add('журнал: строка не записалась в файл') } else { [void]$uiRes.Add('журнал в файл: ok') }
     } catch { [void]$problems.Add('ускорение 2.2: ' + $_.Exception.Message) }
-    $rep = Join-Path $env:LOCALAPPDATA 'Supernova\selftest.txt'
+    $rep = Join-Path $env:SUPERNOVA_ROOT 'Supernova\selftest.txt'
     $txt = @('Supernova ' + $script:AppVersion + ' самопроверка ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) + @($uiRes) + @($problems | ForEach-Object { 'PROBLEM: ' + $_ }) + @($(if ($problems.Count -eq 0) { 'ИТОГ: OK' } else { 'ИТОГ: ОШИБОК ' + $problems.Count }))
     try { [System.IO.File]::WriteAllLines($rep, [string[]]$txt) } catch {}
     Flush-LogFile
     Write-Host ('Supernova ' + $script:AppVersion + ' SelfTest')
     Write-Host ('Actions: ' + $script:Actions.Count + ', wizards: ' + $script:Wizards.Count + ', error-db rows: ' + $script:ErrorDb.Count + ', WinR commands: ' + $script:WinRDb.Count + ', catalog apps: ' + $script:AppDb.Count)
     Write-Host ('Admin: ' + $script:IsAdmin + '; winget: ' + [bool](Get-Command winget -ErrorAction SilentlyContinue) + '; Windows build: ' + $script:OsBuild)
+    Write-Host ('BootMarks: ' + ($script:BootMarks -join ', '))
     foreach ($pr in $problems) { Write-Host ('PROBLEM: ' + $pr) }
     if ($problems.Count -eq 0) { Write-Host 'SelfTest OK'; exit 0 }
     Write-Host ('SelfTest FAILED: ' + $problems.Count + ' problem(s)')
@@ -15278,6 +16287,10 @@ if ($NetAuto -and $script:IsAdmin) {
     Set-AppMode 'pro'
     Set-NavTo 'Net'
     $script:Window.Add_ContentRendered({ if ($script:NetAutoRun) { $script:NetAutoRun = $false; Start-NetRun } })
+}
+if ($Then -eq 'settings' -and -not $SelfTest -and -not $Shot) {
+    $Then = ''
+    $script:Window.Add_ContentRendered({ [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [Action] { try { Show-SettingsWindow 'general' } catch {} }) })
 }
 if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
     $script:ThenAct = $Then
@@ -15297,6 +16310,7 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
 }
 function Save-WindowShot([string]$path, $w = $null) {
     if (-not $w) { $w = $script:Window }; $el = $w.Content
+    $sc = 1.0; try { if ($env:SUPERNOVA_SHOT_SCALE) { $sc = [double]$env:SUPERNOVA_SHOT_SCALE } } catch {}
     $wd = [int][Math]::Ceiling($el.ActualWidth); $ht = [int][Math]::Ceiling($el.ActualHeight)
     $dv = New-Object System.Windows.Media.DrawingVisual
     $dc = $dv.RenderOpen()
@@ -15304,14 +16318,14 @@ function Save-WindowShot([string]$path, $w = $null) {
     if (-not $script:ShotClear) { $dc.DrawRectangle($w.Background, $null, $r) }
     $dc.DrawRectangle((New-Object System.Windows.Media.VisualBrush $el), $null, $r)
     $dc.Close()
-    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap $wd, $ht, 96, 96, ([System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap ([int]($wd * $sc)), ([int]($ht * $sc)), (96 * $sc), (96 * $sc), ([System.Windows.Media.PixelFormats]::Pbgra32)
     $rtb.Render($dv)
     $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
     $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
     $fs = [System.IO.File]::Create($path); try { $enc.Save($fs) } finally { $fs.Close() }
 }
 if ($Shot) {
-    if (-not $ShotOut) { $ShotOut = Join-Path $env:LOCALAPPDATA 'Supernova\shots' }
+    if (-not $ShotOut) { $ShotOut = Join-Path $env:SUPERNOVA_ROOT 'Supernova\shots' }
     [void](New-Item -ItemType Directory -Force -Path $ShotOut)
     $script:Window.WindowStartupLocation = 'Manual'; $script:Window.Left = 0; $script:Window.Top = 0
     $script:Window.Width = 1320; $script:Window.Height = 860
@@ -15340,10 +16354,26 @@ if ($Shot) {
         $script:ShotCur = [string]$script:ShotQ[0]; $script:ShotQ.RemoveAt(0)
         try {
             $sp0 = $script:ShotCur.Split('+')
-            if ($sp0[0] -eq 'ui') {
+            if ($sp0[0] -ne 'tour' -and $script:Tour) { Stop-Tour }
+            if ($sp0[0] -eq 'diagdemo') {
+                Set-AppMode 'simple'; Set-NavTo 'Diag'
+                try { $script:dtChecks.Clear() } catch {}
+                foreach ($r in @(@('ok', 'Защитник Windows работает', 'Базы обновлялись 0 дн. назад.', ''), @('warn', 'Временные файлы', 'Можно освободить 3.4 ГБ.', 'temp-clean'), @('ok', 'Диски в порядке', 'SMART: ошибок нет.', ''), @('bad', 'Мало места на диске C:', 'Свободно 6%.', 'temp-clean'), @('ok', 'Интернет работает', 'Ответ за 18 мс.', ''), @('warn', 'Автозагрузка', '12 программ запускаются вместе с Windows.', ''), @('ok', 'Обновления Windows', 'Установлены все важные.', ''), @('ok', 'Принтеры без проблем', 'Служба печати работает.', ''))) { try { Add-CheckRow $r[0] $r[1] $r[2] $r[3] } catch {} }
+                try { [void](Update-Score) } catch {}
+                $script:UI.SimpleResults.Visibility = 'Visible'
+            }
+            elseif ($sp0[0] -eq 'fixsum') {
+                try { Add-CheckRow 'warn' 'Обновления Windows' 'есть неустановленные обновления' } catch {}
+                $script:LastScore = 91
+                $script:FixSummary = @{ Score = 64; Problems = @('Временные файлы', 'Автозагрузка', 'Обновления Windows'); Free = ((Get-FreeBytesC) - 3.4GB); Boot = 48; At = (Get-Date) }
+                $script:ShotNoModal = $true; try { Show-FixSummary } finally { $script:ShotNoModal = $false }
+            }
+            elseif ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
+            elseif ($sp0[0] -eq 'ui') {
                 Set-AppMode 'pro'; Set-NavTo $sp0[1]; $script:ShotClear = $true
                 foreach ($c in $script:UI.RootGrid.Children) { if ($c -is [System.Windows.Shapes.Rectangle] -or $c -eq $script:UI.AuroraHost) { $c.Visibility = 'Hidden' } }
             }
+            elseif ($sp0[0] -eq 'menu') { $script:ShotNoModal = $true; try { Invoke-TileClick $script:UI[('BtnGrp' + $sp0[1])] } finally { $script:ShotNoModal = $false } }
             elseif ($sp0[0] -eq 'set') { $script:ShotWin = New-SettingsWindow $sp0[1]; $script:ShotWin.Show() }
             elseif ($sp0.Count -gt 1) { Set-AppMode $sp0[0]; Set-NavTo $sp0[1] } else { Set-NavTo $sp0[0] }
         } catch { Write-Host ('nav failed ' + $script:ShotCur + ': ' + $_.Exception.Message) }
