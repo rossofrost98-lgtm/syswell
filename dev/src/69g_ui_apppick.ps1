@@ -47,7 +47,14 @@ function Update-AppPick {
     $p.Empty.Visibility = $(if ($shown) { 'Collapsed' } else { 'Visible' })
     $n = @($p.Boxes | Where-Object { $_.IsChecked }).Count
     $p.Count.Text = (T 'Отмечено программ:') + ' ' + $n
-    if ($p.SelItem) { $p.SelItem.Content = (T 'Отмеченные') + '  (' + $n + ')' }
+    if ($p.SelItem) { $p.SelItem.Content.Text = (T 'Отмеченные') + '  (' + $n + ')' }
+    $p.Hint.Visibility = $(if ($p.Search.Text) { 'Collapsed' } else { 'Visible' })
+    # Выбранный раздел подсвечиваем сами: у списка в тёмной теме нет заметной подсветки.
+    foreach ($li in $p.Cats.Items) {
+        $on = ($li -eq $p.Cats.SelectedItem -and -not $q)
+        $li.Content.Foreground = Br $(if ($on) { '#34D399' } else { '#C9D6CF' })
+        $li.Content.FontWeight = $(if ($on) { 'SemiBold' } else { 'Normal' })
+    }
 }
 function New-AppPickWindow([string]$current) {
     $items = @(Get-AppPickItems $current)
@@ -57,8 +64,11 @@ function New-AppPickWindow([string]$current) {
     [void]$top.Children.Add((New-Tb (T 'Выбор программ') 20 '#E6EFEA' $true))
     $sub = New-Tb (T 'Отметьте программы, которые нужно установить на компьютеры. Они ставятся тихо через winget.') 13 '#8C9A93'; $sub.Margin = '0,4,0,10'
     [void]$top.Children.Add($sub)
+    $sg = New-Object System.Windows.Controls.Grid
     $search = New-Object System.Windows.Controls.TextBox; $search.Padding = '8,5'; $search.ToolTip = (T 'Поиск по названию')
-    [void]$top.Children.Add($search)
+    $hint = New-Tb (T 'Поиск по названию') 13 '#6B7A73'; $hint.Margin = '12,0,0,0'; $hint.VerticalAlignment = 'Center'; $hint.IsHitTestVisible = $false
+    [void]$sg.Children.Add($search); [void]$sg.Children.Add($hint)
+    [void]$top.Children.Add($sg)
     [System.Windows.Controls.DockPanel]::SetDock($top, 'Top'); [void]$dp.Children.Add($top)
 
     $bp = New-Object System.Windows.Controls.DockPanel; $bp.Margin = '0,12,0,0'
@@ -69,9 +79,10 @@ function New-AppPickWindow([string]$current) {
     [System.Windows.Controls.DockPanel]::SetDock($bp, 'Bottom'); [void]$dp.Children.Add($bp)
 
     $g = New-Object System.Windows.Controls.Grid
-    foreach ($w0 in @('250', '*')) { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w0; [void]$g.ColumnDefinitions.Add($cd) }
+    foreach ($w0 in @('300', '*')) { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w0; [void]$g.ColumnDefinitions.Add($cd) }
     $lb = New-Object System.Windows.Controls.ListBox; $lb.Margin = '0,0,12,0'; $lb.Background = Br '#00000000'; $lb.BorderThickness = '0'
-    $addCat = { param($tag, $text) $li = New-Object System.Windows.Controls.ListBoxItem; $li.Content = $text; $li.Tag = $tag; $li.Padding = '10,7'; [void]$lb.Items.Add($li); return $li }
+    [System.Windows.Controls.ScrollViewer]::SetHorizontalScrollBarVisibility($lb, 'Disabled')
+    $addCat = { param($tag, $text) $li = New-Object System.Windows.Controls.ListBoxItem; $tb0 = New-Tb $text 14 '#C9D6CF'; $li.Content = $tb0; $li.Tag = $tag; $li.Padding = '10,7'; [void]$lb.Items.Add($li); return $li }
     [void](& $addCat '*all' ((T 'Все программы') + '  (' + $items.Count + ')'))
     $selItem = & $addCat '*sel' ''
     $order = @($script:AppPickCats.Keys) + @($items | ForEach-Object { $_.Cat } | Select-Object -Unique | Where-Object { -not $script:AppPickCats.Contains($_) -and $_ -ne '*own' })
@@ -100,7 +111,7 @@ function New-AppPickWindow([string]$current) {
     [void]$dp.Children.Add($g)
     $win.Content = $dp
 
-    $script:AppPick = @{ Win = $win; Search = $search; Cats = $lb; Boxes = $boxes; Count = $cnt; Empty = $empty; SelItem = $selItem; Result = $null; Order = @($current -split '[\s,;]+' | Where-Object { $_ }) }
+    $script:AppPick = @{ Win = $win; Search = $search; Hint = $hint; Cats = $lb; Boxes = $boxes; Count = $cnt; Empty = $empty; SelItem = $selItem; Result = $null; Order = @($current -split '[\s,;]+' | Where-Object { $_ }) }
     $lb.Add_SelectionChanged({ if ($script:AppPick.Search.Text) { $script:AppPick.Search.Text = '' } else { Update-AppPick } })
     $search.Add_TextChanged({ Update-AppPick })
     $bNone.Add_Click({ foreach ($cb in $script:AppPick.Boxes) { $cb.IsChecked = $false }; Update-AppPick })
