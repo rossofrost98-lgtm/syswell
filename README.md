@@ -22,7 +22,7 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable для флешки: настройки и данные хранятся в папке Supernova_Data рядом с программой, на компьютере ничего не остаётся. |
-| [Прошлая версия 3.1.1](release/3.1.1/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.1/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.1/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.1/setup_supernova.exe). |
+| [Прошлая версия 3.1.2](release/3.1.2/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.2/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.2/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.2/setup_supernova.exe). |
 | [Прошлая версия 3.1.0](release/3.1.0/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.0/setup_supernova.exe). |
 | [Прошлая версия 3.0.9](release/3.0.9/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.9/setup_supernova.exe). |
 | [Прошлая версия 3.0.8](release/3.0.8/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.0.8/setup_supernova.exe). |
@@ -38,6 +38,12 @@
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
 Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
+
+## Что нового в 3.1.3
+
+- Новый экран «Парк ПК» (Сеть > «Парк ПК» или Отчёты): все компьютеры по кабинетам, кто в сети, оценка, диск, жалобы. Сверху те, кому нужно внимание.
+- Новое окно «Что ломается чаще всего» (Отчёты): какие проблемы находятся на этом компьютере чаще всего, с кнопкой исправить.
+- Код удалённого управления через Telegram загружается только когда бот включён. Это должно убрать ложное срабатывание антивируса Windows.
 
 ## Что нового в 3.1.2
 
