@@ -1618,7 +1618,7 @@ function Invoke-NetDeploy([string]$cfgJson) {
     foreach ($t in $targets) {
         $ip = ($t -split '\|')[0]; $grp = ''; if ($t -match '\|(.*)$') { $grp = $Matches[1] }
         if ($me -contains $ip) { Emit-Data ('NET|' + $ip + '|Это главный ПК, пропущен||||||' + $grp); continue }
-        $st[$ip] = @{ Ip = $ip; Group = $grp; Phase = 'wait'; Name = ''; Job = $null; NextPoll = [datetime]::MinValue; Start = $null; Score = ''; Pct = 0; Eta = 0; Disk = ''; Dest = '' }
+        $st[$ip] = @{ Ip = $ip; Group = $grp; Phase = 'wait'; Name = ''; Job = $null; NextPoll = [datetime]::MinValue; Start = $null; Score = ''; Pct = 0; Eta = 0; Disk = ''; Dest = ''; Probs = @() }
         $pending.Enqueue($ip)
         Emit-Data ('NET|' + $ip + '|В очереди||||||' + $grp)
     }
@@ -1652,6 +1652,7 @@ function Invoke-NetDeploy([string]$cfgJson) {
                                 if ($js.mac) { Emit-Data ('MAC|' + $ip + '|' + [string]$js.mac) }
                                 if ($js.done) {
                                     $s.Disk = [string]$js.disk
+                                    if ($js.probs) { $s.Probs = @($js.probs | ForEach-Object { [string]$_ } | Where-Object { $_ }) }
                                     $s.Phase = 'fetch'; $s.Dest = Join-Path $outDir ((($s.Group + ' ') -replace '^ $', '') + ($s.Name -replace '[\\/:*?"<>|]', '_') + '_' + $ip).Trim()
                                     $s.Job = Start-PoolJob $pool $global:NetFetchSb @($ip, $user, $pass, $s.Dest)
                                     Emit-Data ('NET|' + $ip + '|Получение отчёта|' + $s.Score + '||' + $s.Name)
@@ -1670,7 +1671,7 @@ function Invoke-NetDeploy([string]$cfgJson) {
                         $rep = Join-Path $s.Dest 'report.html'
                         $dk = ''; if ($s.Disk -and $s.Disk -notlike 'ok*') { $dk = ' (ДИСК!)' }
                         if ($r -eq 'OK') { Emit-Data ('NET|' + $ip + '|Готово' + $dk + '|' + $s.Score + '|' + $rep + '|' + $s.Name) } else { Emit-Data ('NET|' + $ip + '|Готово, но отчёт не скопирован: ' + $r + '|' + $s.Score + '||' + $s.Name) }
-                        $results += @{ Ip = $ip; Group = $s.Group; Name = $s.Name; State = 'готово'; Score = $s.Score; Rep = $rep; Disk = $s.Disk; Dest = $s.Dest }
+                        $results += @{ Ip = $ip; Group = $s.Group; Name = $s.Name; State = 'готово'; Score = $s.Score; Rep = $rep; Disk = $s.Disk; Dest = $s.Dest; Probs = $s.Probs }
                     }
                 }
             }
@@ -2020,7 +2021,10 @@ function Update-NetHistory($results, [string]$path) {
         $key = $x.Ip; if ($x.Name) { $key = $x.Name.ToUpper() }
         $list = @(); if ($hist.ContainsKey($key)) { $list = @($hist[$key]) }
         if ($list.Count -gt 0) { $prev[$x.Ip] = $list[$list.Count - 1] }
-        $list += [ordered]@{ d = (Get-Date).ToString('yyyy-MM-dd HH:mm'); s = [string]$x.Score; ip = $x.Ip; g = $x.Group; disk = [string]$x.Disk }
+        $e = [ordered]@{ d = (Get-Date).ToString('yyyy-MM-dd HH:mm'); s = [string]$x.Score; ip = $x.Ip; g = $x.Group; disk = [string]$x.Disk }
+        # p - названия проблем, найденных на ПК (для «Парк ПК»: что ломается чаще всего).
+        if ($x.Probs) { $e['p'] = @($x.Probs) }
+        $list += $e
         if ($list.Count -gt 30) { $list = @($list[($list.Count - 30)..($list.Count - 1)]) }
         $hist[$key] = $list
     }

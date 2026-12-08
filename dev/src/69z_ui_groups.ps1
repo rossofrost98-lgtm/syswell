@@ -76,6 +76,8 @@ $script:UI.BtnGrpReports.Add_Click({
         @{ Label = 'Копировать отчёт'; Sub = 'результаты проверки в буфер обмена'; Act = { Invoke-TileClick $script:UI.BtnCopyChecks } }
         @{ Label = 'Сохранить отчёт'; Sub = 'в файл на рабочий стол'; Act = { Invoke-TileClick $script:UI.BtnSaveReport } }
         @{ Label = 'Отчёты в Telegram'; Sub = 'присылать оценку ПК в чат'; Act = { Invoke-TileClick $script:UI.BtnTelegram } }
+        @{ Label = 'Что ломается чаще всего'; Sub = 'какие проблемы этот ПК находит снова и снова'; Act = { try { Show-ProblemStats } catch { Show-Msg ((T 'Ошибка:') + ' ' + $_.Exception.Message) '' 'Warning' } } }
+        @{ Label = 'Парк ПК'; Sub = 'здоровье всех компьютеров по кабинетам'; Act = { try { Show-Fleet } catch { Show-Msg ((T 'Ошибка:') + ' ' + $_.Exception.Message) '' 'Warning' } } }
     )
 })
 

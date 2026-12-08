@@ -71,6 +71,8 @@ function Start-QuickDiag {
         try { Set-ChecksCollapsed $true } catch {}
         $bad = @($script:dtChecks.Select("Level='bad'")).Count
         $warn = @($script:dtChecks.Select("Level='warn'")).Count
+        # «Что ломается чаще всего»: считаем только обычные проверки, не повторную после исправления.
+        if (-not $script:FixSummary -and $null -eq $script:FixBefore) { try { Add-ProblemStats @($script:dtChecks.Rows) } catch {} }
         $sc = Update-Score
         try { Add-RecentAction (T 'Проверка системы завершена') $(if ($bad -gt 0) { 'bad' } elseif ($warn -gt 0) { 'warn' } else { 'ok' }) } catch {}
         if ($script:FixSummary) { $script:FixBefore = $null; try { Show-FixSummary } catch { Append-Log ('Итог: ' + $_.Exception.Message) }; return }

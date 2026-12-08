@@ -39,6 +39,41 @@ if ($SelfTest) {
         if (-not [ScriptBlock]::Create($script:BotCode)) { [void]$problems.Add('код опроса Telegram не разбирается') }
         [void]$uiRes.Add('бот-команды из данных: ok')
     } catch { [void]$problems.Add('бот-команды из данных: ' + $_.Exception.Message) }
+    # «Парк ПК»: история, жалобы и список «Сеть» сводятся правильно, окно строится.
+    try {
+        $now0 = [datetime]'2026-12-08 12:00'
+        $hist0 = @{
+            'PC-01' = @([pscustomobject]@{ d = '2026-11-01 10:00'; s = '90'; ip = '10.9.9.11'; g = 'Кабинет 12'; disk = 'ok' }, [pscustomobject]@{ d = '2026-12-01 10:00'; s = '55'; ip = '10.9.9.11'; g = 'Кабинет 12'; disk = 'ok'; p = @('Мало места на диске C:', 'Временные файлы') })
+            'PC-02' = @([pscustomobject]@{ d = '2026-12-02 10:00'; s = '92'; ip = '10.9.9.12'; g = 'Кабинет 12'; disk = 'bad: Disk0 Warning'; p = @('Мало места на диске C:') })
+        }
+        $inbox0 = New-Object System.Collections.ArrayList
+        [void]$inbox0.Add(@($null, [pscustomobject]@{ pc = 'PC-02'; ip = '10.9.9.12'; time = '2026-12-05 09:00:00'; text = 'Не печатает принтер' }))
+        [void]$inbox0.Add(@($null, [pscustomobject]@{ pc = 'PC-09'; ip = ''; time = '2026-10-01 09:00:00'; text = 'старая жалоба' }))
+        $fd0 = Get-FleetData $hist0 $inbox0 'Кабинет 12: 10.9.9.11-13' $now0
+        $r1 = @($fd0.Rows | Where-Object { $_.Name -eq 'PC-01' })[0]; $r2 = @($fd0.Rows | Where-Object { $_.Name -eq 'PC-02' })[0]
+        if (@($fd0.Rows).Count -ne 2) { [void]$problems.Add('парк ПК: строк ' + @($fd0.Rows).Count + ' вместо 2') }
+        elseif ($r1.DeltaN -ne -35 -or $r1.Weight -lt 40) { [void]$problems.Add('парк ПК: ухудшение оценки не распознано') }
+        elseif (-not $r2.DiskBad -or $r2.Complaints -ne 1) { [void]$problems.Add('парк ПК: диск или жалоба не распознаны') }
+        elseif ([int]$fd0.ProbFreq['Мало места на диске C:'] -ne 2 -or [int]$fd0.Cats['Принтер и печать'] -ne 1 -or $fd0.Cats.ContainsKey('Другое')) { [void]$problems.Add('парк ПК: частые проблемы посчитаны неверно') }
+        Set-FleetOnline $fd0 @{ '10.9.9.11' = $true; '10.9.9.12' = $false; '10.9.9.13' = $true }
+        if (@($fd0.Rows).Count -ne 3 -or $r1.Online -ne $true -or $r2.Online -ne $false) { [void]$problems.Add('парк ПК: опрос «кто в сети» применён неверно') }
+        $fw0 = New-FleetWindow $fd0 $true
+        if ($script:Fleet.Dt.Rows.Count -ne 3) { [void]$problems.Add('парк ПК: в таблице ' + $script:Fleet.Dt.Rows.Count + ' строк') }
+        $script:Fleet = $null; try { $fw0.Close() } catch {}
+        [void]$uiRes.Add('парк ПК: ok')
+    } catch { [void]$problems.Add('парк ПК: ' + $_.Exception.Message) }
+    # «Что ломается чаще всего»: подсчёт по проверкам (во временном файле) и окно.
+    try {
+        $ps0 = $script:ProbStatsPath; $script:ProbStatsPath = Join-Path $env:TEMP ('sn_probstats_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            Add-ProblemStats @(@{ Level = 'bad'; Title = 'Мало места'; ActionId = 'temp-clean' }, @{ Level = 'ok'; Title = 'Диски в порядке'; ActionId = '' })
+            Add-ProblemStats @(@{ Level = 'bad'; Title = 'Мало места'; ActionId = 'temp-clean' }, @{ Level = 'warn'; Title = 'Автозагрузка'; ActionId = '' }, @{ Level = 'warn'; Title = 'Автозагрузка'; ActionId = '' })
+            $st0 = Get-ProblemStats
+            if ($st0.runs -ne 2 -or [int]$st0.items['Мало места'].n -ne 2 -or [int]$st0.items['Автозагрузка'].n -ne 1 -or $st0.items.ContainsKey('Диски в порядке') -or [string]$st0.items['Мало места'].a -ne 'temp-clean') { [void]$problems.Add('статистика проблем: подсчёт неверный') }
+            $sw0 = New-ProblemStatsWindow $st0; try { $sw0.Close() } catch {}
+            [void]$uiRes.Add('что ломается чаще всего: ok')
+        } finally { Remove-Item -LiteralPath $script:ProbStatsPath -Force -ErrorAction SilentlyContinue; $script:ProbStatsPath = $ps0 }
+    } catch { [void]$problems.Add('статистика проблем: ' + $_.Exception.Message) }
     # Нажимаем каждую плитку-группу по-настоящему: должно открыться её меню (без показа окна).
     try {
         $script:TileMenuProbe = New-Object System.Collections.ArrayList
@@ -310,6 +345,41 @@ if ($Shot) {
                 foreach ($a in @(@($true, '7-Zip', '7zip.7zip', '23.01', 'winget'), @($false, 'Google Chrome', 'Google.Chrome', '120.0', 'winget'), @($true, 'VLC media player', 'VideoLAN.VLC', '3.0.20', 'winget'), @($false, 'Mozilla Firefox', 'Mozilla.Firefox', '121.0', 'winget'), @($true, 'Notepad++', 'Notepad++.Notepad++', '8.6', 'winget'), @($false, 'Telegram', 'Telegram.TelegramDesktop', '4.14', 'winget'))) {
                     try { $row = $script:dtSearch.NewRow(); $row['Sel'] = $a[0]; $row['Name'] = $a[1]; $row['Id'] = $a[2]; $row['Version'] = $a[3]; $row['Source'] = $a[4]; $script:dtSearch.Rows.Add($row) } catch {}
                 }
+            }
+            elseif ($sp0[0] -eq 'fleetdemo') {
+                # Пример «Парк ПК» для снимка: три кабинета, жалобы, один выключенный и один новый ПК.
+                $n0 = Get-Date
+                $e0 = { param($days, $s, $ip, $g, $disk, $p) $o = [ordered]@{ d = $n0.AddDays(-$days).ToString('yyyy-MM-dd HH:mm'); s = $s; ip = $ip; g = $g; disk = $disk }; if ($p) { $o['p'] = @($p) }; [pscustomobject]$o }
+                $h0 = @{
+                    'K12-PC01' = @((& $e0 3 '94' '192.168.1.11' 'Кабинет 12' 'ok' $null))
+                    'K12-PC02' = @((& $e0 3 '88' '192.168.1.12' 'Кабинет 12' 'ok' $null))
+                    'K12-PC03' = @((& $e0 40 '81' '192.168.1.13' 'Кабинет 12' 'ok' $null), (& $e0 3 '52' '192.168.1.13' 'Кабинет 12' 'ok' @('Мало места на диске C:', 'Много программ в автозагрузке')))
+                    'K12-PC04' = @((& $e0 3 '90' '192.168.1.14' 'Кабинет 12' 'bad: WDC WD10 Warning' @('Диск: признаки износа')))
+                    'K12-PC05' = @((& $e0 3 '79' '192.168.1.15' 'Кабинет 12' 'ok' @('Временные файлы', 'Мало места на диске C:')))
+                    'K14-PC01' = @((& $e0 5 '91' '192.168.1.21' 'Кабинет 14' 'ok' $null))
+                    'K14-PC02' = @((& $e0 5 '67' '192.168.1.22' 'Кабинет 14' 'ok' @('Мало места на диске C:', 'Не установлены обновления Windows')))
+                    'K14-PC03' = @((& $e0 45 '85' '192.168.1.23' 'Кабинет 14' 'ok' @('Временные файлы')))
+                    'K14-PC04' = @((& $e0 5 '93' '192.168.1.24' 'Кабинет 14' 'ok' $null))
+                    'TEACHER-PC' = @((& $e0 2 '96' '192.168.1.30' 'Учительская' 'ok' $null))
+                }
+                $ib0 = New-Object System.Collections.ArrayList
+                foreach ($c0 in @(@('K14-PC02', 'Очень медленно работает и зависает браузер'), @('K12-PC04', 'Не печатает принтер в кабинете'), @('TEACHER-PC', 'Проектор не показывает изображение'), @('K12-PC04', 'Компьютер долго включается'))) { [void]$ib0.Add(@($null, [pscustomobject]@{ pc = $c0[0]; ip = ''; time = $n0.AddDays(-2).ToString('yyyy-MM-dd HH:mm:ss'); text = $c0[1] })) }
+                $fd1 = Get-FleetData $h0 $ib0 "Кабинет 12: 192.168.1.11-16`nКабинет 14: 192.168.1.21-24`nУчительская: 192.168.1.30" $n0
+                $on0 = @{}; foreach ($i0 in (@(11..16) + @(21..24) + @(30))) { $on0['192.168.1.' + $i0] = ($i0 -ne 24) }
+                Set-FleetOnline $fd1 $on0
+                $script:ShotWin = New-FleetWindow $fd1 $true; $script:ShotWin.Show()
+            }
+            elseif ($sp0[0] -eq 'statsdemo') {
+                # Пример «Что ломается чаще всего» для снимка.
+                $st1 = @{ runs = 12; items = @{
+                        'Мало места на диске C:' = @{ n = 9; first = '2026-10-01'; last = '2026-12-07'; lvl = 'bad'; a = 'ui:clean' }
+                        'Много программ в автозагрузке' = @{ n = 7; first = '2026-10-03'; last = '2026-12-07'; lvl = 'warn'; a = '' }
+                        'Временные файлы' = @{ n = 6; first = '2026-10-01'; last = '2026-12-05'; lvl = 'warn'; a = 'temp-clean' }
+                        'Не установлены обновления Windows' = @{ n = 3; first = '2026-11-02'; last = '2026-11-28'; lvl = 'warn'; a = '' }
+                        'Были внезапные перезагрузки' = @{ n = 2; first = '2026-11-10'; last = '2026-11-20'; lvl = 'warn'; a = 'bsod-trace' }
+                        'DNS отвечает медленно' = @{ n = 1; first = '2026-11-15'; last = '2026-11-15'; lvl = 'bad'; a = '' }
+                    } }
+                $script:ShotWin = New-ProblemStatsWindow $st1; $script:ShotWin.Show()
             }
             elseif ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
             elseif ($sp0[0] -eq 'ui') {
