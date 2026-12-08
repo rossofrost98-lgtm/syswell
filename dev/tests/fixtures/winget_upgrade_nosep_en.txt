@@ -1,0 +1,14 @@
+﻿   - 
+   \ 
+Name                                              Id                                 Version         Available        Source
+App Installer                                     Microsoft.AppInstaller             1.29.379.0      1.29.380         winget
+EffectCraft                                       ArtCraft.EffectCraft               0.11.1          0.26.0           winget
+FilmCraft                                         ArtCraft.FilmCraft                 0.9.0           0.21.1           winget
+Git                                               Git.Git                            2.56.1          2.56.1.2         winget
+GitHub CLI                                        GitHub.cli                         2.106.0         2.106.1          winget
+GitHub Copilot                                    GitHub.CopilotApp                  1.5.0           1.6.2            winget
+Microsoft Visual Studio Code (User)               Microsoft.VisualStudioCode         1.148.0         1.149.0          winget
+Microsoft Windows Desktop Runtime - 8.0.19 (x64)  Microsoft.DotNet.DesktopRuntime.8  8.0.19          8.0.34           winget
+Nefarius Virtual Gamepad Emulation Bus Driver     ViGEm.ViGEmBus                     1.17.333.0      1.22.0           winget
+Outlook for Windows                               Microsoft.Outlook                  1.2026.602.400  1.2026.1026.100  winget
+10 upgrades available.

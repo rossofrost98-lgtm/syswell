@@ -4,6 +4,54 @@
 #  (их задаёт вызывающий код или функция Initialize-ErrorIndex).
 # =====================================================================================
 
+# Разбор баз (ошибки/Win+R/каталог) запускаем в фоне КАК МОЖНО РАНЬШЕ, чтобы он
+# успел закончиться к первому использованию (Wait-SwData в 63_ui_tabs). Забирает
+# результат там же. Ускоряет запуск: разбор идёт параллельно построению интерфейса.
+$script:SwDataLoad = {
+    param($jErr, $jWinR, $jApp)
+    $o = @{ ErrorDb = @(); WinRDb = @(); AppDb = @() }
+    # Без @(...): в Windows PowerShell 5.1 ConvertFrom-Json отдаёт массив одним объектом.
+    if ($jErr) { $o.ErrorDb = $jErr | ConvertFrom-Json }
+    if ($jWinR) { $o.WinRDb = $jWinR | ConvertFrom-Json }
+    if ($jApp) { $o.AppDb = $jApp | ConvertFrom-Json }
+    # Строки добавляются массивом значений (порядок колонок как ниже) - это в разы быстрее, чем NewRow по полям.
+    $t = New-Object System.Data.DataTable
+    foreach ($n in 'Group', 'Code', 'Meaning', 'Action') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.ErrorDb) { [void]$t.Rows.Add([object[]]@([string]$r.g, [string]$r.c, [string]$r.m, [string]$r.a)) }
+    $t.EndLoadData(); $o.dtErr = $t
+
+    $t = New-Object System.Data.DataTable
+    foreach ($n in 'Group', 'Command', 'Description', 'Can') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.WinRDb) {
+        $cmd = [string]$r.c
+        $can = 'Y'
+        if ($cmd -match '<' -or $cmd -match ',\s' -or $cmd -match '^verifier' -or $cmd -match '\$') { $can = 'N' }
+        if ($cmd -match '^(calc|msdt)' -and $cmd -match ',') { $can = 'N' }
+        [void]$t.Rows.Add([object[]]@([string]$r.g, $cmd, [string]$r.d, $can))
+    }
+    $t.EndLoadData(); $o.dtWinR = $t
+
+    $t = New-Object System.Data.DataTable
+    [void]$t.Columns.Add('Sel', [bool])
+    foreach ($n in 'Category', 'Id', 'Name') { [void]$t.Columns.Add($n, [string]) }
+    $t.BeginLoadData()
+    foreach ($r in $o.AppDb) { [void]$t.Rows.Add([object[]]@($false, [string]$r.k, [string]$r.i, [string]$r.n)) }
+    $t.EndLoadData(); $o.dtCatalog = $t
+    return $o
+}
+$script:ErrorDb = @(); $script:WinRDb = @(); $script:AppDb = @()
+$script:SwDataPs = $null; $script:SwDataH = $null; $script:SwDataReady = $false
+# Фоновые режимы (сетевое задание, значок у часов, проверка по расписанию, удаление) окна не строят: им поток не нужен.
+if (-not ($RemoteJob -or $ScheduledCheck -or $Tray -or $Uninstall)) {
+    try {
+        $script:SwDataPs = [powershell]::Create()
+        [void]$script:SwDataPs.AddScript([string]$script:SwDataLoad).AddArgument((Get-SwAsset 'ErrorDb')).AddArgument((Get-SwAsset 'WinRDb')).AddArgument((Get-SwAsset 'AppDb'))
+        $script:SwDataH = $script:SwDataPs.BeginInvoke()
+    } catch { $script:SwDataPs = $null }
+}
+
 function New-DT {
     param([string[]]$Names, [string[]]$Bools = @())
     $dt = New-Object System.Data.DataTable
@@ -126,33 +174,69 @@ function Get-Verdict([string]$id, [string]$text, $exits, [bool]$IsAdmin = $true)
     return @{ Level = 'ok'; Text = 'Выполнено.' }
 }
 
+# Похоже ли значение на Id пакета winget: Publisher.App (точка с символами после)
+# или 12-символьный код магазина. Так строка-итог («10 upgrades available.») не
+# принимается за пакет, а заголовок находится по первой строке данных.
+function Test-WingetId([string]$id) {
+    return ($id -match '^[\w\-+]+(\.[\w\-+]+)+$' -or $id -match '^9[A-Z0-9]{11}$')
+}
+# Разбивает строку winget на ячейки по позициям столбцов заголовка.
+function Split-WingetLine([string]$ln, $starts) {
+    $cells = @()
+    for ($c = 0; $c -lt $starts.Count; $c++) {
+        $s = $starts[$c]
+        if ($s -ge $ln.Length) { $cells += ''; continue }
+        if ($c -lt $starts.Count - 1) {
+            $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
+            $cells += $ln.Substring($s, $e - $s).Trim()
+        } else { $cells += $ln.Substring($s).Trim() }
+    }
+    return [string[]]$cells
+}
 function ConvertFrom-WingetTable([string]$text) {
-    $lines = $text -split "`r?`n"
+    # Чистим вывод: BOM, управляющие символы и строки-спиннеры прогресса (- \ | /).
+    $clean = $text.TrimStart([char]0xFEFF)
+    $lines = @(($clean -replace "`r", "`n") -split "`n" | ForEach-Object {
+            ($_ -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
+        } | Where-Object { $_.Trim().Length -gt 0 -and $_.Trim() -notmatch '^[-\\/|]$' })
+    if ($lines.Count -lt 2) { return @() }
+    # Разделитель из дефисов есть не всегда: новый winget при выводе в трубу его не печатает.
     $sep = -1
-    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^-{8,}\s*$') { $sep = $i; break } }
-    if ($sep -lt 1) { return @() }
-    $hdr = $lines[$sep - 1]
-    $starts = @([regex]::Matches($hdr, '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^[-─]{8,}\s*$') { $sep = $i; break } }
+    if ($sep -ge 1) {
+        $hdrIdx = $sep - 1; $dataStart = $sep + 1
+    } else {
+        # Без разделителя: заголовок - первая строка, за которой следующая разбирается как данные.
+        $hdrIdx = -1
+        for ($i = 0; $i -lt $lines.Count - 1; $i++) {
+            $st = @([regex]::Matches($lines[$i], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
+            if ($st.Count -lt 3) { continue }
+            $probe = Split-WingetLine $lines[$i + 1] $st
+            if ($probe.Count -ge 2 -and (Test-WingetId ([string]$probe[1]))) { $hdrIdx = $i; break }
+        }
+        if ($hdrIdx -lt 0) { return @() }
+        $dataStart = $hdrIdx + 1
+    }
+    $starts = @([regex]::Matches($lines[$hdrIdx], '\S+(?:\s\S+)*') | ForEach-Object { $_.Index })
     if ($starts.Count -lt 3) { return @() }
     $rows = New-Object System.Collections.ArrayList
-    for ($i = $sep + 1; $i -lt $lines.Count; $i++) {
-        $ln = $lines[$i]
-        if ($ln.Trim().Length -eq 0) { continue }
-        $cells = @()
-        for ($c = 0; $c -lt $starts.Count; $c++) {
-            $s = $starts[$c]
-            if ($s -ge $ln.Length) { $cells += ''; continue }
-            if ($c -lt $starts.Count - 1) {
-                $e = $starts[$c + 1]; if ($e -gt $ln.Length) { $e = $ln.Length }
-                $cells += $ln.Substring($s, $e - $s).Trim()
-            } else { $cells += $ln.Substring($s).Trim() }
-        }
-        if ($cells[1] -match '^[\w.\-+]+$') { [void]$rows.Add($cells) }
+    for ($i = $dataStart; $i -lt $lines.Count; $i++) {
+        $cells = Split-WingetLine $lines[$i] $starts
+        if (Test-WingetId ([string]$cells[1])) { [void]$rows.Add($cells) }
     }
     return $rows.ToArray()
 }
 
 function Test-IsStoreId([string]$id) { return ($id -match '^9[A-Z0-9]{11}$') }
+
+# Быстрое заполнение выпадающего списка уникальными значениями поля (без медленного
+# конвейера ForEach-Object | Select-Object -Unique: заметно экономит время запуска).
+function Add-UniqueItems($combo, $rows, [string]$field, [string]$allLabel) {
+    [void]$combo.Items.Add($allLabel)
+    $set = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($r in @($rows)) { $v = [string]$r.$field; if ($v -and $set.Add($v)) { [void]$combo.Items.Add($v) } }
+    $combo.SelectedIndex = 0
+}
 
 function PsWith([hashtable]$Vars, [string]$Body) {
     $pre = ''

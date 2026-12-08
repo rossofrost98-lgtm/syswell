@@ -1,20 +1,9 @@
 ﻿# ------------------------------------------------------------------------------------
 #  Запуск
 # ------------------------------------------------------------------------------------
-$cats = @($script:AppDb | ForEach-Object { [string]$_.k } | Select-Object -Unique)
-[void]$script:UI.CmbCat.Items.Add('Все категории')
-foreach ($c in $cats) { [void]$script:UI.CmbCat.Items.Add($c) }
-$script:UI.CmbCat.SelectedIndex = 0
-
-$grpsE = @($script:ErrorDb | ForEach-Object { [string]$_.g } | Select-Object -Unique)
-[void]$script:UI.CmbErrGroup.Items.Add('Все группы')
-foreach ($g in $grpsE) { [void]$script:UI.CmbErrGroup.Items.Add($g) }
-$script:UI.CmbErrGroup.SelectedIndex = 0
-
-$grpsR = @($script:WinRDb | ForEach-Object { [string]$_.g } | Select-Object -Unique)
-[void]$script:UI.CmbRGroup.Items.Add('Все разделы')
-foreach ($g in $grpsR) { [void]$script:UI.CmbRGroup.Items.Add($g) }
-$script:UI.CmbRGroup.SelectedIndex = 0
+Add-UniqueItems $script:UI.CmbCat $script:AppDb 'k' 'Все категории'
+Add-UniqueItems $script:UI.CmbErrGroup $script:ErrorDb 'g' 'Все группы'
+Add-UniqueItems $script:UI.CmbRGroup $script:WinRDb 'g' 'Все разделы'
 
 Update-CatCount
 $script:Window.Title = 'Supernova Engine ' + $script:AppVersion + '  ·  Advanced System Optimization & Repair'
@@ -86,4 +75,5 @@ $script:Window.Dispatcher.Add_UnhandledException({
 $adminText = 'без прав администратора'; if ($script:IsAdmin) { $adminText = 'с правами администратора' }
 Append-Log ($script:AppTitle + ' ' + $script:AppVersion + ' запущен ' + $adminText + '. Windows сборка ' + $script:OsBuild + '. Журнал: ' + $script:LogFile)
 
+Mark-Boot '65'
 # Самопроверка перенесена в 69z_ui_zstart.ps1: она должна идти после загрузки всех частей интерфейса.
