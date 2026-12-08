@@ -81,7 +81,8 @@ full = '\n'.join(p.rstrip('\n') + '\n' for p in parts)
 # скрипт RAT-вирусом (Trojan:Win32/AsyncRAT). В Supernova.dat это просто данные.
 #   HERE_EXT  - текст, где перевод строк не важен (C#, PS, XML): читается Get-SwAsset.
 #   BIN_EXT   - .cmd для WinPE, где важны CRLF: хранится base64, читается Get-SwText.
-HERE_EXT = ['PxeCs', 'WebCs', 'StressCs', 'PxeClient', 'PxeUnattend', 'PxeReadyPs', 'PxeNextBoot']
+HERE_EXT = ['PxeCs', 'WebCs', 'StressCs', 'PxeClient', 'PxeUnattend', 'PxeReadyPs', 'PxeNextBoot',
+            'BotCode', 'BotHandlers', 'BotHelp']
 BIN_EXT  = ['PxeDeployCmd', 'PxeSetupComplete']
 _lines = full.split('\n')
 _out = []

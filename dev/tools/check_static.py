@@ -134,6 +134,13 @@ leak = re.findall(r'\$script:(?:UI|Window|Job|Timer)\b|System\.Windows\.', core)
 
 # --- функции ---
 defined = set(re.findall(r'(?im)^\s*function\s+([A-Za-z][\w-]*)', src))
+# Функции, вынесенные в Supernova.dat как данные (бот-команды): определяются из текста
+# при включённом боте, поэтому в dist/WinHelper.ps1 их как function нет — читаем из .dat.
+try:
+    dat = open(os.path.join(ROOT, 'dist/Supernova.dat'), encoding='utf-8').read()
+    defined |= set(re.findall(r'(?im)^\s*function\s+(?:script:)?([A-Za-z][\w-]*)', dat))
+except OSError:
+    pass
 called = set(re.findall(r'(?m)(?:^|[\s({;|])((?:Show|Confirm|Append|Set|Start|Update|Refresh|Apply|Build|Fill|Install|Need|Invoke|Open|Restart|Process|Complete|Tick|Find|Format|Add|Convert|Escape|Test|Summarize|Hide|New|Initialize|Protect)-[A-Za-z]+)\b', src))
 std = set('''Add-AppxProvisionedPackage New-LocalUser Set-LocalUser New-SmbShare Start-Service Stop-Service Restart-Service Start-Process Stop-Process Test-Path New-Item New-Object Add-Type Add-Content Format-Table Set-ItemProperty Get-ItemProperty Set-DnsClientServerAddress Add-PrinterPort Add-Printer Set-Printer Remove-Printer Add-AppxPackage Update-MpSignature Start-MpScan Enable-ComputerRestore Start-Sleep Set-Content Test-Connection Test-NetConnection Set-ExecutionPolicy Add-Capability Add-Action Optimize-Volume Format-List Format-Hint Initialize-ErrorIndex Set-Service Invoke-RestMethod New-ItemProperty New-ScheduledTaskAction New-ScheduledTaskSettingsSet New-ScheduledTaskTrigger New-TimeSpan Add-Member Add-PrinterDriver Invoke-WebRequest New-NetFirewallRule New-SelfSignedCertificate Set-AuthenticodeSignature New-ScheduledTaskPrincipal Start-ScheduledTask Set-NetConnectionProfile Enable-NetFirewallRule New-PSDrive Confirm-SecureBootUEFI Get-StorageReliabilityCounter Set-WinUserLanguageList'''.split())
 unk = sorted(c for c in called if c not in defined and c not in std)

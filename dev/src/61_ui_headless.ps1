@@ -111,7 +111,7 @@ if ($RemoteJob) {
     $logPath = Join-Path $repDir 'log.txt'
     $stPath = Join-Path $repDir 'status.json'
     $mac = ''; try { $mac = [string](@(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | Sort-Object { $_.ifIndex })[0].MacAddress) } catch {}
-    $script:RjState = @{ name = $env:COMPUTERNAME; state = 'Запуск'; pct = 0; score = ''; bad = 0; warn = 0; time = ''; eta = 40; disk = ''; mac = $mac; off = ($Opts -match 'o'); done = $false }
+    $script:RjState = @{ name = $env:COMPUTERNAME; state = 'Запуск'; pct = 0; score = ''; bad = 0; warn = 0; time = ''; eta = 40; disk = ''; mac = $mac; off = ($Opts -match 'o'); done = $false; probs = @() }
     $script:RjStart = Get-Date
     function Save-RjStatus {
         $script:RjState.time = (Get-Date).ToString('dd.MM.yyyy HH:mm:ss')
@@ -173,10 +173,12 @@ if ($RemoteJob) {
         while ($q.TryDequeue([ref]$line)) {
             if ($line.StartsWith('@@DATA|STAGE|')) { $p = $line.Split('|'); $script:RjState.state = $p[2]; $script:RjState.pct = [int]$p[3]; Save-RjStatus; continue }
             if ($line.StartsWith('@@DATA|DISK|')) { $script:RjState.disk = $line.Substring(12); continue }
-            if ($line -eq '@@DATA|RESETCHK') { $script:RjState.bad = 0; $script:RjState.warn = 0; continue }
+            if ($line -eq '@@DATA|RESETCHK') { $script:RjState.bad = 0; $script:RjState.warn = 0; $script:RjState.probs = @(); continue }
             if ($line.StartsWith('@@CHECK|')) {
                 $p = $line.Split('|', 5)
                 if ($p[1] -eq 'bad') { $script:RjState.bad++ } elseif ($p[1] -eq 'warn') { $script:RjState.warn++ }
+                # Названия найденных проблем уходят главному ПК: из них «Парк ПК» считает, что ломается чаще всего.
+                if (($p[1] -eq 'bad' -or $p[1] -eq 'warn') -and $p.Count -gt 2 -and $p[2] -and @($script:RjState.probs).Count -lt 15 -and @($script:RjState.probs) -notcontains $p[2]) { $script:RjState.probs = @($script:RjState.probs) + $p[2] }
                 $sw.WriteLine('[' + $p[1] + '] ' + $p[2] + $(if ($p.Count -gt 4 -and $p[4]) { ': ' + $p[4] } else { '' }))
                 continue
             }
