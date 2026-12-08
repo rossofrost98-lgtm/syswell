@@ -1,9 +1,9 @@
 {
-  "version": "3.1.2",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.2",
-  "sha256": "c6e44f30729680f06a5ea7ef30fd88a5a6fa683d4149d9c273c30ade2f9a3585",
-  "size": 1836032,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.2",
-  "notes": "Галочки в таблицах выбора программ теперь в стиле программы: тёмный квадрат со скруглением, отмеченная — зелёная с галочкой. Раньше были обычные белые квадратики Windows.",
-  "sig": "dwuow0QmUKvoTbIYpsFgJda5q8gsAytFm+FnRKCwemLHylbCanrBcoDzd98tCQCPSoHcaXEhBpRXbnG7/H552JXAifClNyFbYWT5FufZwMOItjoANHUOGUUkSNFp+a1rTFdPGN8Dn7RRqgBEDLTBaXpU6SoWIe/LgjP6DjGjSRxpXwv5lzjE5TRM0zkvAFqZfTMHuYqjZ4YP3nJIZ25eA4j2gBA8mAn+Feda2pIT/fwt6c4ooMhWsSRmEDTGZfe8NRKSMqYlkMpXQtaGroUemAuryELD4KFwg3iShTw0kXc8StV6YjO3ckBglAVx/G8MX+vWmDLzyZHziTxWCnKN8Vuc5AhT7MiowJ/Phd+KyUld15zJaGjlHGqAV7P98KXG5zv8Nl7Dp3SfH+lDuDEx5KemoqegJpQqe71YUfHORUgdyXw8XkDt1kAy+uUsFUV7GV0ZpHzOF3r9a+DDYr4KQc0DuptRE+HhfbAe/Yw/rzmRiF6X+3gN2qNXnvT8Prmj"
+  "version": "3.1.3",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.3",
+  "sha256": "a5e80648d38c1a03af2063b38c4e72e9616ebdff47520d22a8961aea2741578f",
+  "size": 1885184,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.3",
+  "notes": "Новый экран «Парк ПК» и окно «Что ломается чаще всего». Код Telegram-бота загружается только когда бот включён, чтобы не срабатывал антивирус Windows.",
+  "sig": "lPMRPM9RLHmQ98s/xmVT4SH3jzrzgpeE8CVAV+ezHx5Xcpq066Y/53OGI0eyxyeBijCPe+/iCLKNb+jpCW2gHD+wRJQfpBuhEnTAlwszyLZ/4V2u+70Ft1YBr+Kat4KfD3nf4NAWlI8CKaJwBjZQlEVSbT4tGQgqMQFEIUMy33DRfGdlQA4qMCcnWzGIOezYH9G56L8H2rHNhIM5b8tYz5eAqfT14GxZnjB1/2jtgXazEioWh4u+ctlSa02PQ9jdsqyMmPNp54rMFpikj5xD8LgNXgW63WJzGxvKRFeSKujbUyq+tuG3kTqS1w1ufXTKbevBAdrEwfHfAXTn0g8gP0nF8kFtMuVIRGBzipZ0fhS2mi7gS0HgBil4skdUpnyMHEElVuTaYHtss42uxGxwvhk7SMBRXAAaxNLNWjEInknpmyvMDWMS/2/N5nCRSIJeh8MH1jM7JsRayJj/zQdoxGIIsMgx+cx4mMMXwjp2G+r2y5Hb8zzh7OEnd+kH96VS"
 }
