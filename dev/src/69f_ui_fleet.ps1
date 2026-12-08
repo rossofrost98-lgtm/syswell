@@ -90,7 +90,7 @@ function New-ProblemStatsWindow($st) {
             $row = New-Object System.Windows.Controls.Border; $row.CornerRadius = '12'; $row.Padding = '14,10'; $row.Margin = '0,0,0,8'; $row.BorderThickness = '1'
             try { $row.Background = $script:Window.FindResource('GlassBg'); $row.BorderBrush = $script:Window.FindResource('GlassBorder') } catch { $row.Background = Br '#111513' }
             $g = New-Object System.Windows.Controls.Grid
-            foreach ($w0 in @('14', '*', '170', '160', 'Auto')) { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w0; [void]$g.ColumnDefinitions.Add($cd) }
+            foreach ($w0 in @('14', '*', '170', '160', '170')) { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w0; [void]$g.ColumnDefinitions.Add($cd) }
             $dot = New-Object System.Windows.Shapes.Ellipse; $dot.Width = 9; $dot.Height = 9; $dot.VerticalAlignment = 'Center'
             if ($it.Lvl -eq 'bad') { $dot.Fill = Br '#F87171' } else { $dot.Fill = Br '#F5A524' }
             [void]$g.Children.Add($dot)
@@ -104,7 +104,7 @@ function New-ProblemStatsWindow($st) {
             [System.Windows.Controls.Grid]::SetColumn($cs, 3); [void]$g.Children.Add($cs)
             if ($it.A -and $it.A -ne 'reboot-now') {
                 $lbl = 'Исправить'; if ($it.A.StartsWith('nav:')) { $lbl = 'Перейти' } elseif ($script:ActionLabels.ContainsKey($it.A)) { $lbl = $script:ActionLabels[$it.A] }
-                $fb = New-Object System.Windows.Controls.Button; $fb.Content = (T $lbl); $fb.Tag = $it.A; $fb.Padding = '12,5'; $fb.VerticalAlignment = 'Center'
+                $fb = New-Object System.Windows.Controls.Button; $fb.Content = (T $lbl); $fb.Tag = $it.A; $fb.Padding = '12,5'; $fb.VerticalAlignment = 'Center'; $fb.HorizontalAlignment = 'Right'
                 try { $fb.Style = $script:Window.FindResource('BtnGhost') } catch {}
                 $fb.Add_Click({ param($s, $e) $id = [string]$s.Tag; [System.Windows.Window]::GetWindow($s).Close(); try { Invoke-NextStep $id } catch { Append-Log ('Исправление: ' + $_.Exception.Message) } })
                 [System.Windows.Controls.Grid]::SetColumn($fb, 4); [void]$g.Children.Add($fb)
@@ -350,7 +350,7 @@ function New-FleetWindow($data, [bool]$noPing = $false) {
     } else {
         $g = New-Object System.Windows.Controls.DataGrid; $g.IsReadOnly = $true; $g.AutoGenerateColumns = $false
         try { $g.Style = $script:Window.FindResource('DG') } catch {}
-        foreach ($c in @(@('Что не так', 'Why', 230), @('Компьютер', 'Name', 150), @('Кабинет', 'Group', 120), @('IP', 'Ip', 115), @('Связь', 'Online', 85), @('Оценка', 'Score', 70), @('Изм.', 'Delta', 55), @('Диск', 'Disk', 60), @('Жалобы', 'Compl', 70), @('Обслужен', 'Last', 130))) {
+        foreach ($c in @(@('Что не так', 'Why', 250), @('Компьютер', 'Name', 150), @('Кабинет', 'Group', 120), @('IP', 'Ip', 115), @('Связь', 'Online', 85), @('Оценка', 'Score', 70), @('Изм.', 'Delta', 55), @('Диск', 'Disk', 85), @('Жалобы', 'Compl', 70), @('Обслужен', 'Last', 130))) {
             $col = New-Object System.Windows.Controls.DataGridTextColumn; $col.Header = (T $c[0]); $col.Binding = New-Object System.Windows.Data.Binding($c[1]); $col.Width = $c[2]; [void]$g.Columns.Add($col)
         }
         $g.ItemsSource = $dt.DefaultView
