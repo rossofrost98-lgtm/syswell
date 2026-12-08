@@ -102,6 +102,7 @@ $script:UI.BtnGrpApps.Add_Click({
         @{ Label = 'Обновить программы'; Sub = 'обновить всё установленное'; Act = { Invoke-TileClick $script:UI.BtnSimpleUpdateApps } }
         @{ Label = 'Удалить программы'; Sub = 'список всех программ, отметить и удалить'; Act = { Open-Uninstall } }
         @{ Label = 'Чистый реестр'; Sub = 'убрать записи уже удалённых программ, с копией'; Act = { Invoke-FixAction 'clean-registry' } }
+        @{ Label = 'Ярлыки удалённых программ'; Sub = 'убрать ярлыки, которые ведут в никуда'; Act = { Invoke-FixAction 'dead-shortcuts' } }
     )
 })
 
