@@ -181,6 +181,15 @@ function ConvertFrom-WingetTable([string]$text) {
 
 function Test-IsStoreId([string]$id) { return ($id -match '^9[A-Z0-9]{11}$') }
 
+# Быстрое заполнение выпадающего списка уникальными значениями поля (без медленного
+# конвейера ForEach-Object | Select-Object -Unique: заметно экономит время запуска).
+function Add-UniqueItems($combo, $rows, [string]$field, [string]$allLabel) {
+    [void]$combo.Items.Add($allLabel)
+    $set = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($r in @($rows)) { $v = [string]$r.$field; if ($v -and $set.Add($v)) { [void]$combo.Items.Add($v) } }
+    $combo.SelectedIndex = 0
+}
+
 function PsWith([hashtable]$Vars, [string]$Body) {
     $pre = ''
     foreach ($k in $Vars.Keys) { $pre += ('$' + $k + ' = ' + (Q ([string]$Vars[$k])) + "`n") }
