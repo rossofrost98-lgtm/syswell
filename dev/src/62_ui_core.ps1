@@ -8,14 +8,12 @@ if ($script:Theme -eq 'system') { $script:Theme = 'dark'; try { if ((Get-ItemPro
 if ($script:Theme -ne 'light') { $script:Theme = 'dark' }
 # Режим высокой контрастности Windows: системные цвета, без фона и анимаций (SUPERNOVA_HC=1 включает для проверки).
 $script:HighContrast = [bool][System.Windows.SystemParameters]::HighContrast -or $env:SUPERNOVA_HC -eq '1'
-# Фон: Mica (по умолчанию, Windows 11 22H2 и новее), живая «туманность» или строгий (неподвижный градиент).
+# Фон: живая «туманность» или строгий неподвижный градиент (по умолчанию). Старое значение 'mica' = строгий.
 $script:Bg = [string]$script:UiCfg['Bg']
-if (-not $script:Bg) { $script:Bg = 'mica' }
-if ($script:Bg -eq 'mica' -and [Environment]::OSVersion.Version.Build -lt 22621) { $script:Bg = 'plain' }
+if ($script:Bg -eq 'mica' -or -not $script:Bg) { $script:Bg = 'plain' }
 # Значки плиток: обычные (по умолчанию, спокойные, одного цвета) или цветные (по смыслу).
 $script:IconsPlain = ([string]$script:UiCfg['Icons'] -ne 'color')
-$script:Mica = (-not $script:HighContrast) -and $script:Bg -eq 'mica' -and [Environment]::OSVersion.Version.Build -ge 22621
-$script:BgPlain = $script:HighContrast -or $script:Bg -in 'plain', 'mica'
+$script:BgPlain = $script:HighContrast -or $script:Bg -eq 'plain'
 $script:Lang = [string]$script:UiCfg['Lang']; if ($script:Lang -notin 'en', 'kk') { $script:Lang = 'ru' }
 $script:LightMap = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 foreach ($pair in @(
@@ -203,7 +201,7 @@ $script:LoadCachedType = {
     Add-Type @p
     return 'собран без кэша'
 }
-$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int GetWindowLong(System.IntPtr hwnd, int index); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int SetWindowLong(System.IntPtr hwnd, int index, int val);'
+$script:ShellCs = '[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr ctx); [System.Runtime.InteropServices.DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int v); [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attr, ref int val, int size);'
 try {
     $dllShell = $null; try { $dllShell = Get-TypeCachePath 'shell' $script:ShellCs } catch {}
     [void](& $script:LoadCachedType 'Supernova.Shell' $dllShell $script:ShellCs $null $true)
@@ -249,22 +247,6 @@ $script:CapBtnXaml = @'
   </ControlTemplate.Triggers>
 </ControlTemplate>
 '@
-# Mica: системный материал Windows 11 просвечивает сквозь полупрозрачный фон окна.
-function Set-Mica($win) {
-    try {
-        $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
-        $kind = 2
-        if ([Supernova.Shell]::DwmSetWindowAttribute($h, 38, [ref]$kind, 4) -ne 0) { return }
-        $chrome = [System.Windows.Shell.WindowChrome]::GetWindowChrome($win)
-        if ($chrome) { $chrome.GlassFrameThickness = '-1' }
-        # Без WS_SYSMENU Windows не рисует свои кнопки окна под нашими (пропадает и меню по Alt+Пробел).
-        [void][Supernova.Shell]::SetWindowLong($h, -16, ([Supernova.Shell]::GetWindowLong($h, -16) -band (-bnot 0x80000)))
-        [System.Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
-        $win.Background = [System.Windows.Media.Brushes]::Transparent
-        # Первый прямоугольник - непрозрачный градиент окна.
-        $win.Content.Children[0].Opacity = 0.55
-    } catch {}
-}
 function Set-GlassChrome($win) {
     try {
         $wc = New-Object System.Windows.Shell.WindowChrome
@@ -349,7 +331,7 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
 $script:OsPs = $null
 try { $script:OsPs = [powershell]::Create().AddScript({ Get-CimInstance Win32_OperatingSystem }); $script:OsH = $script:OsPs.BeginInvoke() } catch { $script:OsPs = $null }
 $script:Window = [Windows.Markup.XamlReader]::Load($xmlReader)
-$script:Window.Add_SourceInitialized({ Set-DarkTitleBar $script:Window; if ($script:Mica) { Set-Mica $script:Window } })
+$script:Window.Add_SourceInitialized({ Set-DarkTitleBar $script:Window })
 Mark-Boot 'xaml'
 $script:UI = @{}
 foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="([^"]+)"')) {
