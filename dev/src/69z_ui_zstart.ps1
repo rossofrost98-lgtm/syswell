@@ -295,6 +295,14 @@ if ($Shot) {
                 $script:FixSummary = @{ Score = 64; Problems = @('Временные файлы', 'Автозагрузка', 'Обновления Windows'); Free = ((Get-FreeBytesC) - 3.4GB); Boot = 48; At = (Get-Date) }
                 $script:ShotNoModal = $true; try { Show-FixSummary } finally { $script:ShotNoModal = $false }
             }
+            elseif ($sp0[0] -eq 'wgdemo') {
+                # Пример списка программ с отмеченными галочками для снимка (проверка стиля GridCheck).
+                Set-AppMode 'pro'; Set-NavTo 'Winget'
+                try { $script:dtSearch.Clear() } catch {}
+                foreach ($a in @(@($true, '7-Zip', '7zip.7zip', '23.01', 'winget'), @($false, 'Google Chrome', 'Google.Chrome', '120.0', 'winget'), @($true, 'VLC media player', 'VideoLAN.VLC', '3.0.20', 'winget'), @($false, 'Mozilla Firefox', 'Mozilla.Firefox', '121.0', 'winget'), @($true, 'Notepad++', 'Notepad++.Notepad++', '8.6', 'winget'), @($false, 'Telegram', 'Telegram.TelegramDesktop', '4.14', 'winget'))) {
+                    try { $row = $script:dtSearch.NewRow(); $row['Sel'] = $a[0]; $row['Name'] = $a[1]; $row['Id'] = $a[2]; $row['Version'] = $a[3]; $row['Source'] = $a[4]; $script:dtSearch.Rows.Add($row) } catch {}
+                }
+            }
             elseif ($sp0[0] -eq 'tour') { if (-not $script:Tour) { Start-Tour $true }; Show-TourStep ([int]$sp0[1] - 1) }
             elseif ($sp0[0] -eq 'ui') {
                 Set-AppMode 'pro'; Set-NavTo $sp0[1]; $script:ShotClear = $true

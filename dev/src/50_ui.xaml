@@ -427,6 +427,32 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Квадратная галочка под стекло для столбцов-выбора в таблицах программ -->
+    <Style x:Key="GridCheck" TargetType="CheckBox">
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="cbx" Width="20" Height="20" CornerRadius="6" Background="#1AFFFFFF" BorderBrush="#4DFFFFFF" BorderThickness="1.3">
+              <TextBlock x:Name="cbtick" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="#04150C" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="cbx" Property="Background" Value="{StaticResource AccentGrad}"/>
+                <Setter TargetName="cbx" Property="BorderBrush" Value="Transparent"/>
+                <Setter TargetName="cbx" Property="Effect" Value="{StaticResource GlowSoft}"/>
+                <Setter TargetName="cbtick" Property="Opacity" Value="1"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cbx" Property="BorderBrush" Value="#7DFFC4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <!-- Пункты меню в окнах настроек: как левое меню главного окна -->
     <Style x:Key="NavBtn" TargetType="Button">
       <Setter Property="Foreground" Value="#9FB3AC"/>
@@ -2051,7 +2077,7 @@
                 </DockPanel>
                 <DataGrid x:Name="GridSearch" Grid.Row="1" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Программа" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="ID (для установки)" Binding="{Binding Id}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="Версия" Binding="{Binding Version}" IsReadOnly="True" Width="110"/>
@@ -2083,7 +2109,7 @@
                 </WrapPanel>
                 <DataGrid x:Name="GridCatalog" Grid.Row="2" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Категория" Binding="{Binding Category}" IsReadOnly="True" Width="190" ElementStyle="{StaticResource Wrap}"/>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource Wrap}"/>
                     <DataGridTextColumn Header="Программа и назначение" Binding="{Binding Name}" IsReadOnly="True" Width="3*" ElementStyle="{StaticResource Wrap}"/>
@@ -2106,7 +2132,7 @@
                 </WrapPanel>
                 <DataGrid x:Name="GridInst" Grid.Row="1" Style="{StaticResource DG}">
                   <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36"/>
+                    <DataGridCheckBoxColumn Header="" Binding="{Binding Sel, UpdateSourceTrigger=PropertyChanged}" Width="36" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
                     <DataGridTextColumn Header="Программа" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="ID" Binding="{Binding Id}" IsReadOnly="True" Width="2*"/>
                     <DataGridTextColumn Header="Версия" Binding="{Binding Version}" IsReadOnly="True" Width="110"/>
