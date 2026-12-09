@@ -1,0 +1,9 @@
+{
+  "version": "3.1.5",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.5",
+  "sha256": "f46c542126e1a5a4a741fea18c0511aa5c61bc899a600c3dcf03aacb66b9d552",
+  "size": 1932800,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.5",
+  "notes": "Нет драйвера сетевой карты: проверка говорит об этом прямо и ставит драйвер без интернета (из Windows, с флешки, из копии драйверов) или сохраняет код оборудования для поиска. Отключённый адаптер включается одной кнопкой.",
+  "sig": "H4uZlKo1jlZAQLNkimHRpqM5sKti0CSXPUfvfvLsYbByvfPvZ91QpGoL1WxEaaDb33bsyGf/NqgebOUiXBtwgQir3C/zePo/noqp13NOoJ3YFjx3x6h6U55+ueo7DPtw9dkJbhdeOKrykMF16+/QcA5eOhetsFAdbL+yD179qQ2fUj1350rXEzgPWJegiQ8B/oZUec7mXXVH3kgoA0EOa7mvPNm6NIkojWNc5cuHXMAx02SLxPgevxcUs80/B2kifUwy66JxiBMehkqNWbzEUJlh4Z56CHR+8vq2sMmbYPbTsJWxYYMHGjiFreY7kP4nYRfCfqsohp4nMng1fobM70CyqQRbobZKYZr3Cz/5YPP/zbNhVvIgXRX1gtiDf05uN7f6oaiv+jnvTUv7uXNsqV6vxwmkSpuDof6Z+sYqOvrpH5zICludKAv1PsowVVcaW37O29i7OQnB/RTUytfq/MfC0pWJ3RM6l6Yaz1haDTntY9cu6l37vQKBhbvM6MqJ"
+}
