@@ -22,11 +22,16 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable для флешки: настройки и данные хранятся в папке Supernova_Data рядом с программой, на компьютере ничего не остаётся. |
-| [Прошлая версия 3.1.3](release/3.1.3/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.3/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.3/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.3/setup_supernova.exe). |
+| [Прошлая версия 3.1.4](release/3.1.4/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.4/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.4/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.4/setup_supernova.exe). |
 
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
 Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
+
+## Что нового в 3.1.5
+
+- Нет драйвера сетевой карты: проверка говорит об этом прямо и ставит драйвер без интернета (из Windows, с флешки или из копии драйверов). Если драйвера нигде нет, сохраняет код оборудования в файл и подсказывает про USB-модем с телефона.
+- Отключённый сетевой адаптер включается одной кнопкой.
 
 ## Что нового в 3.1.4
 

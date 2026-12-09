@@ -649,6 +649,10 @@
   "убрать записи уже удалённых программ, с копией": "remove leftovers of uninstalled programs, with a backup",
   "Ярлыки удалённых программ": "Shortcuts of removed programs",
   "убрать ярлыки, которые ведут в никуда": "remove shortcuts that lead nowhere",
+  "Поставить драйвер": "Install driver",
+  "Включить адаптер": "Enable adapter",
+  "Нет сетевого драйвера": "No network driver",
+  "Сетевой адаптер отключён": "Network adapter is disabled",
   "Выбор программ": "Choose programs",
   "Выбрать программы…": "Choose programs…",
   "Отметьте программы, которые нужно установить на компьютеры. Они ставятся тихо через winget.": "Tick the programs to install on the computers. They are installed silently with winget.",
@@ -1545,6 +1549,10 @@
   "убрать записи уже удалённых программ, с копией": "жойылған бағдарламалардың жазбаларын көшірмемен алып тастау",
   "Ярлыки удалённых программ": "Жойылған бағдарламалардың белгішелері",
   "убрать ярлыки, которые ведут в никуда": "ешқайда апармайтын белгішелерді алып тастау",
+  "Поставить драйвер": "Драйверді орнату",
+  "Включить адаптер": "Адаптерді қосу",
+  "Нет сетевого драйвера": "Желі драйвері жоқ",
+  "Сетевой адаптер отключён": "Желі адаптері өшірілген",
   "Выбор программ": "Бағдарламаларды таңдау",
   "Выбрать программы…": "Бағдарламаларды таңдау…",
   "Отметьте программы, которые нужно установить на компьютеры. Они ставятся тихо через winget.": "Компьютерлерге орнатылатын бағдарламаларды белгілеңіз. Олар winget арқылы үнсіз орнатылады.",
@@ -1960,6 +1968,14 @@
    "Remove shortcuts of uninstalled programs",
    "Finds shortcuts on the Desktop and in the Start menu that lead nowhere: the program or game is gone but the shortcut stayed. Website shortcuts are not touched. Shortcuts are moved to a backup folder and can be restored with \"Undo this action\"."
   ],
+  "net-driver-offline": [
+   "Install the network driver without internet",
+   "For when there is no internet because the network card or Wi-Fi has no driver (common after reinstalling Windows). Looks for the driver in Windows' own driver store, on USB drives and in a Supernova driver backup, and installs it. If there is none, saves the hardware ID to a file on the Desktop and the USB drive so you can download the driver on another computer, and explains how to get internet from a phone over USB."
+  ],
+  "net-adapter-enable": [
+   "Enable the network adapter",
+   "Turns the network card or Wi-Fi back on if it is disabled in Windows. Can be reverted with \"Undo this action\"."
+  ],
   "icon-cache": [
    "Reset icon cache",
    "Fixes blank or wrong icons. Explorer restarts (the taskbar disappears for a second)."
@@ -2213,6 +2229,14 @@
   "dead-shortcuts": [
    "Жойылған бағдарламалардың белгішелерін алып тастау",
    "Жұмыс үстеліндегі және «Бастау» мәзіріндегі ешқайда апармайтын белгішелерді табады: бағдарлама немесе ойын жойылған, ал белгіше қалған. Сайттарға белгішелер қозғалмайды. Белгішелер сақтық қалтасына жылжытылады, «Осы әрекетті болдырмау» батырмасымен қайтаруға болады."
+  ],
+  "net-driver-offline": [
+   "Желі драйверін интернетсіз орнату",
+   "Желі картасында немесе Wi-Fi-да драйвер болмағандықтан интернет жоқ болса (көбіне Windows қайта орнатылғаннан кейін). Драйверді Windows драйверлерінен, флешкалардан және Supernova драйвер көшірмесінен іздеп, орнатады. Ешқайда болмаса, драйверді басқа компьютерде жүктеу үшін жабдық кодын жұмыс үстеліне және флешкаға файлға сақтайды және телефоннан USB арқылы интернет қосуды түсіндіреді."
+  ],
+  "net-adapter-enable": [
+   "Желі адаптерін қосу",
+   "Windows-та өшірілген желі картасын немесе Wi-Fi-ды қосады. «Осы әрекетті болдырмау» батырмасымен қайтаруға болады."
   ],
   "icon-cache": [
    "Белгішелер кэшін тастау",

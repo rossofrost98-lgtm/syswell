@@ -454,7 +454,7 @@ $script:UI.IcProblems.ItemsSource = $script:dvOv
 $script:UI.LbChecksSimple.ItemsSource = $script:dtChecks.DefaultView
 
 # Понятные подписи кнопок для частых действий (вместо общего «Исправить»).
-$script:ActionLabels = @{ 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину'; 'events-errors' = 'Показать ошибки'; 'defender-update' = 'Обновить базы'; 'dns-public' = 'Исправить DNS'; 'net-reset' = 'Сбросить сеть'; 'services-fix' = 'Включить службы'; 'kz-timezone' = 'Исправить пояс'; 'winget-fix' = 'Установить winget'; 'battery-report' = 'Отчёт о батарее' }
+$script:ActionLabels = @{ 'net-driver-offline' = 'Поставить драйвер'; 'net-adapter-enable' = 'Включить адаптер'; 'ui:clean' = 'Очистить диск'; 'ui:eds' = 'Открыть ЭЦП'; 'chkdsk-scan' = 'Проверить диск'; 'memtest' = 'Проверить память'; 'reboot-now' = 'Перезагрузить'; 'bsod-trace' = 'Найти причину'; 'events-errors' = 'Показать ошибки'; 'defender-update' = 'Обновить базы'; 'dns-public' = 'Исправить DNS'; 'net-reset' = 'Сбросить сеть'; 'services-fix' = 'Включить службы'; 'kz-timezone' = 'Исправить пояс'; 'winget-fix' = 'Установить winget'; 'battery-report' = 'Отчёт о батарее' }
 # Что делать дальше: по тексту итога задачи подбираем кнопки следующих шагов.
 $script:NextSteps = @(
     @{ Re = 'проверьте диск|ошибки дисков|ошибки файловой системы'; Id = 'chkdsk-scan' },
