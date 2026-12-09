@@ -1,9 +1,9 @@
 {
-  "version": "3.1.5",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.5",
-  "sha256": "f46c542126e1a5a4a741fea18c0511aa5c61bc899a600c3dcf03aacb66b9d552",
-  "size": 1932800,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.5",
-  "notes": "Нет драйвера сетевой карты: проверка говорит об этом прямо и ставит драйвер без интернета (из Windows, с флешки, из копии драйверов) или сохраняет код оборудования для поиска. Отключённый адаптер включается одной кнопкой.",
-  "sig": "H4uZlKo1jlZAQLNkimHRpqM5sKti0CSXPUfvfvLsYbByvfPvZ91QpGoL1WxEaaDb33bsyGf/NqgebOUiXBtwgQir3C/zePo/noqp13NOoJ3YFjx3x6h6U55+ueo7DPtw9dkJbhdeOKrykMF16+/QcA5eOhetsFAdbL+yD179qQ2fUj1350rXEzgPWJegiQ8B/oZUec7mXXVH3kgoA0EOa7mvPNm6NIkojWNc5cuHXMAx02SLxPgevxcUs80/B2kifUwy66JxiBMehkqNWbzEUJlh4Z56CHR+8vq2sMmbYPbTsJWxYYMHGjiFreY7kP4nYRfCfqsohp4nMng1fobM70CyqQRbobZKYZr3Cz/5YPP/zbNhVvIgXRX1gtiDf05uN7f6oaiv+jnvTUv7uXNsqV6vxwmkSpuDof6Z+sYqOvrpH5zICludKAv1PsowVVcaW37O29i7OQnB/RTUytfq/MfC0pWJ3RM6l6Yaz1haDTntY9cu6l37vQKBhbvM6MqJ"
+  "version": "3.1.6",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.6",
+  "sha256": "f086028b88cee585f6e3c48197232662a57370ca1dddccee143436579fdc9d7e",
+  "size": 1950720,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.6",
+  "notes": "Кнопка «Сетевые драйверы на флешку»: на ПК с интернетом скачивает драйверы популярных сетевых карт и Wi-Fi из каталога Microsoft, на ПК без сети они ставятся с флешки одной кнопкой.",
+  "sig": "RCp85REKkHDdcBa7bhPXYIAkoM9z3fqYweiD0DUkYmunybUAnCXcqc7g0jGDtwaMP+kLWr+wGV/JsaZMPIFfzlV1HjLDrdm9yQ2ajUtrkLzxgDRjcSBRCH3B2SwjErSfC7VwFZyf+nHQOfWj2vyNRjibRFBpR9Uo+KTL6TL0ypjF5KEe2O3Do7/KZBqmxn14cpafJPby5MnSRhBYXolU6oENVGnU5N/DQ+76cmL9HPNK5DSKGb55QPLdmAQGoKdMSJqCGA9HXiaLKTDWsBaL4pKsYIMBBYj/K6JCt9xMmT2kbu4V5XTUy5MR7dZnVGDsXm9oS9zCAcUJIeTfW4hzHOtdEgRMj4w+/2uGrXaaF25WSdGU3vnkeIUlr1P+Z+PN/il74vSGcOoIitBnHd05EfiQXrmxlzuXbOG6EkizD8AwuzypNVuAdkWQqzsMrAAapdxKTtnhQM+hgtZOkmMg1d/tj8CHdQmNG5z/XN69F1wxAFu9K8ln+knq0iquYiyR"
 }
