@@ -315,6 +315,8 @@ Add-Action 'net-prepare' $gNet 'Подготовить этот ПК к обсл
         'Готово. Этот ПК можно обслуживать с главного компьютера по IP: ' + ((Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch '^(127|169\.254)\.' } | ForEach-Object { $_.IPAddress }) -join ', ')
     }))
 )
+Add-Action 'net-driver-offline' $gNet 'Установить сетевой драйвер без интернета' 'Когда интернета нет, потому что у сетевой карты или Wi-Fi нет драйвера (часто после переустановки Windows). Ищет драйвер среди драйверов Windows, на флешках и в копии драйверов Supernova и ставит его. Если драйвера нигде нет, сохраняет код оборудования в файл на Рабочий стол и на флешку, чтобы скачать драйвер на другом компьютере, и подсказывает, как подключить интернет с телефона по USB.' $true 'low' '1-3 мин' @( (S-Fn 'Invoke-NetDriverOffline') )
+Add-Action 'net-adapter-enable' $gNet 'Включить сетевой адаптер' 'Включает сетевую карту или Wi-Fi, если они отключены в Windows. Отменить можно кнопкой «Отменить это действие».' $true 'low' '5 сек' @( (S-Fn 'Invoke-NetAdapterEnable') )
 Add-Action 'net-reset' $gNet 'Сбросить сеть (Winsock, IP, прокси WinHTTP, DNS)' 'Лечит «сеть есть, а интернета нет», последствия VPN и вирусов. Нужна перезагрузка. Сохранённые IP-настройки адаптеров могут сброситься.' $true 'medium' '10-30 сек' @(
     (S-Exe 'netsh.exe' @('winsock', 'reset')),
     (S-Exe 'netsh.exe' @('int', 'ip', 'reset')),
@@ -596,6 +598,7 @@ Add-Wizard 'wiz-slow' 'ПК тормозит' 'Проверит, что запу
 )
 Add-Wizard 'wiz-noinet' 'Нет интернета' 'Проверит интернет и DNS по шагам, очистит кэш DNS, подставит публичные DNS-серверы и, если не поможет, сбросит сетевые настройки.' @(
     @{ ActionId = 'net-diag' },
+    @{ ActionId = 'net-driver-offline' },
     @{ ActionId = 'dns-flush' },
     @{ ActionId = 'dns-public' },
     @{ ActionId = 'net-reset' }

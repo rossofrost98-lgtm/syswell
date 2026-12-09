@@ -215,7 +215,12 @@ function Invoke-QuickDiag {
     if ($pingOk -and $dnsOk) { Chk 'ok' 'Интернет и DNS работают' 'Связь с 8.8.8.8 есть, имена разрешаются.' }
     elseif ($pingOk -and -not $dnsOk) { Chk 'bad' 'Не работает DNS' 'Связь есть, но имена сайтов не разрешаются. Действие «Задать публичные DNS» может помочь.' 'dns-public' }
     elseif ((-not $pingOk) -and $dnsOk) { Chk 'info' 'Ping заблокирован, DNS работает' 'Интернет, вероятно, есть (ping мог быть запрещён).' }
-    else { Chk 'bad' 'Нет интернета' 'Нет связи ни по IP, ни по DNS. Проверьте кабель/Wi-Fi/роутер (раздел «Исправление Windows» - проверка интернета).' 'net-reset' }
+    else {
+        $np = $null; try { $np = Get-NetDriverProblem } catch {}
+        if ($np -and $np.Kind -eq 'disabled') { Chk 'bad' 'Сетевой адаптер отключён' (Format-NetDriverProblem $np) 'net-adapter-enable' }
+        elseif ($np -and $np.Kind -ne 'ok') { Chk 'bad' 'Нет сетевого драйвера' (Format-NetDriverProblem $np) 'net-driver-offline' }
+        else { Chk 'bad' 'Нет интернета' 'Нет связи ни по IP, ни по DNS. Проверьте кабель/Wi-Fi/роутер (раздел «Исправление Windows» - проверка интернета).' 'net-reset' }
+    }
     # Прокси
     try {
         $wp = Get-WinHttpProxy
@@ -303,11 +308,175 @@ function Invoke-QuickDiag {
     Emit 'Диагностика завершена.'
 }
 
+# ------------------------------------------------------------------------------------
+#  Нет сетевого драйвера. Частый случай после переустановки Windows: сетевой карты или
+#  Wi-Fi нет в системе (нет драйвера), и интернета нет, чтобы его скачать. Распознаём это
+#  (устройство с ошибкой, PCI-класс 02 «сетевой контроллер», «Ethernet»/«Wi-Fi» в имени)
+#  и предлагаем выход без интернета: драйверы Windows, флешка или папка копии драйверов,
+#  USB-модем с телефона. Если ничего нет, сохраняем ID оборудования в файл для поиска на
+#  другом компьютере.
+# ------------------------------------------------------------------------------------
+function Get-NetHwKey([string]$hwid) {
+    # Короткий ключ для поиска драйвера: VEN_xxxx&DEV_yyyy (PCI) или VID_xxxx&PID_yyyy (USB).
+    if ($hwid -match '(?i)(VEN_[0-9A-F]{4}&DEV_[0-9A-F]{4})') { return $Matches[1].ToUpperInvariant() }
+    if ($hwid -match '(?i)(VID_[0-9A-F]{4}&PID_[0-9A-F]{4})') { return $Matches[1].ToUpperInvariant() }
+    return $null
+}
+function Test-NetLikeDevice([string]$name, [string]$cls, [string[]]$ids) {
+    if ($cls -eq 'Net') { return $true }
+    foreach ($i in $ids) { if ($i -match '(?i)^PCI\\.*&CC_02') { return $true } }
+    return ($name -match '(?i)ethernet|network|wi-?fi|wireless|wlan|802\.11|\blan\b|сетев|беспровод')
+}
+function Get-NetDriverProblem {
+    # Возвращает @{ Kind = 'ok'|'nodriver'|'disabled'|'noadapter'; Devices = @(@{ Name; Ids; Key; Code }) ; Disabled = @(имена) }
+    $r = @{ Kind = 'ok'; Devices = @(); Disabled = @() }
+    $phys = @(); try { $phys = @(Get-NetAdapter -Physical -ErrorAction Stop) } catch {}
+    $r.Disabled = @($phys | Where-Object { [string]$_.Status -eq 'Disabled' } | ForEach-Object { [string]$_.Name })
+    $devs = New-Object System.Collections.ArrayList
+    try {
+        foreach ($d in @(Get-CimInstance Win32_PnPEntity -ErrorAction Stop | Where-Object { $_.ConfigManagerErrorCode -ne 0 -and $_.ConfigManagerErrorCode -ne 22 })) {
+            $ids = @($d.HardwareID | ForEach-Object { [string]$_ })
+            if (-not (Test-NetLikeDevice ([string]$d.Name) ([string]$d.PNPClass) $ids)) { continue }
+            $key = $null; foreach ($i in $ids) { $key = Get-NetHwKey $i; if ($key) { break } }
+            [void]$devs.Add(@{ Name = $(if ($d.Name) { [string]$d.Name } else { 'Неизвестное сетевое устройство' }); Ids = $ids; Key = $key; Code = [int]$d.ConfigManagerErrorCode })
+        }
+    } catch {}
+    $r.Devices = @($devs)
+    $working = @($phys | Where-Object { [string]$_.Status -ne 'Disabled' })
+    if ($devs.Count -gt 0 -and $working.Count -eq 0) { $r.Kind = 'nodriver' }
+    elseif ($r.Disabled.Count -gt 0 -and $working.Count -eq 0) { $r.Kind = 'disabled' }
+    elseif ($phys.Count -eq 0) { $r.Kind = 'noadapter' }
+    return $r
+}
+function Format-NetDriverProblem($p) {
+    switch ($p.Kind) {
+        'nodriver' {
+            $n = @($p.Devices | ForEach-Object { $_.Name + $(if ($_.Key) { ' (' + $_.Key + ')' } else { '' }) }) -join ', '
+            return ('Сетевая карта или Wi-Fi есть, но для неё не установлен драйвер: ' + $n + '. Без драйвера интернета не будет. Нажмите «Установить сетевой драйвер без интернета».')
+        }
+        'disabled' { return ('Сетевой адаптер отключён в Windows: ' + ($p.Disabled -join ', ') + '. Нажмите «Включить сетевой адаптер».') }
+        'noadapter' { return 'Windows не видит ни одной сетевой карты. Скорее всего, нет драйвера. Нажмите «Установить сетевой драйвер без интернета».' }
+    }
+    return ''
+}
+function Get-InfMatchKeys([string]$infText, [string[]]$keys) {
+    $t = $infText.ToUpperInvariant()
+    foreach ($k in $keys) { if ($k -and $t.Contains($k)) { return $true } }
+    return $false
+}
+function Get-OfflineDriverDirs {
+    # Флешки и диски кроме системного, плюс копии драйверов Supernova на Рабочем столе.
+    $dirs = New-Object System.Collections.Generic.List[string]
+    try { foreach ($d in @(Get-ChildItem -LiteralPath ([Environment]::GetFolderPath('Desktop')) -Directory -Filter 'Supernova_drivers_*' -ErrorAction SilentlyContinue)) { $dirs.Add($d.FullName) } } catch {}
+    try {
+        foreach ($v in @(Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.DriveType -in 2, 3 -and $_.DeviceID -ne $env:SystemDrive })) { $dirs.Add([string]$v.DeviceID + '\') }
+    } catch {}
+    return @($dirs)
+}
+function Find-OfflineNetInfs([string[]]$keys, [string[]]$dirs) {
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($dir in $dirs) {
+        if (-not (Test-Path -LiteralPath $dir)) { continue }
+        $infs = @(Get-ChildItem -LiteralPath $dir -Filter '*.inf' -Recurse -Depth 6 -File -ErrorAction SilentlyContinue | Select-Object -First 3000)
+        foreach ($f in $infs) {
+            if ($f.Length -gt 8MB) { continue }
+            $txt = ''; try { $txt = [IO.File]::ReadAllText($f.FullName) } catch { continue }
+            if (Get-InfMatchKeys $txt $keys) { $found.Add($f.FullName) }
+        }
+    }
+    return @($found)
+}
+function Save-NetDriverNote($p) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('Supernova: на компьютере ' + $env:COMPUTERNAME + ' нет драйвера сетевой карты.')
+    $lines.Add('Скачайте драйвер на другом компьютере, положите его на эту флешку (можно в любую папку)')
+    $lines.Add('и снова нажмите в Supernova «Установить сетевой драйвер без интернета».')
+    $lines.Add('')
+    foreach ($d in $p.Devices) {
+        $lines.Add('Устройство: ' + $d.Name)
+        if ($d.Key) {
+            $lines.Add('  Код для поиска: ' + $d.Key)
+            $lines.Add('  Каталог Microsoft: https://www.catalog.update.microsoft.com/Search.aspx?q=' + [Uri]::EscapeDataString($d.Key.Replace('&', ' ')))
+        }
+        foreach ($i in @($d.Ids | Select-Object -First 3)) { $lines.Add('  ID: ' + $i) }
+        $lines.Add('')
+    }
+    try { $mb = Get-CimInstance Win32_BaseBoard -ErrorAction Stop; $lines.Add('Материнская плата: ' + $mb.Manufacturer + ' ' + $mb.Product + ' (драйвер LAN есть на сайте производителя платы)') } catch {}
+    try { $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop; $lines.Add('Модель ПК/ноутбука: ' + $cs.Manufacturer + ' ' + $cs.Model) } catch {}
+    $saved = @()
+    $targets = @([Environment]::GetFolderPath('Desktop'))
+    try { $targets += @(Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.DriveType -eq 2 } | ForEach-Object { [string]$_.DeviceID + '\' }) } catch {}
+    foreach ($t in $targets) {
+        try { $f = Join-Path $t 'Supernova_нужен_сетевой_драйвер.txt'; [IO.File]::WriteAllLines($f, $lines, (New-Object System.Text.UTF8Encoding $true)); $saved += $f } catch {}
+    }
+    return $saved
+}
+function Invoke-NetDriverOffline {
+    $global:Worst = 0
+    Emit 'Ищем, почему нет сети, и ставим сетевой драйвер без интернета.'
+    $p = Get-NetDriverProblem
+    if ($p.Kind -eq 'disabled') { Invoke-NetAdapterEnable; return }
+    if ($p.Kind -eq 'ok') {
+        $up = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
+        if ($up.Count) { Verdict 'ok' ('Сетевой драйвер на месте: ' + (($up | ForEach-Object { $_.InterfaceDescription }) -join ', ') + '. Если интернета нет, дело не в драйвере: запустите «Проверить интернет и DNS».') }
+        else { Verdict 'ok' 'Сетевая карта с драйвером есть, но не подключена: проверьте кабель или выберите сеть Wi-Fi.' }
+        return
+    }
+    foreach ($d in $p.Devices) { Mark 'warn' ('Нет драйвера: ' + $d.Name + $(if ($d.Key) { ' (' + $d.Key + ')' } else { '' })) }
+    # 1. Драйвер может уже лежать в Windows (хранилище драйверов): просим её пересканировать устройства.
+    Emit '1. Ищем подходящий драйвер среди драйверов Windows...'
+    try { [void](Invoke-Tool 'pnputil.exe' @('/scan-devices')) } catch {}
+    Start-Sleep -Seconds 4
+    if ((Get-NetDriverProblem).Kind -eq 'ok') { Mark 'ok' 'Windows нашла драйвер у себя.'; Verdict 'ok' 'Сетевой драйвер установлен из драйверов Windows. Подключите кабель или выберите Wi-Fi.'; return }
+    # 2. Флешка, другие диски, копия драйверов на Рабочем столе.
+    Emit '2. Ищем драйвер на флешках, других дисках и в копии драйверов Supernova...'
+    $keys = @($p.Devices | ForEach-Object { $_.Key } | Where-Object { $_ } | Select-Object -Unique)
+    $infs = @()
+    if ($keys.Count) { $infs = @(Find-OfflineNetInfs $keys (Get-OfflineDriverDirs)) }
+    if ($infs.Count) {
+        foreach ($inf in ($infs | Select-Object -First 10)) {
+            Emit ('  найден подходящий драйвер: ' + $inf)
+            $r = Invoke-Tool 'pnputil.exe' @('/add-driver', $inf, '/install')
+            if ($r.Code -eq 0 -or $r.Code -eq 3010) { Mark 'ok' ('  установлен: ' + (Split-Path $inf -Leaf)) } else { Mark 'warn' ('  не подошёл: ' + (Split-Path $inf -Leaf)) }
+        }
+        try { [void](Invoke-Tool 'pnputil.exe' @('/scan-devices')) } catch {}
+        Start-Sleep -Seconds 4
+        if ((Get-NetDriverProblem).Kind -eq 'ok') { Verdict 'ok' 'Сетевой драйвер установлен с флешки. Подключите кабель или выберите Wi-Fi, затем можно поставить остальные драйверы из интернета.'; return }
+    } else { Mark 'info' '  подходящих драйверов не найдено.' }
+    # 3. Ничего нет: сохраняем ID и объясняем, что делать.
+    $saved = @(Save-NetDriverNote $p)
+    foreach ($s in $saved) { Mark 'info' ('Код оборудования сохранён в файл: ' + $s) }
+    Emit ''
+    Emit 'Что можно сделать без интернета на этом ПК:'
+    Emit '  • Телефон Android: подключите кабелем USB и включите в настройках «USB-модем». Windows подключится без'
+    Emit '    драйвера сетевой карты, после этого нажмите «Установить драйверы из интернета».'
+    Emit '  • На другом компьютере скачайте драйвер по коду из файла (сайт производителя платы или ноутбука, либо'
+    Emit '    каталог Microsoft по ссылке из файла), положите на флешку и снова нажмите эту кнопку.'
+    Emit '  • Если раньше делали «Сохранить копию всех драйверов», вставьте флешку с этой папкой и нажмите кнопку снова.'
+    Verdict 'bad' ('Драйвера для сетевой карты нет ни в Windows, ни на флешке. Самый быстрый выход: интернет с телефона через USB-модем, затем «Установить драйверы из интернета». Код оборудования для поиска драйвера сохранён: ' + $(if ($saved.Count) { $saved -join ', ' } else { 'см. журнал' }) + '.')
+}
+function Invoke-NetAdapterEnable {
+    $global:Worst = 0
+    $dis = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { [string]$_.Status -eq 'Disabled' })
+    if (-not $dis.Count) { Verdict 'ok' 'Отключённых сетевых адаптеров нет.'; return }
+    $undo = New-Object System.Collections.Generic.List[string]
+    foreach ($a in $dis) {
+        try { Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop; Mark 'ok' ('Включён: ' + $a.Name); $undo.Add("Disable-NetAdapter -Name '" + $a.Name.Replace("'", "''") + "' -Confirm:`$false") }
+        catch { Mark 'bad' ('Не удалось включить ' + $a.Name + ': ' + $_.Exception.Message) }
+    }
+    if ($undo.Count) { Undo ($undo -join "`n") }
+    if ($global:Worst -ge 2) { Verdict 'bad' 'Не все адаптеры удалось включить: запустите Supernova от имени администратора.' } else { Verdict 'ok' 'Сетевой адаптер включён. Через несколько секунд должно появиться подключение.' }
+}
+
 function Invoke-NetDiag {
     $global:Worst = 0
     Emit 'Проверка интернета и DNS (по шагам):'
     $up = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
-    if ($up.Count -eq 0) { Mark 'bad' 'Нет активного сетевого адаптера (кабель/Wi-Fi отключён).'; Verdict 'bad' 'Нет активного сетевого подключения. Проверьте кабель или Wi-Fi.'; return }
+    if ($up.Count -eq 0) {
+        $np = Get-NetDriverProblem
+        if ($np.Kind -ne 'ok') { Mark 'bad' (Format-NetDriverProblem $np); Verdict 'bad' (Format-NetDriverProblem $np); return }
+        Mark 'bad' 'Нет активного сетевого адаптера (кабель/Wi-Fi отключён).'; Verdict 'bad' 'Нет активного сетевого подключения. Проверьте кабель или Wi-Fi.'; return
+    }
     Mark 'ok' ('Активные адаптеры: ' + (($up | ForEach-Object { $_.Name }) -join ', '))
     $gw = $null
     try { $gw = (Get-NetIPConfiguration -ErrorAction Stop | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4DefaultGateway.NextHop } catch {}
@@ -3818,6 +3987,23 @@ function Test-Features22 {
             if (-not (Test-Path -LiteralPath (Join-Path $sd 'dead.lnk')) -or -not (Test-Path -LiteralPath (Join-Path $tmp 'sc\Запустить игру.url'))) { $bad += 'отмена не вернула ярлыки' }
             if ($bad.Count) { Emit ('STBAD|ярлыки удалённых программ: ' + ($bad -join '; ')) } else { Emit 'ST|ярлыки удалённых программ: ok' }
         } catch { Emit ('STBAD|ярлыки удалённых программ: ' + $_.Exception.Message) }
+        # Нет сетевого драйвера: ключи оборудования, распознавание сетевых устройств, поиск .inf на флешке.
+        try {
+            $bad = @()
+            if ((Get-NetHwKey 'PCI\VEN_10ec&DEV_8168&SUBSYS_86771043&REV_15') -ne 'VEN_10EC&DEV_8168') { $bad += 'ключ PCI' }
+            if ((Get-NetHwKey 'USB\VID_0BDA&PID_8179&REV_0000') -ne 'VID_0BDA&PID_8179') { $bad += 'ключ USB' }
+            if (-not (Test-NetLikeDevice 'Контроллер' '' @('PCI\VEN_8086&DEV_15B8&CC_020000'))) { $bad += 'PCI-класс 02 не распознан' }
+            if (-not (Test-NetLikeDevice 'Ethernet Controller' '' @())) { $bad += 'имя Ethernet не распознано' }
+            if (Test-NetLikeDevice 'PCI Simple Communications Controller' '' @('PCI\VEN_8086&DEV_A13A&CC_078000')) { $bad += 'не сетевое устройство принято за сетевое' }
+            $dd = Join-Path $tmp 'usb\drv\lan'; [void](New-Item -ItemType Directory -Force -Path $dd)
+            [IO.File]::WriteAllText((Join-Path $dd 'rt640x64.inf'), "[Manufacturer]`r`n%Realtek%=Realtek,NTamd64`r`n[Realtek.NTamd64]`r`n%RTL8168.DeviceDesc%=RTL8168.ndi, PCI\VEN_10EC&DEV_8168`r`n")
+            [IO.File]::WriteAllText((Join-Path $dd 'other.inf'), "[Manufacturer]`r`n%X%=X`r`n[X]`r`n%D%=D, PCI\VEN_1234&DEV_5678`r`n")
+            $fi = @(Find-OfflineNetInfs @('VEN_10EC&DEV_8168') @((Join-Path $tmp 'usb')))
+            if ($fi.Count -ne 1 -or $fi[0] -notlike '*rt640x64.inf') { $bad += 'поиск драйвера на флешке нашёл ' + $fi.Count }
+            $np0 = Get-NetDriverProblem
+            if ($np0.Kind -notin @('ok', 'nodriver', 'disabled', 'noadapter')) { $bad += 'проверка адаптеров вернула ' + $np0.Kind }
+            if ($bad.Count) { Emit ('STBAD|сетевой драйвер без интернета: ' + ($bad -join '; ')) } else { Emit ('ST|сетевой драйвер без интернета: ok (на этом ПК: ' + $np0.Kind + ')') }
+        } catch { Emit ('STBAD|сетевой драйвер без интернета: ' + $_.Exception.Message) }
         # Отмена значений реестра: на тестовом разделе HKCU.
         $rk = 'HKCU:\Software\Supernova\selftest22'
         [void](New-Item -Path $rk -Force); New-ItemProperty -LiteralPath $rk -Name 'Was' -Value 5 -PropertyType DWord -Force | Out-Null
