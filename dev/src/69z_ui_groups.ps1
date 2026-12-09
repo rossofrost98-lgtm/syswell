@@ -117,6 +117,8 @@ $script:UI.BtnGrpWizards.Add_Click({
     Show-TileMenu 'Мастера: решение проблем' @(
         @{ Label = 'ПК тормозит'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-slow' } }
         @{ Label = 'Нет интернета'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-noinet' } }
+        @{ Label = 'Нет сетевого драйвера'; Sub = 'поставить драйвер без интернета, с флешки'; Act = { Invoke-FixAction 'net-driver-offline' } }
+        @{ Label = 'Сетевые драйверы на флешку'; Sub = 'скачать на ПК с интернетом для ПК без сети'; Act = { Invoke-FixAction 'net-drivers-usb' } }
         @{ Label = 'Не печатает'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-noprint' } }
         @{ Label = 'Не обновляется Windows'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-noupdate' } }
         @{ Label = 'Не работает «Пуск»'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-nostart' } }

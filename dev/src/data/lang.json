@@ -649,6 +649,9 @@
   "убрать записи уже удалённых программ, с копией": "remove leftovers of uninstalled programs, with a backup",
   "Ярлыки удалённых программ": "Shortcuts of removed programs",
   "убрать ярлыки, которые ведут в никуда": "remove shortcuts that lead nowhere",
+  "поставить драйвер без интернета, с флешки": "install the driver without internet, from a USB drive",
+  "Сетевые драйверы на флешку": "Network drivers to a USB drive",
+  "скачать на ПК с интернетом для ПК без сети": "download on a PC with internet for a PC without network",
   "Поставить драйвер": "Install driver",
   "Включить адаптер": "Enable adapter",
   "Нет сетевого драйвера": "No network driver",
@@ -1549,6 +1552,9 @@
   "убрать записи уже удалённых программ, с копией": "жойылған бағдарламалардың жазбаларын көшірмемен алып тастау",
   "Ярлыки удалённых программ": "Жойылған бағдарламалардың белгішелері",
   "убрать ярлыки, которые ведут в никуда": "ешқайда апармайтын белгішелерді алып тастау",
+  "поставить драйвер без интернета, с флешки": "драйверді интернетсіз, флешкадан орнату",
+  "Сетевые драйверы на флешку": "Желі драйверлері флешкаға",
+  "скачать на ПК с интернетом для ПК без сети": "интернеті бар ДК-де желісіз ДК үшін жүктеу",
   "Поставить драйвер": "Драйверді орнату",
   "Включить адаптер": "Адаптерді қосу",
   "Нет сетевого драйвера": "Желі драйвері жоқ",
@@ -1976,6 +1982,10 @@
    "Enable the network adapter",
    "Turns the network card or Wi-Fi back on if it is disabled in Windows. Can be reverted with \"Undo this action\"."
   ],
+  "net-drivers-usb": [
+   "Network drivers to a USB drive (for a PC without internet)",
+   "Run it on a computer that has internet. Downloads drivers for the most common network cards and Wi-Fi (Realtek, Intel, MediaTek, Qualcomm Atheros, Killer) from the Microsoft catalog and unpacks them to a USB drive. If the drive has a hardware-ID file saved on the PC without network, it downloads the driver for that PC first. Then on the PC without network press \"Install the network driver without internet\"."
+  ],
   "icon-cache": [
    "Reset icon cache",
    "Fixes blank or wrong icons. Explorer restarts (the taskbar disappears for a second)."
@@ -2237,6 +2247,10 @@
   "net-adapter-enable": [
    "Желі адаптерін қосу",
    "Windows-та өшірілген желі картасын немесе Wi-Fi-ды қосады. «Осы әрекетті болдырмау» батырмасымен қайтаруға болады."
+  ],
+  "net-drivers-usb": [
+   "Желі драйверлерін флешкаға (интернетсіз ДК үшін)",
+   "Интернеті бар компьютерде іске қосыңыз. Microsoft каталогынан ең көп таралған желі карталары мен Wi-Fi (Realtek, Intel, MediaTek, Qualcomm Atheros, Killer) драйверлерін жүктеп, флешкаға ашады. Флешкада желісіз ДК-де сақталған жабдық коды бар файл болса, алдымен сол ДК үшін драйверді жүктейді. Содан кейін желісіз ДК-де «Желі драйверін интернетсіз орнату» батырмасын басыңыз."
   ],
   "icon-cache": [
    "Белгішелер кэшін тастау",

@@ -433,6 +433,13 @@ function Invoke-NetDriverOffline {
     $keys = @($p.Devices | ForEach-Object { $_.Key } | Where-Object { $_ } | Select-Object -Unique)
     $infs = @()
     if ($keys.Count) { $infs = @(Find-OfflineNetInfs $keys (Get-OfflineDriverDirs)) }
+    else {
+        # Код оборудования неизвестен (Windows не видит карту): ставим весь набор с флешки, Windows сама выберет подходящий.
+        foreach ($dd in @(Get-OfflineDriverDirs)) {
+            $pack = Join-Path $dd 'Supernova_сетевые_драйверы'
+            if (Test-Path -LiteralPath $pack) { Emit ('  ставим набор сетевых драйверов: ' + $pack); [void](Invoke-Tool 'pnputil.exe' @('/add-driver', (Join-Path $pack '*.inf'), '/subdirs', '/install')) }
+        }
+    }
     if ($infs.Count) {
         foreach ($inf in ($infs | Select-Object -First 10)) {
             Emit ('  найден подходящий драйвер: ' + $inf)
@@ -452,9 +459,125 @@ function Invoke-NetDriverOffline {
     Emit '    драйвера сетевой карты, после этого нажмите «Установить драйверы из интернета».'
     Emit '  • На другом компьютере скачайте драйвер по коду из файла (сайт производителя платы или ноутбука, либо'
     Emit '    каталог Microsoft по ссылке из файла), положите на флешку и снова нажмите эту кнопку.'
+    Emit '  • На любом ПК с интернетом нажмите в Supernova «Сетевые драйверы на флешку»: она скачает драйверы для этого ПК'
+    Emit '    (по файлу с кодом на флешке) и для самых распространённых сетевых карт. Затем вставьте флешку сюда и нажмите кнопку снова.'
     Emit '  • Если раньше делали «Сохранить копию всех драйверов», вставьте флешку с этой папкой и нажмите кнопку снова.'
     Verdict 'bad' ('Драйвера для сетевой карты нет ни в Windows, ни на флешке. Самый быстрый выход: интернет с телефона через USB-модем, затем «Установить драйверы из интернета». Код оборудования для поиска драйвера сохранён: ' + $(if ($saved.Count) { $saved -join ', ' } else { 'см. журнал' }) + '.')
 }
+# ------------------------------------------------------------------------------------
+#  «Сетевые драйверы на флешку»: на ПК с интернетом скачиваем из каталога Microsoft Update
+#  драйверы самых распространённых сетевых карт и Wi-Fi (Realtek, Intel, MediaTek, Qualcomm
+#  Atheros, Killer) и распаковываем на флешку. Если на флешке лежит файл
+#  Supernova_нужен_сетевой_драйвер.txt с другого ПК, сначала качаем драйвер именно для него.
+#  На ПК без сети кнопка «Установить сетевой драйвер без интернета» найдёт их на флешке.
+# ------------------------------------------------------------------------------------
+$global:NetDrvCommon = @(
+    @('Realtek PCIe GbE (RTL8111/8168)', 'PCI\VEN_10EC&DEV_8168'),
+    @('Realtek 2.5GbE (RTL8125)', 'PCI\VEN_10EC&DEV_8125'),
+    @('Realtek Fast Ethernet (RTL8101/8136)', 'PCI\VEN_10EC&DEV_8136'),
+    @('Realtek USB Ethernet (RTL8153)', 'USB\VID_0BDA&PID_8153'),
+    @('Intel Ethernet I219-V', 'PCI\VEN_8086&DEV_15BC'),
+    @('Intel Ethernet I219-LM', 'PCI\VEN_8086&DEV_15B7'),
+    @('Intel Ethernet I211', 'PCI\VEN_8086&DEV_1539'),
+    @('Intel Ethernet I225-V', 'PCI\VEN_8086&DEV_15F3'),
+    @('Intel 82579/82574', 'PCI\VEN_8086&DEV_10D3'),
+    @('Qualcomm Atheros AR8161/8171', 'PCI\VEN_1969&DEV_1091'),
+    @('Killer E2400/E2500', 'PCI\VEN_1969&DEV_E0B1'),
+    @('Intel Wi-Fi 6 AX200', 'PCI\VEN_8086&DEV_2723'),
+    @('Intel Wi-Fi 6 AX201', 'PCI\VEN_8086&DEV_A0F0'),
+    @('Intel Wi-Fi 6E AX210', 'PCI\VEN_8086&DEV_2725'),
+    @('Intel Wireless-AC 9560', 'PCI\VEN_8086&DEV_9DF0'),
+    @('Intel Wireless-AC 8265', 'PCI\VEN_8086&DEV_24FD'),
+    @('Intel Wireless-AC 7265', 'PCI\VEN_8086&DEV_095A'),
+    @('Realtek Wi-Fi RTL8821CE', 'PCI\VEN_10EC&DEV_C821'),
+    @('Realtek Wi-Fi RTL8822CE', 'PCI\VEN_10EC&DEV_C822'),
+    @('Realtek Wi-Fi RTL8723DE', 'PCI\VEN_10EC&DEV_D723'),
+    @('Realtek Wi-Fi RTL8852AE', 'PCI\VEN_10EC&DEV_8852'),
+    @('MediaTek Wi-Fi 6 MT7921', 'PCI\VEN_14C3&DEV_7961'),
+    @('MediaTek Wi-Fi 6E MT7922', 'PCI\VEN_14C3&DEV_0616'),
+    @('Qualcomm Atheros QCA9377', 'PCI\VEN_168C&DEV_0042'),
+    @('Qualcomm Atheros QCA6174', 'PCI\VEN_168C&DEV_003E'),
+    @('Qualcomm Atheros AR9485', 'PCI\VEN_168C&DEV_0032'),
+    @('Realtek USB Wi-Fi RTL8188EU', 'USB\VID_0BDA&PID_8179'),
+    @('Realtek USB Wi-Fi RTL8811CU/8821CU', 'USB\VID_0BDA&PID_C811')
+)
+function ConvertFrom-CatalogSearch([string]$html) {
+    # Строки результатов каталога: id обновления, название, продукты, дата (M/D/YYYY), размер.
+    $rows = New-Object System.Collections.ArrayList
+    foreach ($m in [regex]::Matches($html, '<tr id="([0-9a-fA-F-]{36})_R\d+"[\s\S]*?</tr>')) {
+        $id = $m.Groups[1].Value; $tr = $m.Value
+        $cell = { param($n) $c = [regex]::Match($tr, 'id="' + $id + '_C' + $n + '_R\d+"[^>]*>([\s\S]*?)</td>'); if ($c.Success) { ([regex]::Replace($c.Groups[1].Value, '<[^>]+>', ' ') -replace '\s+', ' ').Trim() } else { '' } }
+        $d = [datetime]::MinValue; try { $d = [datetime]::ParseExact((& $cell 4), 'M/d/yyyy', [Globalization.CultureInfo]::InvariantCulture) } catch {}
+        [void]$rows.Add([pscustomobject]@{ Id = $id; Title = [Net.WebUtility]::HtmlDecode((& $cell 1)); Products = [Net.WebUtility]::HtmlDecode((& $cell 2)); Date = $d; Size = (& $cell 6) })
+    }
+    return $rows
+}
+function Select-CatalogDriver($rows) {
+    # Свежий драйвер для Windows 10/11 на x64; ARM64 и только серверные пропускаем.
+    $ok = @($rows | Where-Object { ($_.Products -match 'Windows 1[01]') -and ($_.Title + ' ' + $_.Products) -notmatch '(?i)arm64' })
+    if (-not $ok.Count) { $ok = @($rows | Where-Object { ($_.Title + ' ' + $_.Products) -notmatch '(?i)arm64' }) }
+    return ($ok | Sort-Object Date -Descending | Select-Object -First 1)
+}
+function Get-CatalogDownloadUrl([string]$id) {
+    $body = 'updateIDs=' + [Uri]::EscapeDataString('[{"size":0,"languages":"","uidInfo":"' + $id + '","updateID":"' + $id + '"}]')
+    $r = Invoke-WebRequest -Uri 'https://www.catalog.update.microsoft.com/DownloadDialog.aspx' -Method Post -Body $body -ContentType 'application/x-www-form-urlencoded' -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+    $m = [regex]::Match([string]$r.Content, "downloadInformation\[0\]\.files\[0\]\.url\s*=\s*'([^']+)'")
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+function Get-UsbTargetRoot {
+    try { $v = @(Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.DriveType -eq 2 } | Sort-Object FreeSpace -Descending)[0]; if ($v) { return [string]$v.DeviceID + '\' } } catch {}
+    return $null
+}
+function Invoke-NetDriversToUsb {
+    $global:Worst = 0
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {}
+    $root = Get-UsbTargetRoot
+    if (-not $root) { $root = [Environment]::GetFolderPath('Desktop'); Mark 'warn' 'Флешка не найдена: сохраняю на Рабочий стол. Потом скопируйте папку на флешку.' }
+    $dest = Join-Path $root 'Supernova_сетевые_драйверы'
+    try { New-Item -ItemType Directory -Force -Path $dest -ErrorAction Stop | Out-Null } catch { Verdict 'bad' ('Не удалось создать папку ' + $dest + ': ' + $_.Exception.Message); return }
+    Emit ('Скачиваем сетевые драйверы из каталога Microsoft в ' + $dest)
+    # Сначала то, что нужно конкретному ПК (файл, сохранённый там кнопкой «без интернета»).
+    $list = New-Object System.Collections.ArrayList
+    foreach ($nf in @(Get-ChildItem -Path ($root + 'Supernova_нужен_сетевой_драйвер.txt'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Supernova_нужен_сетевой_драйвер.txt') -ErrorAction SilentlyContinue)) {
+        try { foreach ($m in [regex]::Matches([IO.File]::ReadAllText($nf.FullName), '(?m)^\s*ID:\s*((?:PCI|USB)\\\S+)')) { $k = Get-NetHwKey $m.Groups[1].Value; if ($k) { $pre = $(if ($k.StartsWith('VID')) { 'USB\' } else { 'PCI\' }); [void]$list.Add(@('Нужен на ' + $nf.Directory.Name + ': ' + $k, $pre + $k)) } } } catch {}
+    }
+    if ($list.Count) { Mark 'info' ('Найден файл с кодом оборудования другого ПК: сначала качаю драйверы для него (' + $list.Count + ').') }
+    foreach ($x in $global:NetDrvCommon) { [void]$list.Add($x) }
+    $seen = @{}; $ok = 0; $fail = 0; $i = 0
+    $tmp = Join-Path $env:TEMP ('sn_netdrv_' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    try {
+        foreach ($x in $list) {
+            $i++; Emit ('Прогресс: ' + [int](100 * ($i - 1) / $list.Count) + '%')
+            $name = $x[0]; $hw = $x[1]
+            try {
+                $q = 'https://www.catalog.update.microsoft.com/Search.aspx?q=' + [Uri]::EscapeDataString($hw)
+                $html = [string](Invoke-WebRequest -Uri $q -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop).Content
+                $best = Select-CatalogDriver (ConvertFrom-CatalogSearch $html)
+                if (-not $best) { Mark 'info' ($name + ': в каталоге не найден'); continue }
+                if ($seen.ContainsKey($best.Id)) { Mark 'ok' ($name + ': уже скачан вместе с ' + $seen[$best.Id]); continue }
+                $url = Get-CatalogDownloadUrl $best.Id
+                if (-not $url) { Mark 'warn' ($name + ': не удалось получить ссылку'); $fail++; continue }
+                $safe = (($name -replace '[\\/:*?"<>|]', '_') -replace '\s+', '_')
+                $cab = Join-Path $tmp ($safe + [IO.Path]::GetExtension(([Uri]$url).AbsolutePath))
+                Invoke-WebRequest -Uri $url -OutFile $cab -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
+                $out = Join-Path $dest $safe; New-Item -ItemType Directory -Force -Path $out | Out-Null
+                $r = Invoke-Tool 'expand.exe' @('-F:*', $cab, $out)
+                if (@(Get-ChildItem -LiteralPath $out -Filter '*.inf' -Recurse -File -ErrorAction SilentlyContinue).Count) {
+                    $seen[$best.Id] = $name; $ok++
+                    Mark 'ok' ($name + ': ' + $best.Title + ' (' + $best.Date.ToString('dd.MM.yyyy') + ', ' + $best.Size + ')')
+                } else { Mark 'warn' ($name + ': архив не распаковался'); $fail++; Remove-Item -LiteralPath $out -Recurse -Force -ErrorAction SilentlyContinue }
+                Remove-Item -LiteralPath $cab -Force -ErrorAction SilentlyContinue
+            } catch { Mark 'warn' ($name + ': ' + $_.Exception.Message); $fail++ }
+        }
+    } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    try { [IO.File]::WriteAllLines((Join-Path $dest 'КАК УСТАНОВИТЬ.txt'), @('Сетевые драйверы для ПК без интернета (скачаны Supernova из каталога Microsoft).', '', 'На ПК без сети вставьте эту флешку, запустите Supernova и нажмите', '«Установить сетевой драйвер без интернета» (или «Поставить драйвер» в проверке).', '', 'Вручную: Диспетчер устройств > устройство с жёлтым значком > Обновить драйвер >', 'Найти драйверы на этом компьютере > выбрать эту папку (с подпапками).'), (New-Object System.Text.UTF8Encoding $true)) } catch {}
+    if ($ok -eq 0) { Verdict 'bad' ('Не удалось скачать ни одного драйвера. Проверьте интернет и что сайт catalog.update.microsoft.com открывается.'); return }
+    $sz = 0; try { $sz = (Get-ChildItem -LiteralPath $dest -Recurse -File | Measure-Object Length -Sum).Sum } catch {}
+    $msg = 'Готово: скачано драйверов ' + $ok + ' (' + (Format-Size $sz) + ') в ' + $dest + '. Вставьте флешку в ПК без сети и нажмите «Установить сетевой драйвер без интернета».'
+    if ($fail) { Verdict 'warn' ($msg + ' Не скачалось: ' + $fail + ', см. журнал.') } else { Verdict 'ok' $msg }
+}
+
 function Invoke-NetAdapterEnable {
     $global:Worst = 0
     $dis = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { [string]$_.Status -eq 'Disabled' })
@@ -4000,6 +4123,17 @@ function Test-Features22 {
             [IO.File]::WriteAllText((Join-Path $dd 'other.inf'), "[Manufacturer]`r`n%X%=X`r`n[X]`r`n%D%=D, PCI\VEN_1234&DEV_5678`r`n")
             $fi = @(Find-OfflineNetInfs @('VEN_10EC&DEV_8168') @((Join-Path $tmp 'usb')))
             if ($fi.Count -ne 1 -or $fi[0] -notlike '*rt640x64.inf') { $bad += 'поиск драйвера на флешке нашёл ' + $fi.Count }
+            $fake = '<table><tr id="11111111-2222-3333-4444-555555555555_R1"><td id="11111111-2222-3333-4444-555555555555_C1_R1">Realtek - Net - 10.1</td><td id="11111111-2222-3333-4444-555555555555_C2_R1">Windows 10 and later drivers</td><td id="11111111-2222-3333-4444-555555555555_C3_R1">Drivers</td><td id="11111111-2222-3333-4444-555555555555_C4_R1">5/1/2023</td><td id="11111111-2222-3333-4444-555555555555_C5_R1">10.1</td><td id="11111111-2222-3333-4444-555555555555_C6_R1">1.5 MB</td></tr><tr id="66666666-2222-3333-4444-555555555555_R2"><td id="66666666-2222-3333-4444-555555555555_C1_R2">Realtek - Net - 10.2</td><td id="66666666-2222-3333-4444-555555555555_C2_R2">Windows 11 Client, version 22H2 and later, Servicing Drivers</td><td id="66666666-2222-3333-4444-555555555555_C4_R2">9/12/2024</td><td id="66666666-2222-3333-4444-555555555555_C6_R2">1.6 MB</td></tr></table>'
+            $sel0 = Select-CatalogDriver (ConvertFrom-CatalogSearch $fake)
+            if (-not $sel0 -or $sel0.Id -ne '66666666-2222-3333-4444-555555555555') { $bad += 'разбор каталога Microsoft' }
+            # Живой каталог (если есть интернет): находим драйвер Realtek и ссылку на файл, без скачивания.
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+                $h0 = [string](Invoke-WebRequest -Uri ('https://www.catalog.update.microsoft.com/Search.aspx?q=' + [Uri]::EscapeDataString('PCI\VEN_10EC&DEV_8168')) -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop).Content
+                $b0 = Select-CatalogDriver (ConvertFrom-CatalogSearch $h0)
+                if (-not $b0) { $bad += 'каталог Microsoft: драйвер Realtek не найден' }
+                else { $u0 = Get-CatalogDownloadUrl $b0.Id; if (-not $u0) { $bad += 'каталог Microsoft: нет ссылки на файл' } else { Emit ('ST|каталог Microsoft: ' + $b0.Title + ' ' + $b0.Date.ToString('yyyy-MM-dd') + ' -> ' + ([Uri]$u0).Host) } }
+            } catch { Emit ('ST|каталог Microsoft недоступен: ' + $_.Exception.Message) }
             $np0 = Get-NetDriverProblem
             if ($np0.Kind -notin @('ok', 'nodriver', 'disabled', 'noadapter')) { $bad += 'проверка адаптеров вернула ' + $np0.Kind }
             if ($bad.Count) { Emit ('STBAD|сетевой драйвер без интернета: ' + ($bad -join '; ')) } else { Emit ('ST|сетевой драйвер без интернета: ok (на этом ПК: ' + $np0.Kind + ')') }
