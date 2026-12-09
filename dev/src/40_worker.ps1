@@ -4132,7 +4132,20 @@ function Test-Features22 {
                 $h0 = [string](Invoke-WebRequest -Uri ('https://www.catalog.update.microsoft.com/Search.aspx?q=' + [Uri]::EscapeDataString('PCI\VEN_10EC&DEV_8168')) -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop).Content
                 $b0 = Select-CatalogDriver (ConvertFrom-CatalogSearch $h0)
                 if (-not $b0) { $bad += 'каталог Microsoft: драйвер Realtek не найден' }
-                else { $u0 = Get-CatalogDownloadUrl $b0.Id; if (-not $u0) { $bad += 'каталог Microsoft: нет ссылки на файл' } else { Emit ('ST|каталог Microsoft: ' + $b0.Title + ' ' + $b0.Date.ToString('yyyy-MM-dd') + ' -> ' + ([Uri]$u0).Host) } }
+                else {
+                    $u0 = Get-CatalogDownloadUrl $b0.Id
+                    if (-not $u0) { $bad += 'каталог Microsoft: нет ссылки на файл' }
+                    else {
+                        # Скачиваем и распаковываем этот один драйвер (несколько МБ), как это делает кнопка.
+                        $cab0 = Join-Path $tmp ('rt' + [IO.Path]::GetExtension(([Uri]$u0).AbsolutePath)); $ex0 = Join-Path $tmp 'rtx'; [void](New-Item -ItemType Directory -Force -Path $ex0)
+                        Invoke-WebRequest -Uri $u0 -OutFile $cab0 -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+                        [void](Invoke-Tool 'expand.exe' @('-F:*', $cab0, $ex0))
+                        $inf0 = @(Get-ChildItem -LiteralPath $ex0 -Filter '*.inf' -Recurse -File -ErrorAction SilentlyContinue)
+                        $m0 = @($inf0 | Where-Object { Get-InfMatchKeys ([IO.File]::ReadAllText($_.FullName)) @('VEN_10EC&DEV_8168') })
+                        if (-not $m0.Count) { $bad += 'каталог Microsoft: в скачанном драйвере нет .inf для RTL8168 (' + $inf0.Count + ' inf)' }
+                        Emit ('ST|каталог Microsoft: ' + $b0.Title + ' ' + $b0.Date.ToString('yyyy-MM-dd') + ', скачан ' + [int]((Get-Item $cab0).Length / 1KB) + ' КБ, inf: ' + $inf0.Count)
+                    }
+                }
             } catch { Emit ('ST|каталог Microsoft недоступен: ' + $_.Exception.Message) }
             $np0 = Get-NetDriverProblem
             if ($np0.Kind -notin @('ok', 'nodriver', 'disabled', 'noadapter')) { $bad += 'проверка адаптеров вернула ' + $np0.Kind }
