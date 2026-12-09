@@ -1,9 +1,9 @@
 {
-  "version": "3.1.4",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.4",
-  "sha256": "d8363d9e267cb972fe105d890743083d5a219423e9bd45da22ce67f1aca6c00f",
-  "size": 1913344,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.4",
-  "notes": "Убираем ярлыки удалённых программ с Рабочего стола и из «Пуска». На странице «Сеть» программы для установки выбираются галочками по каталогам.",
-  "sig": "f/YKjJm5f6gudMKpcha5zcp7qVXjixhDQ854/KwbMuSo1ABEQVIeA+wLX0mYF1cYM4kqQXbu9kgkGXcCNSpzs2RDLW5ytvU4Lm4JllQ+DHLLNl5pqhCsKb+13jHuO57iO2ho511cV8DO5fTvkFj+A+kPAwv0vxespMkNmkr1prHI/eVT4q1n0XHeoieZ9HPiF7Yw9C+8XEJ9SobirU6kLoF09Ap1BctISaMbPUTF/CegonDMncfuTXBsghxwEB4t4/UQTTnLPjgQVJ1Onx1VfaDwLpA19LmtILgMNhfAH5vGk46Q4RC9ZSvFsFIEW7czHPYbPVxUlDi31kgctetwH9y/i+3z7FPAOQ3G0yHuNoDwbixd6m3+dE0LVr3sKQVzcxaPI9BVHUmaLYRWSGfAyBDhxQJOrKdHEWAKDQK94M3GRcgMH77HqRKiHaiIhDYj3cen01hOOnxI3f49CLOLvOXBDduF0jfn5a4vTLgLkJqQdTzAFGE0jYWbJhTDz0MF"
+  "version": "3.1.5",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.5",
+  "sha256": "f46c542126e1a5a4a741fea18c0511aa5c61bc899a600c3dcf03aacb66b9d552",
+  "size": 1932800,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.5",
+  "notes": "Нет драйвера сетевой карты: проверка говорит об этом прямо и ставит драйвер без интернета (из Windows, с флешки, из копии драйверов) или сохраняет код оборудования для поиска. Отключённый адаптер включается одной кнопкой.",
+  "sig": "H4uZlKo1jlZAQLNkimHRpqM5sKti0CSXPUfvfvLsYbByvfPvZ91QpGoL1WxEaaDb33bsyGf/NqgebOUiXBtwgQir3C/zePo/noqp13NOoJ3YFjx3x6h6U55+ueo7DPtw9dkJbhdeOKrykMF16+/QcA5eOhetsFAdbL+yD179qQ2fUj1350rXEzgPWJegiQ8B/oZUec7mXXVH3kgoA0EOa7mvPNm6NIkojWNc5cuHXMAx02SLxPgevxcUs80/B2kifUwy66JxiBMehkqNWbzEUJlh4Z56CHR+8vq2sMmbYPbTsJWxYYMHGjiFreY7kP4nYRfCfqsohp4nMng1fobM70CyqQRbobZKYZr3Cz/5YPP/zbNhVvIgXRX1gtiDf05uN7f6oaiv+jnvTUv7uXNsqV6vxwmkSpuDof6Z+sYqOvrpH5zICludKAv1PsowVVcaW37O29i7OQnB/RTUytfq/MfC0pWJ3RM6l6Yaz1haDTntY9cu6l37vQKBhbvM6MqJ"
 }
