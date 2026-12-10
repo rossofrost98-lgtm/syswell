@@ -290,20 +290,7 @@ Add-Action 'defender-update' $gSys 'Обновить базы Защитника
 # ---------- Сеть и скачивание ----------
 Add-Action 'winget-fix' $gNet 'Исправить скачивание программ через winget' 'Проверяет, установлен ли winget, при необходимости регистрирует его, сбрасывает и обновляет источники пакетов. Лечит ошибки «Failed to update source», 0x8a15000f.' $false 'low' '30-90 сек' @( (S-Fn 'Invoke-WingetFix') )
 Add-Action 'dns-flush' $gNet 'Очистить кэш DNS' 'Помогает, когда сайт «не открывается» после смены адреса или DNS.' $true 'low' '1 сек' @( (S-Exe 'ipconfig.exe' @('/flushdns')) )
-Add-Action 'time-sync' $gNet 'Синхронизировать время' 'Неправильные дата и время ломают HTTPS, сертификаты, скачивание и обновления.' $true 'low' '10 сек' @(
-    (S-Ps (SB {
-        try { Set-Service -Name w32time -StartupType Automatic -ErrorAction SilentlyContinue } catch {}
-        try { Start-Service -Name w32time -ErrorAction Stop; 'Служба времени запущена.' } catch { 'Служба времени: ' + $_.Exception.Message }
-        # Ждём, пока служба действительно встанет в Running - без этого следующие вызовы падают с 0x80070426.
-        $ok = $false
-        for ($i = 0; $i -lt 20; $i++) {
-            try { if ((Get-Service -Name w32time -ErrorAction Stop).Status -eq 'Running') { $ok = $true; break } } catch {}
-            Start-Sleep -Milliseconds 500
-        }
-        if (-not $ok) { 'Служба w32time не поднялась за 10 секунд: пропускаю синхронизацию.' }
-    })),
-    (S-Exe 'w32tm.exe' @('/resync', '/force')),
-    (S-Exe 'w32tm.exe' @('/query', '/status')) )
+Add-Action 'time-sync' $gNet 'Синхронизировать время' 'Неправильные дата и время ломают HTTPS, сертификаты, скачивание и обновления. Включает службу времени, сверяет часы с сервером времени, а если он недоступен - по интернету.' $true 'low' '10-30 сек' @( (S-Fn 'Invoke-TimeSync') )
 Add-Action 'net-prepare' $gNet 'Подготовить этот ПК к обслуживанию по сети' 'Один раз на каждом ПК, который будут обслуживать с главного компьютера: включает общий доступ к файлам в брандмауэре, службы сервера и удалённого управления заданиями, разрешает вход администратора по сети (LocalAccountTokenFilterPolicy).' $true 'medium' '10 сек' @(
     (S-Ps (SB {
         try { Set-Service -Name LanmanServer -StartupType Automatic; Start-Service -Name LanmanServer -ErrorAction Stop; 'Служба «Сервер» (общий доступ) работает.' } catch { 'Служба «Сервер»: ' + $_.Exception.Message }
