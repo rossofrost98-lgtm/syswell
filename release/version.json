@@ -1,9 +1,9 @@
 {
-  "version": "3.1.6",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.6",
-  "sha256": "f086028b88cee585f6e3c48197232662a57370ca1dddccee143436579fdc9d7e",
-  "size": 1950720,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.6",
-  "notes": "Кнопка «Сетевые драйверы на флешку»: на ПК с интернетом скачивает драйверы популярных сетевых карт и Wi-Fi из каталога Microsoft, на ПК без сети они ставятся с флешки одной кнопкой.",
-  "sig": "RCp85REKkHDdcBa7bhPXYIAkoM9z3fqYweiD0DUkYmunybUAnCXcqc7g0jGDtwaMP+kLWr+wGV/JsaZMPIFfzlV1HjLDrdm9yQ2ajUtrkLzxgDRjcSBRCH3B2SwjErSfC7VwFZyf+nHQOfWj2vyNRjibRFBpR9Uo+KTL6TL0ypjF5KEe2O3Do7/KZBqmxn14cpafJPby5MnSRhBYXolU6oENVGnU5N/DQ+76cmL9HPNK5DSKGb55QPLdmAQGoKdMSJqCGA9HXiaLKTDWsBaL4pKsYIMBBYj/K6JCt9xMmT2kbu4V5XTUy5MR7dZnVGDsXm9oS9zCAcUJIeTfW4hzHOtdEgRMj4w+/2uGrXaaF25WSdGU3vnkeIUlr1P+Z+PN/il74vSGcOoIitBnHd05EfiQXrmxlzuXbOG6EkizD8AwuzypNVuAdkWQqzsMrAAapdxKTtnhQM+hgtZOkmMg1d/tj8CHdQmNG5z/XN69F1wxAFu9K8ln+knq0iquYiyR"
+  "version": "3.1.7",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.7",
+  "sha256": "8e8b0ce9b095b158659fd67590d755035641ad7453b09c1c423cb27c8cc3bdf4",
+  "size": 1958400,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.7",
+  "notes": "Синхронизация времени больше не падает с ошибкой «служба времени завершает работу» (0x80070426): служба держится запущенной, синхронизация повторяется, а без интернета вместо ошибки спокойное предупреждение.",
+  "sig": "cgGtuRZO7pQXYwOC+zvNYkaQB/61ohPhuX/nj0JyD7hGxCv9bqH+AZCw/uXuMilbkzpZ7ogIfkGIFQk6LMNDsItEBub7Ibyz9BJ4yfuf/zesbpxyWnlKXeJDkstZx78TKXOugTpVsP+akcmZQ5X3YGLq1fch1gAkYPEc0lTetaOYCPX4gBpRmgx3EkrWJyHSDYgt5xLTQhABx5+AsLPkiWdlQOAVKjpUmdysfSCBvkhGSXnggSvdhLkOZH+fy/cvenis4X5gmZ2SO5YiqhmYW0mZWj+mTfYNvdU4ccAdcr3sHVqgegnDU7w+KLFxXgvHnQcpHWOo4aeMYxptw9sbNCYJ8c46c8f3k383kjV9jNVEbGqO+WKHMEBmlOsEQH1ar9c4KwMu+osKeCcqOwS9Mq6p5LUQjhbauUEF/BLWAQQ0BtzeA74y7BvC0M9nHaD27OPivz5yp8ps+oiumLBzlK/KAcPmaaT9TInnFF6EhhpTYkBWGZejdXknh/Wd3rCP"
 }
