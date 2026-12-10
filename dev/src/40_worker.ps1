@@ -2723,9 +2723,7 @@ function Invoke-EdsCheck {
 function Invoke-EdsFix {
     Emit '1. Сверяю часы с интернетом...'
     try {
-        Set-Service -Name w32time -StartupType Automatic -ErrorAction SilentlyContinue
-        Start-Service -Name w32time -ErrorAction SilentlyContinue
-        [void](& w32tm.exe /config '/manualpeerlist:time.windows.com,0x9 pool.ntp.org,0x9' /syncfromflags:manual /update 2>&1)
+        if (-not (Start-W32Time)) { [void](Start-W32Time -Repair) }
         $o = & w32tm.exe /resync /force 2>&1
         Emit ('   ' + (($o | Out-String) -replace '\s+', ' ').Trim())
     } catch { Emit ('   не удалось: ' + $_.Exception.Message) }
@@ -2811,10 +2809,130 @@ function Set-KzTimeZone {
     if ($target.Id -ne 'Central Asia Standard Time') { Emit '   Название пояса в Windows может быть другим (например, Ташкент), но время совпадает с Казахстаном: UTC+5.' }
     return $true
 }
+# ---------- Синхронизация времени ----------
+# На Windows 10/11 служба w32time запускается «по триггеру» (сеть, домен) и сама останавливается,
+# если решит, что работы нет. Тогда Start-Service проходит, а через секунду w32tm /resync отвечает
+# «служба времени завершает работу», а w32tm /query /status - 0x80070426 «служба не запущена».
+# Поэтому: убираем триггер и ставим запуск «Автоматически», ждём Running, при неудаче
+# перерегистрируем службу (w32tm /unregister + /register) и повторяем resync несколько раз.
+# Если сервер времени так и не ответил (закрыт порт NTP или нет интернета), сверяем часы
+# по заголовку Date обычного HTTP-ответа и не пугаем пользователя ошибкой.
+function Wait-W32Time([int]$sec = 15) {
+    for ($i = 0; $i -lt $sec * 2; $i++) {
+        try {
+            $s = Get-Service -Name w32time -ErrorAction Stop
+            if ($s.Status -eq 'Running') { return $true }
+            if ($s.Status -eq 'Stopped' -and $i % 4 -eq 0) { Start-Service -Name w32time -ErrorAction SilentlyContinue }
+        } catch {}
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+function Set-W32TimeConfig {
+    $dom = $false; try { $dom = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
+    # В домене время берётся у контроллера домена, иначе - у публичных серверов (0x9 = клиент + интервал).
+    if ($dom) { $cfg = @('/config', '/syncfromflags:domhier', '/update') }
+    else { $cfg = @('/config', '/manualpeerlist:time.windows.com,0x9 pool.ntp.org,0x9 time.google.com,0x9', '/syncfromflags:manual', '/update') }
+    [void](Invoke-Tool 'w32tm.exe' $cfg)
+    # После /update служба перечитывает настройки: даём ей пару секунд.
+    Start-Sleep -Seconds 2
+}
+function Start-W32Time([switch]$Repair) {
+    if ($Repair) {
+        try { Stop-Service -Name w32time -Force -ErrorAction SilentlyContinue } catch {}
+        [void](Invoke-Tool 'w32tm.exe' @('/unregister'))
+        Start-Sleep -Seconds 1
+        [void](Invoke-Tool 'w32tm.exe' @('/register'))
+    }
+    try { Set-Service -Name w32time -StartupType Automatic -ErrorAction SilentlyContinue } catch {}
+    # Без триггера служба не останавливается сама «за ненадобностью».
+    [void](Invoke-Tool 'sc.exe' @('triggerinfo', 'w32time', 'delete'))
+    try { Start-Service -Name w32time -ErrorAction SilentlyContinue } catch {}
+    $ok = Wait-W32Time 15
+    if ($ok) { Set-W32TimeConfig; $ok = Wait-W32Time 10 }
+    return $ok
+}
+function Get-HttpUtcTime {
+    # Время по заголовку Date HTTP-ответа (без HTTPS: при сбитых часах проверка сертификата не пройдёт).
+    foreach ($u in @('http://www.msftconnecttest.com/connecttest.txt', 'http://www.google.com/generate_204', 'http://ya.ru/')) {
+        $d = $null
+        try {
+            $rq = [System.Net.HttpWebRequest]::Create($u); $rq.Method = 'HEAD'; $rq.Timeout = 5000; $rq.AllowAutoRedirect = $false
+            $rs = $rq.GetResponse(); $d = $rs.Headers['Date']; $rs.Close()
+        } catch [System.Net.WebException] {
+            if ($_.Exception.Response) { try { $d = $_.Exception.Response.Headers['Date'] } catch {} }
+        } catch {}
+        if ($d) {
+            try { return [DateTime]::Parse($d, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal) } catch {}
+        }
+    }
+    return $null
+}
+function Format-TimeGap([double]$sec) {
+    $a = [math]::Abs($sec)
+    if ($a -lt 120) { return ([string][int]$a + ' сек') }
+    if ($a -lt 7200) { return ([string][int]($a / 60) + ' мин') }
+    if ($a -lt 172800) { return ([string][int]($a / 3600) + ' ч') }
+    return ([string][int]($a / 86400) + ' дн')
+}
+function Invoke-TimeSync {
+    $global:Worst = 0
+    Emit 'Запускаю службу времени Windows...'
+    $run = Start-W32Time
+    if (-not $run) { Emit 'Служба времени не держится запущенной, перерегистрирую её...'; $run = Start-W32Time -Repair }
+    if ($run) { Mark 'ok' 'Служба времени работает (запуск: автоматически).' }
+    else { Mark 'warn' 'Служба времени не запускается даже после перерегистрации. Время сверю через интернет напрямую.' }
+    $synced = $false
+    for ($try = 1; $run -and $try -le 3 -and -not $synced; $try++) {
+        if (-not (Wait-W32Time 5)) { [void](Start-W32Time -Repair:($try -ge 2)) }
+        $a = @('/resync', '/force'); if ($try -gt 1) { $a = @('/resync', '/rediscover') }
+        $r = Invoke-Tool 'w32tm.exe' $a
+        $t = ($r.Text -replace '\s+', ' ').Trim()
+        if ($r.Code -eq 0 -and $t -match '(?i)completed successfully|выполнена успешно|успешно выполнена') { $synced = $true; break }
+        if ($t -match '(?i)shutting down|завершает работу|0x80070426|не запущена|has not been started') {
+            Emit ('Попытка ' + $try + ' из 3: служба времени остановилась, перезапускаю...')
+            [void](Start-W32Time -Repair:($try -ge 2))
+        } elseif ($t -match '(?i)no time data|данные времени недоступны|нет доступных данных') {
+            Emit ('Попытка ' + $try + ' из 3: сервер времени пока не ответил, жду...')
+        } else { Emit ('Попытка ' + $try + ' из 3: ' + $t) }
+        if ($try -lt 3) { Start-Sleep -Seconds 3 }
+    }
+    if ($synced) {
+        Mark 'ok' 'Время синхронизировано с сервером времени.'
+        Emit ('Сейчас на компьютере: ' + (Get-Date).ToString('dd.MM.yyyy HH:mm:ss'))
+        Verdict 'ok' 'Время синхронизировано.'
+        return
+    }
+    $web = Get-HttpUtcTime
+    if ($null -ne $web) {
+        $diff = ((Get-Date).ToUniversalTime() - $web).TotalSeconds
+        if ([math]::Abs($diff) -le 120) {
+            Mark 'ok' ('Часы идут верно: расхождение с интернетом ' + (Format-TimeGap $diff) + '.')
+            Emit 'Сервер времени не ответил (порт NTP часто закрывает роутер или провайдер). Служба времени включена и повторит сверку сама.'
+            Verdict 'ok' 'Часы идут верно.'
+            return
+        }
+        $was = if ($diff -gt 0) { 'спешили' } else { 'отставали' }
+        try {
+            Set-Date -Date $web.ToLocalTime() -ErrorAction Stop | Out-Null
+            Mark 'ok' ('Часы ' + $was + ' на ' + (Format-TimeGap $diff) + ': время выставлено по интернету.')
+            Emit ('Сейчас на компьютере: ' + (Get-Date).ToString('dd.MM.yyyy HH:mm:ss'))
+            Verdict 'ok' ('Время исправлено: часы ' + $was + ' на ' + (Format-TimeGap $diff) + '.')
+            return
+        } catch {
+            Mark 'warn' ('Часы ' + $was + ' на ' + (Format-TimeGap $diff) + ', а изменить время не удалось: запустите Supernova от имени администратора.')
+            Verdict 'warn' 'Часы идут неверно, а изменить время не удалось: нужны права администратора.'
+            return
+        }
+    }
+    Mark 'warn' 'Нет связи с интернетом: время сверить не с чем.'
+    Emit 'Это не поломка. Служба времени включена и сверит часы сама, как только появится интернет.'
+    Verdict 'warn' 'Время не сверено: нет интернета. Служба времени сделает это сама, когда появится сеть.'
+}
 function Invoke-KzTimeZone {
     Emit 'С 1 марта 2024 года весь Казахстан живёт по одному времени: UTC+5.'
     $ok = Set-KzTimeZone
-    try { Set-Service -Name w32time -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service -Name w32time -ErrorAction SilentlyContinue; [void](& w32tm.exe /resync /force 2>&1) } catch {}
+    try { [void](Start-W32Time); [void](& w32tm.exe /resync /force 2>&1) } catch {}
     Emit ('Сейчас на компьютере: ' + (Get-Date).ToString('dd.MM.yyyy HH:mm'))
     if ($ok) { Verdict 'ok' 'Часовой пояс Казахстана UTC+5 установлен, часы сверены с интернетом.' } else { Verdict 'warn' 'Часовой пояс сменить не удалось. Установите обновления Windows и повторите.' }
 }
