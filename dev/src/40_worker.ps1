@@ -4269,6 +4269,18 @@ function Test-Features22 {
             if ($np0.Kind -notin @('ok', 'nodriver', 'disabled', 'noadapter')) { $bad += 'проверка адаптеров вернула ' + $np0.Kind }
             if ($bad.Count) { Emit ('STBAD|сетевой драйвер без интернета: ' + ($bad -join '; ')) } else { Emit ('ST|сетевой драйвер без интернета: ok (на этом ПК: ' + $np0.Kind + ')') }
         } catch { Emit ('STBAD|сетевой драйвер без интернета: ' + $_.Exception.Message) }
+        # Синхронизация времени: останавливаем службу (как на ПК, где она гаснет сама) и проверяем,
+        # что Invoke-TimeSync поднимает её, держит запущенной и сверяет часы.
+        try {
+            Stop-Service -Name w32time -Force -ErrorAction SilentlyContinue
+            $ts0 = [Diagnostics.Stopwatch]::StartNew(); Invoke-TimeSync; $ts0.Stop()
+            Start-Sleep -Seconds 3
+            $sv = Get-Service -Name w32time -ErrorAction Stop
+            $ht = Get-HttpUtcTime
+            $hd = if ($ht) { [int][math]::Abs(((Get-Date).ToUniversalTime() - $ht).TotalSeconds) } else { -1 }
+            $msg = 'синхронизация времени: служба ' + $sv.Status + ', запуск ' + $sv.StartType + ', ' + [int]$ts0.Elapsed.TotalSeconds + ' сек, расхождение с HTTP ' + $hd + ' сек'
+            if ([string]$sv.Status -ne 'Running' -or [string]$sv.StartType -ne 'Automatic') { Emit ('STBAD|' + $msg) } else { Emit ('ST|' + $msg) }
+        } catch { Emit ('STBAD|синхронизация времени: ' + $_.Exception.Message) }
         # Отмена значений реестра: на тестовом разделе HKCU.
         $rk = 'HKCU:\Software\Supernova\selftest22'
         [void](New-Item -Path $rk -Force); New-ItemProperty -LiteralPath $rk -Name 'Was' -Value 5 -PropertyType DWord -Force | Out-Null
