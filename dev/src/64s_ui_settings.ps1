@@ -135,6 +135,8 @@ function Invoke-SetButton([string]$tag) {
         'sign' { if ($s) { $s.Win.Close() }; try { Open-SignTool } catch {} }
         'tour' { if ($s) { $s.Win.Close() }; [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { try { Start-Tour } catch {} }) }
         'page' { try { Start-Process -FilePath 'https://github.com/rossofrost98-lgtm/syswell' } catch {} }
+        # Сайт программы (GitHub Pages, папка site/ в репозитории); язык сайта как у интерфейса.
+        'site' { try { Start-Process -FilePath ('https://rossofrost98-lgtm.github.io/syswell/?lang=' + $(if ($script:Lang -in 'en', 'kk') { $script:Lang } else { 'ru' })) } catch {} }
         { $_ -in 'legal-eula', 'legal-privacy', 'legal-3p' } {
             # Юридические документы лежат в репозитории (docs/legal); английская версия для интерфейса на английском.
             $sfx = $(if ($script:Lang -eq 'en') { '.en.md' } else { '.ru.md' })
@@ -204,7 +206,8 @@ function Build-SetSection([string]$id) {
             [void]$sp.Children.Add((New-Tb ((T 'Версия') + ' ' + $script:AppVersion) 14 '#E6EFEA'))
             $d = New-Tb (T 'Проверка и ремонт Windows 10 и 11: для обычных пользователей и для мастеров, которые обслуживают много компьютеров.') 13 '#9FB5A8'; $d.Margin = '0,10,0,10'; [void]$sp.Children.Add($d)
             [void]$sp.Children.Add((New-Tb (T 'Автор: Альберт Краснов') 14 '#E6EFEA' $true))
-            $b = New-SetButton 'Страница программы' 'page'; $b.Margin = '0,14,0,0'; $b.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b)
+            $bw = New-Object System.Windows.Controls.WrapPanel; $bw.Margin = '0,14,0,0'
+            [void]$bw.Children.Add((New-SetButton 'Сайт программы' 'site' 'BtnGreen')); [void]$bw.Children.Add((New-SetButton 'Страница программы' 'page')); [void]$sp.Children.Add($bw)
             $pv = New-Tb (T 'Supernova не собирает и не отправляет разработчику ваши данные. Всё, что программа узнаёт о компьютере, остаётся на нём, пока вы сами не отправите отчёт или не включите Telegram и обслуживание по сети.') 13 '#9FB5A8'; $pv.Margin = '0,14,0,8'; [void]$sp.Children.Add($pv)
             $lw = New-Object System.Windows.Controls.WrapPanel
             foreach ($l in @(@('Пользовательское соглашение', 'legal-eula'), @('Конфиденциальность', 'legal-privacy'), @('Лицензии сторонних компонентов', 'legal-3p'))) { [void]$lw.Children.Add((New-SetButton $l[0] $l[1])) }

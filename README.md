@@ -5,6 +5,8 @@
 <h1 align="center">Supernova Engine</h1>
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
 
+<p align="center"><b>Сайт:</b> <a href="https://rossofrost98-lgtm.github.io/syswell/">rossofrost98-lgtm.github.io/syswell</a></p>
+
 <p align="center">
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Скачать-setup__supernova.exe-3DDC84?style=for-the-badge" alt="Скачать установщик"></a>
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Без_установки-Supernova.exe-1E3328?style=for-the-badge" alt="Скачать Supernova.exe"></a>
