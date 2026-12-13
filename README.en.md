@@ -24,11 +24,23 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable for USB drives: settings and data stay in the Supernova_Data folder next to the program, nothing is left on the PC. |
+| [**Supernova_Recovery.zip**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip) | **Boot from USB when Windows won’t start.** Supernova Recovery bootable stick: a window with a “Repair automatically” button, boot, disk and system-file repair, file rescue. How to build it is below. |
 | [Previous version 3.1.7](release/3.1.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/setup_supernova.exe). |
 
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
 The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supernova_3.0_presentation.pdf)
+
+## Supernova Recovery: boot from USB
+
+When Windows won’t start, the broken PC boots from the Supernova Recovery stick and a window with a “Repair automatically” button opens right away. It repairs the boot loader, checks the disk, restores system files (SFC and DISM) without starting Windows, undoes stuck updates and rescues personal files to the stick.
+
+1. Download [Supernova_Recovery.zip](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip) and unpack it (or in the app: “Startup recovery” → “Create Supernova Recovery”).
+2. On a working PC run `make_usb.cmd` as administrator. In 10–20 minutes `Supernova_Recovery.iso` appears on the desktop (Microsoft Windows ADK installs itself).
+3. Copy the ISO to a [Ventoy](https://www.ventoy.net) stick or write it with [Rufus](https://rufus.ie).
+4. Boot the broken PC from the stick (F12, F11, F8 or Esc at power-on).
+
+More: “КАК ПОЛЬЗОВАТЬСЯ.txt” in the archive (Russian) and [on the website](https://rossofrost98-lgtm.github.io/syswell/en/#recovery).
 
 ## What's new in 3.1.8
 

@@ -66,7 +66,7 @@
   </div>
   <figure class="hero-shot reveal" data-tilt>
     <div class="glow" aria-hidden="true"></div>
-    <img class="shot" data-src-key="hero" src="../img/hero-en.webp" width="880" height="580"
+    <img class="shot" data-src-key="hero" src="../img/hero-en.webp" width="1600" height="1042"
          alt="Supernova home screen: “Everything works great”, a score ring showing 97 out of 100, CPU, memory, disk and network status, tool tiles and recent actions."
          data-i18n-alt="altHero">
   </figure>
@@ -189,13 +189,60 @@
     </div>
     <div class="tour-sticky">
       <figure class="tour-frame">
-        <img class="shot tour-img is-on" data-key="simple" data-src-key="simple" src="../img/simple-en.webp" width="1003" height="660" loading="lazy" alt="Supernova Simple mode: home screen with a big green “Check computer” button and a score of 97." data-i18n-alt="altSimple">
-        <img class="shot tour-img" data-key="pro" data-src-key="pro" src="../img/pro-en.webp" width="1003" height="660" loading="lazy" alt="Pro mode: system information and a grid of tools — quick diagnostics, maintenance, security, startup, internet speed." data-i18n-alt="altPro">
-        <img class="shot tour-img" data-key="wizards" data-src-key="wizards" src="../img/wizards-en.webp" width="778" height="1040" loading="lazy" alt="“Troubleshooting wizards” window: PC is slow, no internet, can’t print, Windows won’t update, Start doesn’t work, low disk space, blue screen." data-i18n-alt="altWizards">
-        <img class="shot tour-img" data-key="tools" data-src-key="tools" src="../img/tools-en.webp" width="1003" height="660" loading="lazy" alt="“Tools” page: groups for diagnostics, Windows repair, disks, printers, network, apps and an error reference." data-i18n-alt="altTools">
-        <img class="shot tour-img" data-key="net" data-src-key="net" src="../img/net-en.webp" width="1003" height="660" loading="lazy" alt="“Network maintenance” page: list of computers, administrator login and password, action checkboxes and a start button." data-i18n-alt="altNet">
-        <img class="shot tour-img" data-key="recovery" data-src-key="recovery" src="../img/recovery-en.webp" width="778" height="472" loading="lazy" alt="“Recovery” window: startup repair and network boot to reinstall Windows." data-i18n-alt="altRecovery">
+        <img class="shot tour-img is-on" data-key="simple" data-src-key="simple" src="../img/simple-en.webp" width="1600" height="1042" loading="lazy" alt="Supernova Simple mode: home screen with a big green “Check computer” button and a score of 97." data-i18n-alt="altSimple">
+        <img class="shot tour-img" data-key="pro" data-src-key="pro" src="../img/pro-en.webp" width="1600" height="1042" loading="lazy" alt="Pro mode, “Diagnostics” page: system information and tools for checks, repair and network — quick diagnostics, security, startup, internet speed." data-i18n-alt="altPro">
+        <img class="shot tour-img" data-key="wizards" data-src-key="wizards" src="../img/wizards-en.webp" width="1048" height="1552" loading="lazy" alt="“Troubleshooting wizards” window: PC is slow, no internet, can’t print, Windows won’t update, Start doesn’t work, low disk space, blue screen." data-i18n-alt="altWizards">
+        <img class="shot tour-img" data-key="tools" data-src-key="tools" src="../img/tools-en.webp" width="1600" height="1042" loading="lazy" alt="“Tools” page: groups for diagnostics, Windows repair, disks, printers, network, apps and an error reference." data-i18n-alt="altTools">
+        <img class="shot tour-img" data-key="net" data-src-key="net" src="../img/net-en.webp" width="1600" height="1042" loading="lazy" alt="“Network maintenance” page: list of computers, administrator login and password, action checkboxes and a start button." data-i18n-alt="altNet">
+        <img class="shot tour-img" data-key="recovery" data-src-key="recovery" src="../img/recovery-en.webp" width="1048" height="624" loading="lazy" alt="“Recovery” window: startup repair and network boot to reinstall Windows." data-i18n-alt="altRecovery">
       </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ФИШКА: СЕТЕВОЙ РЕЖИМ -->
+<section class="netmode wrap" id="network" aria-labelledby="nTitle">
+  <div class="net-text">
+    <p class="eyebrow reveal" data-i18n="netEyebrow">For technicians · network mode</p>
+    <h2 class="reveal" id="nTitle" data-i18n="netTitle">A whole classroom from one computer</h2>
+    <p class="lead reveal" data-i18n="netLead">Supernova services school or office computers over the network and even reinstalls Windows without USB sticks: nearby PCs boot straight from the network.</p>
+    <ul class="net-list">
+      <li class="reveal" style="--c:#22E07A"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><div><h3 data-i18n="net1t">Service all PCs at once</h3><p data-i18n="net1p">Finds computers on the network, repairs Windows, updates and installs apps — on every PC in the room at the same time.</p></div></li>
+      <li class="reveal" style="--c:#FF5FA8"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a5.5 5.5 0 0 1 8 0M12 16h.01"/></svg></span><div><h3 data-i18n="net2t">Network boot and Windows reinstall</h3><p data-i18n="net2p">The main PC becomes a boot server. The others start with F12 (“Network Boot”), open Supernova Recovery and repair or reinstall Windows over the network. The router keeps working as usual.</p></div></li>
+      <li class="reveal" style="--c:#4C8DFF"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><div><h3 data-i18n="net3t">PC fleet</h3><p data-i18n="net3p">All computers by room: who is online, score, disk, complaints. Those needing attention are on top.</p></div></li>
+      <li class="reveal" style="--c:#B26BFF"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 4 3 11l6 2 2 6 3-4 5 4z"/></svg></span><div><h3 data-i18n="net4t">Reports in Telegram</h3><p data-i18n="net4p">Maintenance results and user complaints reach the technician in Telegram.</p></div></li>
+    </ul>
+  </div>
+  <div class="net-show reveal">
+    <img class="shot net-main" data-src-key="net" src="../img/net-en.webp" width="1600" height="1042" loading="lazy" alt="“Network maintenance” page: list of computers, administrator login and password, action checkboxes and a start button." data-i18n-alt="altNet2">
+    <img class="shot net-float" data-src-key="recovery" src="../img/recovery-en.webp" width="1048" height="624" loading="lazy" alt="“Recovery” window: startup repair and network boot to reinstall Windows over the network." data-i18n-alt="altRecovery2">
+  </div>
+</section>
+
+<!-- ФИШКА: SUPERNOVA RECOVERY С ФЛЕШКИ -->
+<section class="recovery wrap" id="recovery" aria-labelledby="rTitle">
+  <div class="rec-card reveal">
+    <div class="rec-text">
+      <p class="eyebrow" data-i18n="recEyebrow">Feature · boot from USB</p>
+      <h2 id="rTitle" data-i18n="recTitle">Windows won’t start? Supernova Recovery</h2>
+      <p class="lead" data-i18n="recLead">A bootable recovery USB stick: the broken PC boots from it and the Supernova window opens right away with a “Repair automatically” button. Windows is not needed.</p>
+      <ul class="ticks">
+        <li data-i18n="recLi1">Repairs the Windows boot loader and checks the disk</li>
+        <li data-i18n="recLi2">Restores system files (SFC and DISM) without starting Windows</li>
+        <li data-i18n="recLi3">Undoes stuck updates, turns Safe Mode on or off</li>
+        <li data-i18n="recLi4">Rescues photos and documents to the USB stick before anything is lost</li>
+      </ul>
+      <div class="cta">
+        <a class="btn" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg><span data-i18n="recDl">Download Supernova Recovery</span></a>
+      </div>
+      <p class="muted small" data-i18n="recNote">An archive with the recovery menu and the USB builder, 16 KB. The app does the same: “Startup recovery” → “Create Supernova Recovery”.</p>
+    </div>
+    <div class="rec-side">
+      <ol class="rec-steps">
+        <li><b data-i18n="rs1t">Build the stick</b><span data-i18n="rs1p">On a working PC run make_usb.cmd as administrator — in 10–20 minutes Supernova_Recovery.iso appears.</span></li>
+        <li><b data-i18n="rs2t">Write it to USB</b><span data-i18n="rs2p">Copy the ISO to a Ventoy stick or write it with Rufus.</span></li>
+        <li><b data-i18n="rs3t">Boot from it</b><span data-i18n="rs3p">Press F12, F11, F8 or Esc at power-on and pick the USB stick. The recovery window opens by itself.</span></li>
+      </ol>
     </div>
   </div>
 </section>
@@ -205,8 +252,8 @@
   <p class="eyebrow center reveal" data-i18n="themesEyebrow">Dark and light theme</p>
   <h2 class="center reveal" id="thTitle" data-i18n="themesTitle">Whatever suits you</h2>
   <div class="compare reveal" style="--pos:50%">
-    <img class="shot" data-src-key="light" src="../img/light-en.webp" width="842" height="552" loading="lazy" alt="Supernova light theme: translucent glass cards on a light background." data-i18n-alt="altLight">
-    <div class="compare-top" aria-hidden="true"><img class="shot" data-src-key="dark" src="../img/dark-en.webp" width="842" height="552" loading="lazy" alt=""></div>
+    <img class="shot" data-src-key="light" src="../img/light-en.webp" width="1600" height="1042" loading="lazy" alt="Supernova light theme: translucent glass cards on a light background." data-i18n-alt="altLight">
+    <div class="compare-top" aria-hidden="true"><img class="shot" data-src-key="dark" src="../img/dark-en.webp" width="1600" height="1042" loading="lazy" alt=""></div>
     <div class="compare-line" aria-hidden="true"><span></span></div>
     <label class="sr" for="cmp" data-i18n="cmpLabel">Compare dark and light theme</label>
     <input id="cmp" type="range" min="0" max="100" value="50" aria-valuetext="50%">
@@ -228,7 +275,7 @@
     </ul>
   </div>
   <figure class="safe-shot reveal">
-    <img class="shot" data-src-key="safe" src="../img/safe-en.webp" width="772" height="472" loading="lazy" alt="“Undo changes” window: create a restore point or undo changes and return the PC to its earlier state." data-i18n-alt="altSafe">
+    <img class="shot" data-src-key="safe" src="../img/safe-en.webp" width="1048" height="624" loading="lazy" alt="“Undo changes” window: create a restore point or undo changes and return the PC to its earlier state." data-i18n-alt="altSafe">
   </figure>
 </section>
 
@@ -274,6 +321,12 @@
       <span class="dl-ic" style="--c:#B26BFF" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 7h4"/></svg></span>
       <b>Supernova_Portable.exe</b>
       <span data-i18n="dl3">Portable for a USB stick: settings stay next to the program, nothing is left on the computer.</span>
+      <span class="dl-go" data-i18n="dlGo">Download →</span>
+    </a>
+    <a class="dl reveal" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip" data-dl="recovery">
+      <span class="dl-ic" style="--c:#FF5FA8" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></span>
+      <b>Supernova_Recovery.zip</b>
+      <span data-i18n="dl4">Bootable recovery USB: for when Windows won’t start.</span>
       <span class="dl-go" data-i18n="dlGo">Download →</span>
     </a>
   </div>
