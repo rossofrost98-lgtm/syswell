@@ -354,8 +354,9 @@ function Update-SearchResults {
         $t1 = New-Tb $it.Text 13.5 '#E8F1EE'; [void]$sp.Children.Add($t1)
         $t2 = New-Tb $it.Kind 11.5 '#6F857D'; [void]$sp.Children.Add($t2)
         $bd.Child = $sp; $li.Content = $bd; $li.Tag = $it; $li.Cursor = 'Hand'
+        [System.Windows.Automation.AutomationProperties]::SetName($li, ($it.Text + ', ' + $it.Kind))
         $li.Add_MouseEnter({ param($s, $e) $s.Content.Background = Br '#1A2E28' })
-        $li.Add_MouseLeave({ param($s, $e) $s.Content.Background = [System.Windows.Media.Brushes]::Transparent })
+        $li.Add_MouseLeave({ param($s, $e) if (-not $s.IsSelected) { $s.Content.Background = [System.Windows.Media.Brushes]::Transparent } })
         $li.Add_PreviewMouseLeftButtonUp({ param($s, $e) Invoke-SearchItem $s.Tag })
         [void]$ui.LbSearch.Items.Add($li)
         $n++; if ($n -ge 12) { break }
@@ -373,11 +374,27 @@ $script:UI.TbToolSearch.Add_LostKeyboardFocus({ $script:UI.SearchBox.BorderBrush
 $script:UI.TbToolSearch.Add_PreviewKeyDown({
     param($s, $e)
     if ($e.Key -eq 'Escape') { $script:UI.TbToolSearch.Text = ''; $script:UI.PopSearch.IsOpen = $false; $e.Handled = $true }
+    elseif ($e.Key -eq 'Down' -or $e.Key -eq 'Up') {
+        # Стрелки выбирают результат поиска, фокус остаётся в поле: можно дальше печатать.
+        Move-SearchSel $(if ($e.Key -eq 'Down') { 1 } else { -1 }); $e.Handled = $true
+    }
     elseif ($e.Key -eq 'Enter') {
-        foreach ($li in $script:UI.LbSearch.Items) { if ($li.Tag -is [hashtable]) { Invoke-SearchItem $li.Tag; break } }
+        $sel = $script:UI.LbSearch.SelectedItem
+        if ($sel -and $sel.Tag -is [hashtable]) { Invoke-SearchItem $sel.Tag }
+        else { foreach ($li in $script:UI.LbSearch.Items) { if ($li.Tag -is [hashtable]) { Invoke-SearchItem $li.Tag; break } } }
         $e.Handled = $true
     }
 })
+function Move-SearchSel([int]$step) {
+    $lb = $script:UI.LbSearch; $n = $lb.Items.Count
+    if (-not $n -or -not ($lb.Items[0].Tag -is [hashtable])) { return }
+    $i = $lb.SelectedIndex + $step
+    if ($i -lt 0) { $i = $n - 1 } elseif ($i -ge $n) { $i = 0 }
+    foreach ($li in $lb.Items) { try { $li.Content.Background = [System.Windows.Media.Brushes]::Transparent } catch {} }
+    $lb.SelectedIndex = $i
+    $cur = $lb.Items[$i]; try { $cur.Content.Background = Br '#1A2E28' } catch {}
+    $lb.ScrollIntoView($cur)
+}
 $script:Window.Add_PreviewKeyDown({
     param($s, $e)
     if ($e.Key -eq 'K' -and ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control)) {

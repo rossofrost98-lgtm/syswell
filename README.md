@@ -1,13 +1,13 @@
 <p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
-<p align="center"><img src="docs/ru/01_cover.jpg" alt="Supernova" width="100%"></p>
+<p align="center"><img src="docs/ru/01_cover.jpg" alt="Обложка: логотип Supernova Engine и главное окно программы с оценкой компьютера 97 из 100" width="100%"></p>
 
 <h1 align="center">Supernova Engine</h1>
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Скачать-setup__supernova.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать установщик"></a>
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Без_установки-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать Supernova.exe"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Скачать-setup__supernova.exe-3DDC84?style=for-the-badge" alt="Скачать установщик"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Без_установки-Supernova.exe-1E3328?style=for-the-badge" alt="Скачать Supernova.exe"></a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/версия-3.0.0-3DDC84" alt="версия 3.0.0">
@@ -127,29 +127,35 @@
 
 ## Главные фишки
 
-![Одна большая зелёная кнопка](docs/ru/02_idea.jpg)
-![Проверка и оценка из 100](docs/ru/03_check.jpg)
-![Мастера по шагам](docs/ru/04_problem.jpg)
-![Безопасно](docs/ru/05_safe.jpg)
-![Дизайн «стекло»](docs/ru/06_design.jpg)
-![Живой журнал](docs/ru/07_live.jpg)
-![Инструменты по смыслу и цвету](docs/ru/08_tools.jpg)
-![Два режима](docs/ru/09_modes.jpg)
-![Обслуживание ПК по сети](docs/ru/10_net.jpg)
+![Слайд «Одна большая зелёная кнопка»: главное окно с кнопкой «Проверить компьютер» и оценкой 97](docs/ru/02_idea.jpg)
+![Слайд «Проверка за минуту и оценка из 100»: результаты проверки и кнопки «Исправить» рядом с замечаниями](docs/ru/03_check.jpg)
+![Слайд «Мастера по шагам»: список мастеров — ПК тормозит, нет интернета, не печатает, не обновляется Windows и другие](docs/ru/04_problem.jpg)
+![Слайд «Безопасно: всё можно вернуть»: окно «Откат изменений» с точкой восстановления и отменой сегодняшних изменений](docs/ru/05_safe.jpg)
+![Слайд «Дизайн стекло»: главное окно в тёмной и светлой теме рядом](docs/ru/06_design.jpg)
+![Слайд «Живой журнал»: окно журнала, где видно, что программа делает прямо сейчас](docs/ru/07_live.jpg)
+![Слайд «Инструменты по смыслу и цвету»: плитки инструментов, сгруппированные по цветам](docs/ru/08_tools.jpg)
+![Слайд «Два режима»: простой режим с большими кнопками и режим Pro со всеми инструментами](docs/ru/09_modes.jpg)
+![Слайд «Обслуживание ПК по сети»: страница со списком компьютеров и настройками сетевого обслуживания](docs/ru/10_net.jpg)
 
 ## Остальные функции
 
-![Разделы Pro](docs/ru/11_sections.jpg)
-![Диски и справочник ошибок](docs/ru/12_more.jpg)
-![Программы и резервные копии](docs/ru/13_menus.jpg)
-![Настройки](docs/ru/14_settings.jpg)
-![Supernova Recovery](docs/ru/15_recovery.jpg)
-![Три языка](docs/ru/16_langs.jpg)
-![Установка](docs/ru/17_install.jpg)
+![Слайд «Разделы для глубокой работы»: раздел исправления Windows в режиме Pro](docs/ru/11_sections.jpg)
+![Слайд «Диски и справочник ошибок»: таблица здоровья дисков и справочник кодов ошибок Windows](docs/ru/12_more.jpg)
+![Слайд «Программы и резервные копии»: меню установки и удаления программ и меню резервных копий](docs/ru/13_menus.jpg)
+![Слайд «Настройки»: окна настроек темы, фона, уведомлений и безопасности](docs/ru/14_settings.jpg)
+![Слайд «Supernova Recovery»: окно восстановления при загрузке и сетевой загрузки](docs/ru/15_recovery.jpg)
+![Слайд «Три языка»: главное окно на русском и на английском](docs/ru/16_langs.jpg)
+![Слайд «Скачать и пользоваться»: три способа — установщик, запуск без установки и автообновления](docs/ru/17_install.jpg)
 
 ## Обновления
 
 Supernova сама проверяет обновления при запуске (папка `release/`) и ставит только версии, подписанные ключом разработчика. Прежние версии (Syswell) обновятся до 3.0 сами. После обновления окно «Что нового» показывает все изменения с вашей прошлой версии.
+
+## Правовая информация
+
+[Пользовательское соглашение](docs/legal/EULA.ru.md) · [Политика конфиденциальности](docs/legal/PRIVACY.ru.md) · [Лицензии шрифтов и компонентов](docs/legal/THIRD_PARTY_NOTICES.md)
+
+Supernova не собирает данные для разработчика: нет аналитики, рекламы и cookie. Windows и BitLocker — товарные знаки Microsoft; Supernova не связана с Microsoft.
 
 ## Автор
 

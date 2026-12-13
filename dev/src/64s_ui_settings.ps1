@@ -77,7 +77,14 @@ function New-SetButton([string]$text, [string]$tag, [string]$style = 'BtnGhost')
     $b.Add_Click({ Invoke-SetButton ([string]$this.Tag) })
     return $b
 }
-function Test-TrayOn { try { return [bool](Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch { return $false } }
+function Test-TrayOn {
+    # Значок включён у этого человека (HKCU) или для всех (HKLM), и человек его не выключал (флажок TrayOff).
+    try { if ((Get-ItemProperty -Path 'HKCU:\Software\Supernova' -Name 'TrayOff' -ErrorAction Stop).TrayOff -eq 1) { return $false } } catch {}
+    foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run') {
+        try { if ((Get-ItemProperty -Path $k -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray') { return $true } } catch {}
+    }
+    return $false
+}
 function Test-WeeklyOn { try { return [bool](Get-ScheduledTask -TaskName 'Supernova weekly check' -ErrorAction Stop) } catch { return $false } }
 
 function Set-SetOption([string]$key, $val) {
@@ -128,6 +135,12 @@ function Invoke-SetButton([string]$tag) {
         'sign' { if ($s) { $s.Win.Close() }; try { Open-SignTool } catch {} }
         'tour' { if ($s) { $s.Win.Close() }; [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { try { Start-Tour } catch {} }) }
         'page' { try { Start-Process -FilePath 'https://github.com/rossofrost98-lgtm/syswell' } catch {} }
+        { $_ -in 'legal-eula', 'legal-privacy', 'legal-3p' } {
+            # Юридические документы лежат в репозитории (docs/legal); английская версия для интерфейса на английском.
+            $sfx = $(if ($script:Lang -eq 'en') { '.en.md' } else { '.ru.md' })
+            $doc = @{ 'legal-eula' = 'EULA' + $sfx; 'legal-privacy' = 'PRIVACY' + $sfx; 'legal-3p' = 'THIRD_PARTY_NOTICES.md' }[$tag]
+            try { Start-Process -FilePath ('https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/' + $doc) } catch {}
+        }
         'restart' { if ($s) { $s.Win.Close() }; if ($script:Job -and -not $script:Job.Done) { Show-Msg (T 'Дождитесь окончания текущей задачи, потом перезапустите программу.'); return }; Restart-Self }
     }
 }
@@ -192,6 +205,10 @@ function Build-SetSection([string]$id) {
             $d = New-Tb (T 'Проверка и ремонт Windows 10 и 11: для обычных пользователей и для мастеров, которые обслуживают много компьютеров.') 13 '#9FB5A8'; $d.Margin = '0,10,0,10'; [void]$sp.Children.Add($d)
             [void]$sp.Children.Add((New-Tb (T 'Автор: Альберт Краснов') 14 '#E6EFEA' $true))
             $b = New-SetButton 'Страница программы' 'page'; $b.Margin = '0,14,0,0'; $b.HorizontalAlignment = 'Left'; [void]$sp.Children.Add($b)
+            $pv = New-Tb (T 'Supernova не собирает и не отправляет разработчику ваши данные. Всё, что программа узнаёт о компьютере, остаётся на нём, пока вы сами не отправите отчёт или не включите Telegram и обслуживание по сети.') 13 '#9FB5A8'; $pv.Margin = '0,14,0,8'; [void]$sp.Children.Add($pv)
+            $lw = New-Object System.Windows.Controls.WrapPanel
+            foreach ($l in @(@('Пользовательское соглашение', 'legal-eula'), @('Конфиденциальность', 'legal-privacy'), @('Лицензии сторонних компонентов', 'legal-3p'))) { [void]$lw.Children.Add((New-SetButton $l[0] $l[1])) }
+            [void]$sp.Children.Add($lw)
         }
     }
     return $sp

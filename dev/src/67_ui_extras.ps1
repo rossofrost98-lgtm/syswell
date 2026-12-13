@@ -104,12 +104,14 @@ function Get-TrayCmd {
     return ('conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '" -Tray')
 }
 function Switch-Tray {
-    $on = $null; try { $on = (Get-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction Stop).'Supernova tray' } catch {}
-    if ($on) {
+    if (Test-TrayOn) {
         Remove-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -ErrorAction SilentlyContinue
+        # Если значок включён для всех пользователей (установщик, сетевое обслуживание), выключаем его для этого человека флажком.
+        try { [void](New-Item -Path 'HKCU:\Software\Supernova' -Force); Set-ItemProperty -Path 'HKCU:\Software\Supernova' -Name 'TrayOff' -Value 1 -Type DWord } catch {}
         Show-Verdict 'info' 'Слежение в фоне выключено. Значок у часов исчезнет после перезагрузки (или закройте его через правый клик: «Выход»).' ''
         return
     }
+    Remove-ItemProperty -Path 'HKCU:\Software\Supernova' -Name 'TrayOff' -ErrorAction SilentlyContinue
     Set-ItemProperty -Path $script:RunKey -Name 'Supernova tray' -Value (Get-TrayCmd)
     if ($script:ExePath -and (Test-Path -LiteralPath $script:ExePath)) { Start-Process -FilePath $script:ExePath -ArgumentList '--tray' }
     else { Start-Process -FilePath 'conhost.exe' -ArgumentList ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script:SelfPath + '" -Tray') }

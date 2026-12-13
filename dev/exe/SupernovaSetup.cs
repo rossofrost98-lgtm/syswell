@@ -1,4 +1,4 @@
-// setup_supernova.exe - установщик Supernova для всех пользователей компьютера.
+﻿// setup_supernova.exe - установщик Supernova для всех пользователей компьютера.
 // Внутри лежит готовый Supernova.exe (ресурс "Supernova.exe"). Ставит его в C:\Program Files\Supernova,
 // добавляет ярлыки, запись в «Параметры > Приложения» и (по желанию) значок у часов для всех пользователей.
 // Ключи: /S - тихая установка с настройками по умолчанию (для массовой раздачи);
@@ -24,6 +24,8 @@ static class SupernovaSetup
     const string Version = "3.1.7";
     const string UninstKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Supernova";
     const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    // Юридические документы (соглашение, конфиденциальность) в репозитории программы.
+    const string LegalUrl = "https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/";
     static readonly Color Bg = Color.FromArgb(0x0B, 0x0E, 0x0D);
     static readonly Color Card = Color.FromArgb(0x11, 0x15, 0x13);
     static readonly Color Fg = Color.FromArgb(0xE6, 0xEF, 0xEA);
@@ -82,7 +84,7 @@ static class SupernovaSetup
         bool installed = File.Exists(ExeDst);
         Form f = new Form();
         f.Text = "Установка Supernova " + Version;
-        f.ClientSize = new Size(560, 400);
+        f.ClientSize = new Size(560, 430);
         f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false;
         f.StartPosition = FormStartPosition.CenterScreen;
         f.BackColor = Bg; f.ForeColor = Fg; f.Font = new Font("Segoe UI", 10f);
@@ -95,16 +97,25 @@ static class SupernovaSetup
         Panel box = new Panel(); box.BackColor = Card; box.Location = new Point(28, 128); box.Size = new Size(504, 176);
         Label where = new Label(); where.Text = "Папка: " + InstDir + " (для всех пользователей)"; where.ForeColor = Muted; where.Location = new Point(16, 12); where.Size = new Size(476, 22);
         CheckBox cDesk = MakeCheck("Ярлык на рабочем столе", 44, true);
-        CheckBox cTray = MakeCheck("Значок у часов: следит за ПК и даёт кнопку «Сообщить о проблеме»", 76, true);
+        // Фоновое слежение по умолчанию выключено: человек включает его сам, если хочет (без заранее отмеченных галочек).
+        CheckBox cTray = MakeCheck("Значок у часов: следит за ПК и даёт кнопку «Сообщить о проблеме» (запускается вместе с Windows)", 76, false);
         CheckBox cRun = MakeCheck("Запустить Supernova после установки", 120, true);
         cTray.Size = new Size(476, 40);
         box.Controls.AddRange(new Control[] { where, cDesk, cTray, cRun });
 
-        Label status = new Label(); status.ForeColor = Muted; status.Location = new Point(30, 316); status.Size = new Size(500, 22);
+        // Условия видны до установки: ссылки на соглашение и политику конфиденциальности.
+        LinkLabel legal = new LinkLabel(); legal.Location = new Point(30, 310); legal.Size = new Size(504, 40);
+        legal.ForeColor = Muted; legal.LinkColor = Green; legal.ActiveLinkColor = Green; legal.VisitedLinkColor = Green;
+        legal.Text = "Нажимая «" + (installed ? "Обновить" : "Установить") + "», вы принимаете Пользовательское соглашение и Политику конфиденциальности.";
+        string t1 = "Пользовательское соглашение", t2 = "Политику конфиденциальности";
+        legal.Links.Add(legal.Text.IndexOf(t1), t1.Length, LegalUrl + "EULA.ru.md");
+        legal.Links.Add(legal.Text.IndexOf(t2), t2.Length, LegalUrl + "PRIVACY.ru.md");
+        legal.LinkClicked += delegate(object s, LinkLabelLinkClickedEventArgs e) { try { Process.Start(new ProcessStartInfo((string)e.Link.LinkData) { UseShellExecute = true }); } catch { } };
+        Label status = new Label(); status.ForeColor = Muted; status.Location = new Point(30, 352); status.Size = new Size(500, 22);
 
-        Button ok = new Button(); ok.Text = installed ? "Обновить" : "Установить"; ok.Size = new Size(150, 38); ok.Location = new Point(382, 346);
+        Button ok = new Button(); ok.Text = installed ? "Обновить" : "Установить"; ok.Size = new Size(150, 38); ok.Location = new Point(382, 378);
         ok.FlatStyle = FlatStyle.Flat; ok.BackColor = Green; ok.ForeColor = Bg; ok.Font = new Font("Segoe UI", 10f, FontStyle.Bold); ok.FlatAppearance.BorderSize = 0;
-        Button cancel = new Button(); cancel.Text = "Отмена"; cancel.Size = new Size(110, 38); cancel.Location = new Point(264, 346);
+        Button cancel = new Button(); cancel.Text = "Отмена"; cancel.Size = new Size(110, 38); cancel.Location = new Point(264, 378);
         cancel.FlatStyle = FlatStyle.Flat; cancel.BackColor = Card; cancel.ForeColor = Fg; cancel.FlatAppearance.BorderColor = Color.FromArgb(0x2A, 0x35, 0x30);
         cancel.Click += delegate { f.Close(); };
         ok.Click += delegate
@@ -124,7 +135,9 @@ static class SupernovaSetup
             }
         };
         f.AcceptButton = ok; f.CancelButton = cancel;
-        f.Controls.AddRange(new Control[] { title, sub, box, status, ok, cancel });
+        // Порядок Tab: галочки, ссылки, «Отмена», «Установить».
+        int ti = 0; foreach (Control c in new Control[] { cDesk, cTray, cRun, legal, cancel, ok }) { c.TabIndex = ti++; c.TabStop = true; }
+        f.Controls.AddRange(new Control[] { title, sub, box, legal, status, ok, cancel });
         return f;
     }
 

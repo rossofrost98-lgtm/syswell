@@ -290,6 +290,8 @@ function Add-GlassCaption($win, $root, [bool]$showTitle = $true) {
         $lt = New-Object System.Windows.Controls.TextBlock; $lt.Text = $(if ($hasT) { T $d[2] } else { $d[2] }); $lt.Visibility = 'Collapsed'
         [void]$cp.Children.Add($gi); [void]$cp.Children.Add($lt); $b.Content = $cp
         $b.ToolTip = $(if ($hasT) { T $d[3] } else { $d[3] })
+        # Имя для экранного диктора: у кнопки только значок.
+        [System.Windows.Automation.AutomationProperties]::SetName($b, $(if ($hasT) { T $d[2] } else { $d[2] }))
         [System.Windows.Shell.WindowChrome]::SetIsHitTestVisibleInChrome($b, $true)
         $b.Add_Click({ param($s, $e)
             $w = [System.Windows.Window]::GetWindow($s)

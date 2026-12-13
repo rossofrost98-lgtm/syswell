@@ -45,6 +45,8 @@
   #status.warn { border-color: #F5A524; color: #F3F6F2; }
   #nowin { display: none; background: #2A1E10; border: 1px solid #F5A524; border-radius: 14px; padding: 18px 22px; margin-bottom: 16px; line-height: 1.5; }
   label { color: #A9B8B0; }
+  /* Видимый фокус для работы с клавиатуры (Tab, Enter, пробел). */
+  td:focus, button:focus, select:focus, input:focus { outline: 2px solid #E6EFEA; }
 </style>
 <script type="text/javascript">
 var sh = new ActiveXObject('WScript.Shell');
@@ -58,6 +60,11 @@ function here() {
   return fso.GetParentFolderName(p);
 }
 function el(id) { return document.getElementById(id); }
+// Плитки-ячейки работают и с клавиатуры: Tab до плитки, Enter или пробел запускает её.
+document.onkeydown = function () {
+  var e = window.event, t = e ? e.srcElement : null;
+  if (t && t.tagName == 'TD' && t.onclick && (e.keyCode == 13 || e.keyCode == 32)) { t.click(); e.returnValue = false; return false; }
+};
 function sysDrive() { return sh.ExpandEnvironmentStrings('%SystemDrive%').toUpperCase(); }
 
 function drives() {
@@ -209,27 +216,27 @@ function power(r) { sh.Run('wpeutil ' + (r ? 'reboot' : 'shutdown'), 0, false); 
 
     <table class="grid">
       <tr>
-        <td onclick="run('diag')"><div class="n">1</div><div class="t">Диагностика</div><div class="d">Что сломано: загрузка, диск, обновления, синие экраны. Ничего не меняет.</div></td>
-        <td onclick="run('fixboot')"><div class="n">2</div><div class="t">Исправить загрузку</div><div class="d">Восстановит загрузчик и BCD, если Windows не стартует или чёрный экран.</div></td>
-        <td onclick="if(event.srcElement.tagName!='INPUT')run('chk')"><div class="n">3</div><div class="t">Проверить диск</div><div class="d">CHKDSK с исправлением ошибок. <label><input type="checkbox" id="chkFull"> полная проверка (часы)</label></div></td>
+        <td tabindex="0" role="button" onclick="run('diag')"><div class="n">1</div><div class="t">Диагностика</div><div class="d">Что сломано: загрузка, диск, обновления, синие экраны. Ничего не меняет.</div></td>
+        <td tabindex="0" role="button" onclick="run('fixboot')"><div class="n">2</div><div class="t">Исправить загрузку</div><div class="d">Восстановит загрузчик и BCD, если Windows не стартует или чёрный экран.</div></td>
+        <td tabindex="0" role="button" onclick="if(event.srcElement.tagName!='INPUT')run('chk')"><div class="n">3</div><div class="t">Проверить диск</div><div class="d">CHKDSK с исправлением ошибок. <label><input type="checkbox" id="chkFull"> полная проверка (часы)</label></div></td>
       </tr>
       <tr>
-        <td onclick="run('sfc')"><div class="n">4</div><div class="t">Системные файлы</div><div class="d">SFC проверит и заменит повреждённые файлы Windows. 10-30 минут.</div></td>
-        <td onclick="run('dism')"><div class="n">5</div><div class="t">Компоненты Windows</div><div class="d">DISM восстановит хранилище компонентов. Лучше с установочным образом рядом.</div></td>
-        <td onclick="run('pending')"><div class="n">6</div><div class="t">Зависшие обновления</div><div class="d">Отменит обновление, после которого Windows не загружается.</div></td>
+        <td tabindex="0" role="button" onclick="run('sfc')"><div class="n">4</div><div class="t">Системные файлы</div><div class="d">SFC проверит и заменит повреждённые файлы Windows. 10-30 минут.</div></td>
+        <td tabindex="0" role="button" onclick="run('dism')"><div class="n">5</div><div class="t">Компоненты Windows</div><div class="d">DISM восстановит хранилище компонентов. Лучше с установочным образом рядом.</div></td>
+        <td tabindex="0" role="button" onclick="run('pending')"><div class="n">6</div><div class="t">Зависшие обновления</div><div class="d">Отменит обновление, после которого Windows не загружается.</div></td>
       </tr>
       <tr>
-        <td onclick="run('safemode')"><div class="n">7</div><div class="t">Безопасный режим</div><div class="d">Включить или выключить загрузку в безопасном режиме.</div></td>
-        <td onclick="run('restore')"><div class="n">8</div><div class="t">Точка восстановления</div><div class="d">Откатить Windows к состоянию, когда всё работало.</div></td>
-        <td onclick="run('rescue')"><div class="n">9</div><div class="t">Спасти личные файлы</div><div class="d">Рабочий стол, Документы, Фото, Загрузки всех пользователей в папку сохранения.</div></td>
+        <td tabindex="0" role="button" onclick="run('safemode')"><div class="n">7</div><div class="t">Безопасный режим</div><div class="d">Включить или выключить загрузку в безопасном режиме.</div></td>
+        <td tabindex="0" role="button" onclick="run('restore')"><div class="n">8</div><div class="t">Точка восстановления</div><div class="d">Откатить Windows к состоянию, когда всё работало.</div></td>
+        <td tabindex="0" role="button" onclick="run('rescue')"><div class="n">9</div><div class="t">Спасти личные файлы</div><div class="d">Рабочий стол, Документы, Фото, Загрузки всех пользователей в папку сохранения.</div></td>
       </tr>
     </table>
   </div>
 
   <div id="bottom">
     <div class="left">
-      Windows: <select id="winSel" onchange="showWin()"></select>
-      Сохранять журнал и файлы: <select id="outSel"></select>
+      <label for="winSel" style="color:inherit">Windows:</label> <select id="winSel" onchange="showWin()"></select>
+      <label for="outSel" style="color:inherit">Сохранять журнал и файлы:</label> <select id="outSel"></select>
     </div>
     <div class="right">
       <button class="ghost" onclick="files()">Файлы</button>
