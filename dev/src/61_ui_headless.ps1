@@ -224,6 +224,8 @@ if ($Uninstall) {
 #  Значок у часов (-Tray): тихо следит за ПК и предупреждает о проблемах
 # ------------------------------------------------------------------------------------
 if ($Tray) {
+    # Человек выключил слежение («Не следить»): значок не запускается, даже если его включили для всех пользователей.
+    try { if ((Get-ItemProperty -Path 'HKCU:\Software\Supernova' -Name 'TrayOff' -ErrorAction Stop).TrayOff -eq 1) { exit 0 } } catch {}
     $script:TrayMutex = New-Object System.Threading.Mutex($false, 'Local\SupernovaTray')
     if (-not $script:TrayMutex.WaitOne(0)) { exit 0 }
     $ni = New-Object System.Windows.Forms.NotifyIcon
@@ -367,7 +369,7 @@ if ($Tray) {
         $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
         $l = New-Object System.Windows.Forms.Label; $l.Text = 'Что случилось? Например: «не печатает принтер», «нет интернета», «не открывается Word».'; $l.SetBounds(14, 12, 440, 42)
         $tb = New-Object System.Windows.Forms.TextBox; $tb.Multiline = $true; $tb.ScrollBars = 'Vertical'; $tb.SetBounds(14, 56, 436, 130)
-        $cb = New-Object System.Windows.Forms.CheckBox; $cb.Text = 'Приложить снимок экрана (увидит только ответственный за компьютеры)'; $cb.Checked = [bool]$img; $cb.Enabled = [bool]$img; $cb.SetBounds(14, 194, 440, 40)
+        $cb = New-Object System.Windows.Forms.CheckBox; $cb.Text = 'Приложить снимок экрана (увидит только ответственный за компьютеры)'; $cb.Checked = $false; $cb.Enabled = [bool]$img; $cb.SetBounds(14, 194, 440, 40)
         $ok = New-Object System.Windows.Forms.Button; $ok.Text = 'Отправить'; $ok.SetBounds(246, 246, 100, 34)
         $no = New-Object System.Windows.Forms.Button; $no.Text = 'Отмена'; $no.SetBounds(352, 246, 98, 34); $no.DialogResult = 'Cancel'
         $ok.add_Click({ if (-not $tb.Text.Trim()) { $tb.Focus(); return }; $f.DialogResult = 'OK'; $f.Close() })
@@ -386,7 +388,7 @@ if ($Tray) {
     [void]$menu.Items.Add('Сообщить о проблеме...', $null, { & $reportForm })
     [void]$menu.Items.Add('Открыть Supernova', $null, { & $openApp })
     [void]$menu.Items.Add('Проверить сейчас', $null, { $script:TrayShown = @{}; & $check $true })
-    [void]$menu.Items.Add('Не следить (убрать значок)', $null, { Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Supernova tray' -ErrorAction SilentlyContinue; $ni.Visible = $false; [System.Windows.Forms.Application]::Exit() })
+    [void]$menu.Items.Add('Не следить (убрать значок)', $null, { Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Supernova tray' -ErrorAction SilentlyContinue; try { [void](New-Item -Path 'HKCU:\Software\Supernova' -Force); Set-ItemProperty -Path 'HKCU:\Software\Supernova' -Name 'TrayOff' -Value 1 -Type DWord } catch {}; $ni.Visible = $false; [System.Windows.Forms.Application]::Exit() })
     [void]$menu.Items.Add('Выход', $null, { $ni.Visible = $false; [System.Windows.Forms.Application]::Exit() })
     $ni.ContextMenuStrip = $menu
     $ni.add_DoubleClick({ & $openApp })

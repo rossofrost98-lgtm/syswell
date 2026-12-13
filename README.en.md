@@ -1,13 +1,13 @@
 <p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
 
-<p align="center"><img src="docs/en/01_cover.jpg" alt="Supernova" width="100%"></p>
+<p align="center"><img src="docs/en/01_cover.jpg" alt="Cover: Supernova Engine logo and the main window with a computer score of 97 out of 100" width="100%"></p>
 
 <h1 align="center">Supernova Engine</h1>
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>An assistant that finds and fixes Windows 10 / 11 problems by itself.<br>Plain language, no command line.</p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Download-setup__supernova.exe-3DDC84?style=for-the-badge&logo=windows&logoColor=white" alt="Download installer"></a>
-  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Portable-Supernova.exe-1E3328?style=for-the-badge&logo=windows&logoColor=white" alt="Download Supernova.exe"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Download-setup__supernova.exe-3DDC84?style=for-the-badge" alt="Download installer"></a>
+  <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe"><img src="https://img.shields.io/badge/Portable-Supernova.exe-1E3328?style=for-the-badge" alt="Download Supernova.exe"></a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/version-3.0.0-3DDC84" alt="version 3.0.0">
@@ -22,11 +22,18 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Installs on the PC with shortcuts; uninstall from “Apps”. |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable for USB drives: settings and data stay in the Supernova_Data folder next to the program, nothing is left on the PC. |
-| [Previous version 3.1.6](release/3.1.6/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.6/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.6/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.6/setup_supernova.exe). |
+| [Previous version 3.1.7](release/3.1.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/setup_supernova.exe). |
 
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
 The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supernova_3.0_presentation.pdf)
+
+## What's new in 3.1.8
+
+- The tray icon is no longer switched on during installation: you tick it yourself. "Stop watching" now turns it off for good.
+- "Report a problem" attaches a screenshot only if you tick the box yourself.
+- Terms of use and privacy policy: Settings → About, and the Legal section below.
+- Tool search with arrow keys and Enter, button names for Narrator, Supernova Recovery tiles work from the keyboard.
 
 ## What's new in 3.1.7
 
@@ -127,29 +134,35 @@ The whole presentation as one file: [Supernova_3.0_presentation.pdf](docs/Supern
 
 ## Highlights
 
-![One big green button](docs/en/02_idea.jpg)
-![Check with a score out of 100](docs/en/03_check.jpg)
-![Step-by-step wizards](docs/en/04_problem.jpg)
-![Safe](docs/en/05_safe.jpg)
-![Glass design](docs/en/06_design.jpg)
-![Live log](docs/en/07_live.jpg)
-![Tools by meaning and colour](docs/en/08_tools.jpg)
-![Two modes](docs/en/09_modes.jpg)
-![Network maintenance](docs/en/10_net.jpg)
+![Slide "One big green button": the main window with the "Check computer" button and a score of 97](docs/en/02_idea.jpg)
+![Slide "Check with a score out of 100": check results with "Fix" buttons next to each issue](docs/en/03_check.jpg)
+![Slide "Step-by-step wizards": a list of wizards such as slow PC, no internet, printer not working, Windows not updating](docs/en/04_problem.jpg)
+![Slide "Safe: everything can be undone": the "Undo changes" window with a restore point and undo of today's changes](docs/en/05_safe.jpg)
+![Slide "Glass design": the main window in dark and light themes side by side](docs/en/06_design.jpg)
+![Slide "Live log": the log window showing what the program is doing right now](docs/en/07_live.jpg)
+![Slide "Tools by meaning and colour": tool tiles grouped by colour](docs/en/08_tools.jpg)
+![Slide "Two modes": simple mode with big buttons and Pro mode with all tools](docs/en/09_modes.jpg)
+![Slide "Network maintenance": a page with a list of computers and network maintenance settings](docs/en/10_net.jpg)
 
 ## Everything else
 
-![Pro sections](docs/en/11_sections.jpg)
-![Disks and error reference](docs/en/12_more.jpg)
-![Apps and backups](docs/en/13_menus.jpg)
-![Settings](docs/en/14_settings.jpg)
-![Supernova Recovery](docs/en/15_recovery.jpg)
-![Three languages](docs/en/16_langs.jpg)
-![Get started](docs/en/17_install.jpg)
+![Slide "Pro sections": the Windows repair section in Pro mode](docs/en/11_sections.jpg)
+![Slide "Disks and error reference": a disk health table and a reference of Windows error codes](docs/en/12_more.jpg)
+![Slide "Apps and backups": the menu for installing and removing apps and the backups menu](docs/en/13_menus.jpg)
+![Slide "Settings": settings windows for theme, background, notifications and security](docs/en/14_settings.jpg)
+![Slide "Supernova Recovery": the boot-time recovery and network boot window](docs/en/15_recovery.jpg)
+![Slide "Three languages": the main window in Russian and in English](docs/en/16_langs.jpg)
+![Slide "Get started": three ways to use it — installer, portable run and automatic updates](docs/en/17_install.jpg)
 
 ## Updates
 
 Supernova checks for updates at start (the `release/` folder) and installs only versions signed with the developer's key. Earlier versions (Syswell) update to 3.0 by themselves. After an update, “What's new” lists every change since your previous version.
+
+## Legal
+
+[Terms of use](docs/legal/EULA.en.md) · [Privacy policy](docs/legal/PRIVACY.en.md) · [Font and component licences](docs/legal/THIRD_PARTY_NOTICES.md)
+
+Supernova collects no data for the developer: no analytics, ads or cookies. Windows and BitLocker are trademarks of Microsoft; Supernova is not affiliated with Microsoft.
 
 ## Author
 
