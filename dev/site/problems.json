@@ -1,0 +1,254 @@
+[
+ {
+  "slug": "slow-pc", "color": "#22E07A", "icon": "M13 2 4 14h7l-1 8 9-12h-7z", "related": ["0x80070070", "0x80070005"],
+  "ru": {
+   "card": "Компьютер тормозит",
+   "title": "Компьютер тормозит и долго включается: что делать в Windows 10 и 11",
+   "desc": "Почему тормозит компьютер на Windows 10 и 11 и как ускорить его без переустановки: автозагрузка, место на диске, схема питания, временные файлы. Пошагово и бесплатно.",
+   "h1": "Компьютер тормозит: как ускорить Windows 10 и 11",
+   "lead": "Компьютер долго включается, программы открываются медленно, всё зависает на несколько секунд. Чаще всего дело не в «старом железе», а в том, что накопилось в Windows. Это можно исправить без переустановки.",
+   "causes": ["Слишком много программ запускаются вместе с Windows", "На системном диске меньше 10% свободного места", "Временные файлы и кэш занимают гигабайты", "Включена экономная схема питания", "Проводник Windows завис после долгой работы"],
+   "steps": ["Нажмите Ctrl + Shift + Esc, откройте вкладку «Автозагрузка» и отключите программы, которые не нужны сразу после включения (мессенджеры, лаунчеры игр, облака).", "Откройте «Параметры → Система → Память» и удалите временные файлы. Освободите на диске C: хотя бы 15–20 ГБ.", "В «Панели управления → Электропитание» выберите «Высокая производительность» или «Сбалансированная» вместо «Экономии энергии».", "Перезагрузите компьютер полностью: «Пуск → Выключение → Перезагрузка», а не просто закрытие крышки.", "Если тормозит после обновления, проверьте, что все обновления Windows установились до конца."],
+   "nova": "Мастер «ПК тормозит» в Supernova делает это за вас: покажет, что запускается вместе с Windows и сколько секунд каждая программа отнимает при включении, очистит временные файлы, включит производительную схему питания и перезапустит Проводник. Всё можно вернуть.",
+   "pro": "Если компьютер всё равно тормозит, проверьте здоровье диска (вкладка «Диски» в Supernova) — медленный или изношенный жёсткий диск часто главная причина. Замена HDD на SSD ускоряет старый ПК в разы."
+  },
+  "en": {
+   "card": "PC is slow",
+   "title": "Computer is slow and takes ages to start: what to do in Windows 10 and 11",
+   "desc": "Why a Windows 10 or 11 PC gets slow and how to speed it up without reinstalling: startup apps, disk space, power plan, temporary files. Step by step and free.",
+   "h1": "Slow computer: how to speed up Windows 10 and 11",
+   "lead": "The PC takes long to boot, apps open slowly, everything freezes for a few seconds. Usually it is not “old hardware” but what has piled up in Windows. You can fix it without reinstalling.",
+   "causes": ["Too many apps start with Windows", "Less than 10% free space on the system drive", "Temporary files and caches take gigabytes", "A power-saving plan is on", "Windows Explorer has hung after a long session"],
+   "steps": ["Press Ctrl + Shift + Esc, open the “Startup” tab and disable apps you don’t need right after boot (messengers, game launchers, cloud apps).", "Open “Settings → System → Storage” and remove temporary files. Free at least 15–20 GB on drive C:.", "In “Control Panel → Power Options” choose “High performance” or “Balanced” instead of “Power saver”.", "Do a full restart: “Start → Power → Restart”, not just closing the lid.", "If it got slow after an update, make sure all Windows updates have finished installing."],
+   "nova": "Supernova’s “PC is slow” wizard does this for you: it shows what starts with Windows and how many seconds each app adds to boot, clears temporary files, switches to a performance power plan and restarts Explorer. Everything can be undone.",
+   "pro": "If the PC is still slow, check disk health (the “Disks” page in Supernova) — a slow or worn hard drive is often the main cause. Replacing an HDD with an SSD makes an old PC several times faster."
+  },
+  "kk": {
+   "card": "Компьютер баяу істейді",
+   "title": "Компьютер баяу істейді және ұзақ қосылады: Windows 10 және 11-де не істеу керек",
+   "desc": "Windows 10 және 11 компьютері неге баяулайды және оны қайта орнатпай қалай жылдамдатуға болады: автожүктеу, дисктегі орын, қуат схемасы, уақытша файлдар.",
+   "h1": "Компьютер баяу істейді: Windows 10 және 11-ді қалай жылдамдатуға болады",
+   "lead": "Компьютер ұзақ қосылады, бағдарламалар баяу ашылады, бәрі бірнеше секундқа қатып қалады. Көбінесе себеп «ескі жабдықта» емес, Windows-та жиналып қалған нәрселерде. Мұны қайта орнатпай түзетуге болады.",
+   "causes": ["Windows-пен бірге тым көп бағдарлама іске қосылады", "Жүйелік дискіде бос орын 10%-дан аз", "Уақытша файлдар мен кэш гигабайттар алады", "Үнемдеу қуат схемасы қосулы", "Ұзақ жұмыстан кейін Explorer қатып қалған"],
+   "steps": ["Ctrl + Shift + Esc басып, «Автожүктеу» қойындысын ашыңыз және қосылғаннан кейін бірден керек емес бағдарламаларды өшіріңіз.", "«Параметрлер → Жүйе → Жад» бөлімін ашып, уақытша файлдарды жойыңыз. C: дискісінде кемінде 15–20 ГБ босатыңыз.", "«Басқару тақтасы → Қуат параметрлері» бөлімінде «Жоғары өнімділік» немесе «Теңгерімді» схемасын таңдаңыз.", "Компьютерді толық қайта іске қосыңыз: «Бастау → Өшіру → Қайта іске қосу».", "Жаңартудан кейін баяуласа, Windows жаңартулары толық орнатылғанын тексеріңіз."],
+   "nova": "Supernova-дағы «ДК баяу» шебері мұны сіз үшін жасайды: Windows-пен бірге не іске қосылатынын және әр бағдарлама қосылуға қанша секунд алатынын көрсетеді, уақытша файлдарды тазалайды, өнімді қуат схемасын қосады және Explorer-ді қайта іске қосады. Бәрін қайтаруға болады.",
+   "pro": "Компьютер бәрібір баяу болса, дискінің күйін тексеріңіз (Supernova-дағы «Дискілер» беті). Баяу немесе тозған қатқыл диск жиі басты себеп болады. HDD-ні SSD-ге ауыстыру ескі компьютерді бірнеше есе жылдамдатады."
+  }
+ },
+ {
+  "slug": "no-internet", "color": "#FF5FA8", "icon": "M5 9a10 10 0 0 1 14 0M8 12.5a5.5 5.5 0 0 1 8 0M12 16h.01", "related": ["0x800704CF", "0x80072EE7"],
+  "ru": {
+   "card": "Нет интернета",
+   "title": "Нет интернета на компьютере с Windows 10 и 11: как исправить",
+   "desc": "Не работает интернет на ПК, «Нет подключения», DNS не отвечает, нет сетевого драйвера. Пошаговое решение для Windows 10 и 11 и бесплатная программа, которая исправит это сама.",
+   "h1": "Нет интернета на компьютере: что делать",
+   "lead": "Значок сети с жёлтым треугольником, «Без доступа к интернету», сайты не открываются, хотя на телефоне Wi-Fi работает. Обычно виноваты настройки DNS, сбившиеся сетевые параметры или драйвер сетевой карты.",
+   "causes": ["Сбой DNS: «DNS-сервер не отвечает»", "Сбились сетевые настройки или прокси после программ и вирусов", "Сетевой адаптер выключен", "Нет драйвера сетевой карты (часто после переустановки Windows)", "Проблема у провайдера или роутера"],
+   "steps": ["Перезагрузите роутер: выключите на 30 секунд и включите. Проверьте, работает ли интернет на других устройствах.", "Нажмите правой кнопкой на значок сети → «Диагностика неполадок».", "Откройте командную строку от имени администратора и выполните ipconfig /flushdns.", "В «Параметры → Сеть и Интернет → Дополнительные сетевые параметры» проверьте, что адаптер включён.", "Если ничего не помогло: «Параметры → Сеть и Интернет → Сброс сети» и перезагрузка.", "Если в «Диспетчере устройств» нет сетевой карты — нужен драйвер. Его можно принести на флешке с другого компьютера."],
+   "nova": "Мастер «Нет интернета» проверяет сеть и DNS по шагам, очищает кэш DNS, подставляет публичные DNS-серверы, включает отключённый адаптер и, если не помогло, сбрасывает сетевые настройки. Если нет драйвера, Supernova поставит его с флешки без интернета, а кнопка «Сетевые драйверы на флешку» заранее скачает драйверы популярных сетевых карт на другом ПК.",
+   "pro": "Если интернета нет на всех устройствах — проблема у провайдера или в роутере, звоните в поддержку провайдера. Пока ждёте, можно раздать интернет с телефона по USB."
+  },
+  "en": {
+   "card": "No internet",
+   "title": "No internet on a Windows 10 or 11 PC: how to fix it",
+   "desc": "Internet not working on your PC, “No internet”, DNS not responding, missing network driver. A step-by-step fix for Windows 10 and 11 and a free app that fixes it for you.",
+   "h1": "No internet on the computer: what to do",
+   "lead": "A network icon with a yellow triangle, “No internet access”, websites won’t open even though Wi-Fi works on your phone. Usually DNS, broken network settings or the network card driver are to blame.",
+   "causes": ["DNS failure: “DNS server isn’t responding”", "Network settings or proxy broken by apps or malware", "The network adapter is disabled", "No network card driver (common after reinstalling Windows)", "A problem with the provider or router"],
+   "steps": ["Restart the router: turn it off for 30 seconds and back on. Check whether other devices have internet.", "Right-click the network icon → “Troubleshoot problems”.", "Open Command Prompt as administrator and run ipconfig /flushdns.", "In “Settings → Network & Internet → Advanced network settings” make sure the adapter is enabled.", "If nothing helps: “Settings → Network & Internet → Network reset” and restart.", "If Device Manager shows no network card, you need a driver. Bring it on a USB stick from another computer."],
+   "nova": "The “No internet” wizard checks the network and DNS step by step, clears the DNS cache, sets public DNS servers, enables a disabled adapter and, if needed, resets network settings. If the driver is missing, Supernova installs it from a USB stick without internet, and the “Network drivers to USB” button downloads drivers for popular network cards on another PC in advance.",
+   "pro": "If no device has internet, the problem is with the provider or the router — call your provider. Meanwhile you can share your phone’s internet over USB."
+  },
+  "kk": {
+   "card": "Интернет жоқ",
+   "title": "Windows 10 және 11 компьютерінде интернет жоқ: қалай түзетуге болады",
+   "desc": "Компьютерде интернет жұмыс істемейді, «Интернетке қосылу жоқ», DNS жауап бермейді, желі драйвері жоқ. Windows 10 және 11 үшін қадамдық шешім.",
+   "h1": "Компьютерде интернет жоқ: не істеу керек",
+   "lead": "Желі белгішесінде сары үшбұрыш, «Интернетке қол жеткізу жоқ», телефонда Wi-Fi жұмыс істесе де сайттар ашылмайды. Әдетте DNS, бұзылған желі параметрлері немесе желі картасының драйвері кінәлі.",
+   "causes": ["DNS ақауы: «DNS сервері жауап бермейді»", "Бағдарламалар немесе вирустардан кейін желі параметрлері не прокси бұзылған", "Желі адаптері өшірілген", "Желі картасының драйвері жоқ (Windows қайта орнатылғаннан кейін жиі)", "Провайдерде немесе роутерде ақау"],
+   "steps": ["Роутерді 30 секундқа өшіріп, қайта қосыңыз. Басқа құрылғыларда интернет бар ма, тексеріңіз.", "Желі белгішесін тінтуірдің оң жағымен басып → «Ақауларды диагностикалау».", "Командалық жолды әкімші ретінде ашып, ipconfig /flushdns орындаңыз.", "«Параметрлер → Желі және Интернет» бөлімінде адаптер қосулы екенін тексеріңіз.", "Ештеңе көмектеспесе: «Желіні қалпына келтіру» және қайта іске қосу.", "Құрылғылар диспетчерінде желі картасы жоқ болса, драйвер керек. Оны басқа компьютерден флешкамен әкелуге болады."],
+   "nova": "«Интернет жоқ» шебері желі мен DNS-ті қадамдап тексереді, DNS кэшін тазалайды, ашық DNS серверлерін қояды, өшірілген адаптерді қосады және қажет болса желі параметрлерін қалпына келтіреді. Драйвер жоқ болса, Supernova оны интернетсіз флешкадан орнатады.",
+   "pro": "Барлық құрылғыда интернет болмаса, ақау провайдерде немесе роутерде — провайдерге хабарласыңыз. Әзірге телефон интернетін USB арқылы таратуға болады."
+  }
+ },
+ {
+  "slug": "printer-not-printing", "color": "#4C8DFF", "icon": "M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z", "related": ["0x00000709", "0x0000011b"],
+  "ru": {
+   "card": "Принтер не печатает",
+   "title": "Принтер не печатает, документы зависли в очереди: решение для Windows 10 и 11",
+   "desc": "Принтер подключён, но не печатает, задания висят в очереди, ошибка 0x0000011b или 0x00000709. Как перезапустить службу печати и очистить очередь в Windows 10 и 11.",
+   "h1": "Принтер не печатает: как исправить в Windows",
+   "lead": "Документ отправлен на печать, а принтер молчит. В очереди висят задания, которые не удаляются, или Windows пишет, что принтер недоступен. Чаще всего зависла служба печати.",
+   "causes": ["Зависла служба «Диспетчер печати» (Spooler)", "В очереди застряло повреждённое задание", "Выбран не тот принтер по умолчанию", "Принтер в режиме «Работать автономно»", "Сетевой принтер: обновление Windows поменяло правила подключения (ошибка 0x0000011b)"],
+   "steps": ["Проверьте бумагу, картридж и кабель. Выключите принтер на минуту и включите.", "Откройте «Параметры → Bluetooth и устройства → Принтеры» и убедитесь, что выбран правильный принтер и он не в автономном режиме.", "Нажмите Win + R, введите services.msc, найдите «Диспетчер печати» и нажмите «Перезапустить».", "Если очередь не очищается: остановите службу, удалите файлы из C:\\Windows\\System32\\spool\\PRINTERS и снова запустите службу.", "Переустановите драйвер принтера с сайта производителя."],
+   "nova": "Мастер «Не печатает» перезапускает службу печати, а если не помогло — очищает всю очередь и удаляет зависшие задания. В разделе «Принтеры» есть и другие инструменты: переустановка, исправление сетевого принтера.",
+   "pro": "Справочник ошибок Supernova подскажет, что значит код вроде 0x00000709 или 0x0000011b — их можно найти в поиске ниже."
+  },
+  "en": {
+   "card": "Printer won’t print",
+   "title": "Printer not printing, jobs stuck in the queue: fix for Windows 10 and 11",
+   "desc": "Printer is connected but won’t print, jobs stuck in the queue, error 0x0000011b or 0x00000709. How to restart the print spooler and clear the queue in Windows 10 and 11.",
+   "h1": "Printer won’t print: how to fix it in Windows",
+   "lead": "You sent a document to print and the printer stays silent. Jobs hang in the queue and can’t be deleted, or Windows says the printer is unavailable. Most often the print service has hung.",
+   "causes": ["The Print Spooler service has hung", "A corrupted job is stuck in the queue", "The wrong default printer is selected", "The printer is set to “Use printer offline”", "Network printer: a Windows update changed connection rules (error 0x0000011b)"],
+   "steps": ["Check paper, cartridge and cable. Turn the printer off for a minute and back on.", "Open “Settings → Bluetooth & devices → Printers” and make sure the right printer is selected and not offline.", "Press Win + R, type services.msc, find “Print Spooler” and click “Restart”.", "If the queue won’t clear: stop the service, delete files in C:\\Windows\\System32\\spool\\PRINTERS and start the service again.", "Reinstall the printer driver from the manufacturer’s website."],
+   "nova": "The “Won’t print” wizard restarts the print service and, if that doesn’t help, clears the whole queue and removes stuck jobs. The “Printers” section has more tools: reinstall, fix a network printer.",
+   "pro": "Supernova’s error reference explains codes like 0x00000709 or 0x0000011b."
+  },
+  "kk": {
+   "card": "Принтер басып шығармайды",
+   "title": "Принтер басып шығармайды, құжаттар кезекте қатып қалды: Windows 10 және 11 үшін шешім",
+   "desc": "Принтер қосулы, бірақ басып шығармайды, тапсырмалар кезекте тұрып қалды, 0x0000011b немесе 0x00000709 қатесі. Басып шығару қызметін қайта іске қосу және кезекті тазалау.",
+   "h1": "Принтер басып шығармайды: Windows-та қалай түзетуге болады",
+   "lead": "Құжат басып шығаруға жіберілді, бірақ принтер үнсіз. Кезекте жойылмайтын тапсырмалар тұр немесе Windows принтер қолжетімсіз деп жазады. Көбінесе басып шығару қызметі қатып қалады.",
+   "causes": ["«Басып шығару диспетчері» (Spooler) қызметі қатып қалды", "Кезекте зақымдалған тапсырма тұрып қалды", "Әдепкі ретінде басқа принтер таңдалған", "Принтер «Автономды жұмыс» режимінде", "Желілік принтер: Windows жаңартуы қосылу ережелерін өзгертті (0x0000011b қатесі)"],
+   "steps": ["Қағазды, картриджді және кабельді тексеріңіз. Принтерді бір минутқа өшіріп, қайта қосыңыз.", "«Параметрлер → Bluetooth және құрылғылар → Принтерлер» бөлімінде дұрыс принтер таңдалғанын тексеріңіз.", "Win + R басып, services.msc енгізіңіз, «Басып шығару диспетчерін» тауып, «Қайта іске қосу» басыңыз.", "Кезек тазаланбаса: қызметті тоқтатып, C:\\Windows\\System32\\spool\\PRINTERS ішіндегі файлдарды жойып, қызметті қайта іске қосыңыз.", "Принтер драйверін өндірушінің сайтынан қайта орнатыңыз."],
+   "nova": "«Басып шығармайды» шебері басып шығару қызметін қайта іске қосады, көмектеспесе бүкіл кезекті тазалап, қатып қалған тапсырмаларды жояды.",
+   "pro": "Supernova қателер анықтамалығы 0x00000709 немесе 0x0000011b сияқты кодтардың мағынасын түсіндіреді."
+  }
+ },
+ {
+  "slug": "windows-update-error", "color": "#4C8DFF", "icon": "M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4", "related": ["0x80070643", "0x800F0831", "0x80070426"],
+  "ru": {
+   "card": "Не обновляется Windows",
+   "title": "Не устанавливаются обновления Windows 10 и 11: ошибки 0x80070643, 0x800f0831 и другие",
+   "desc": "Центр обновления Windows выдаёт ошибку или обновление зависает. Синхронизация времени, сброс Центра обновления, DISM и SFC — пошагово для Windows 10 и 11.",
+   "h1": "Не обновляется Windows: как исправить ошибки обновления",
+   "lead": "Обновление скачивается и не ставится, крутится на одном проценте или заканчивается ошибкой с кодом вида 0x8007xxxx. Обычно помогает сброс Центра обновления и восстановление системных файлов.",
+   "causes": ["Неправильные дата и время на компьютере", "Повреждён кэш Центра обновления (папка SoftwareDistribution)", "Повреждены системные файлы или хранилище компонентов", "Мало места на диске", "Мешает сторонний антивирус или VPN"],
+   "steps": ["Проверьте дату, время и часовой пояс: «Параметры → Время и язык → Синхронизировать сейчас».", "Освободите на диске C: не меньше 20 ГБ.", "Запустите «Параметры → Система → Устранение неполадок → Другие → Центр обновления Windows».", "В командной строке от имени администратора выполните DISM /Online /Cleanup-Image /RestoreHealth, затем sfc /scannow.", "Найдите код ошибки в справочнике ниже — для многих кодов есть свой способ решения."],
+   "nova": "Мастер «Не обновляется Windows» синхронизирует время (неправильные часы — частая причина), сбрасывает Центр обновления и, если не помогло, восстанавливает системные файлы через DISM. Supernova также держит службу времени запущенной, чтобы синхронизация не падала с ошибкой 0x80070426.",
+   "pro": "Если обновление всё равно не ставится, его можно скачать вручную из каталога Microsoft Update Catalog по номеру KB."
+  },
+  "en": {
+   "card": "Windows won’t update",
+   "title": "Windows 10 and 11 updates fail to install: errors 0x80070643, 0x800f0831 and more",
+   "desc": "Windows Update shows an error or the update hangs. Time sync, Windows Update reset, DISM and SFC — step by step for Windows 10 and 11.",
+   "h1": "Windows won’t update: how to fix update errors",
+   "lead": "The update downloads but won’t install, sticks at one percent or ends with an error code like 0x8007xxxx. Resetting Windows Update and repairing system files usually helps.",
+   "causes": ["Wrong date and time on the computer", "Corrupted Windows Update cache (SoftwareDistribution folder)", "Corrupted system files or component store", "Low disk space", "A third-party antivirus or VPN gets in the way"],
+   "steps": ["Check date, time and time zone: “Settings → Time & language → Sync now”.", "Free at least 20 GB on drive C:.", "Run “Settings → System → Troubleshoot → Other troubleshooters → Windows Update”.", "In an administrator Command Prompt run DISM /Online /Cleanup-Image /RestoreHealth, then sfc /scannow.", "Look up the error code — many codes have their own fix."],
+   "nova": "The “Windows won’t update” wizard syncs the time (a wrong clock is a common cause), resets Windows Update and, if needed, repairs system files with DISM. Supernova also keeps the time service running so sync doesn’t fail with error 0x80070426.",
+   "pro": "If an update still won’t install, download it manually from the Microsoft Update Catalog by its KB number."
+  },
+  "kk": {
+   "card": "Windows жаңармайды",
+   "title": "Windows 10 және 11 жаңартулары орнатылмайды: 0x80070643, 0x800f0831 қателері және басқалар",
+   "desc": "Windows жаңарту орталығы қате береді немесе жаңарту қатып қалады. Уақытты синхрондау, жаңарту орталығын қалпына келтіру, DISM және SFC — қадамдап.",
+   "h1": "Windows жаңармайды: жаңарту қателерін қалай түзетуге болады",
+   "lead": "Жаңарту жүктеледі, бірақ орнатылмайды, бір пайызда тұрып қалады немесе 0x8007xxxx сияқты қатемен аяқталады. Әдетте жаңарту орталығын қалпына келтіру және жүйелік файлдарды қалпына келтіру көмектеседі.",
+   "causes": ["Компьютердегі күн мен уақыт дұрыс емес", "Жаңарту орталығының кэші зақымдалған (SoftwareDistribution қалтасы)", "Жүйелік файлдар немесе құрамдас бөліктер қоймасы зақымдалған", "Дискіде орын аз", "Бөгде антивирус немесе VPN кедергі жасайды"],
+   "steps": ["Күнді, уақытты және уақыт белдеуін тексеріңіз: «Параметрлер → Уақыт және тіл → Қазір синхрондау».", "C: дискісінде кемінде 20 ГБ босатыңыз.", "«Параметрлер → Жүйе → Ақауларды жою → Windows жаңарту орталығы» іске қосыңыз.", "Әкімші ретінде командалық жолда DISM /Online /Cleanup-Image /RestoreHealth, содан кейін sfc /scannow орындаңыз.", "Қате кодын анықтамалықтан іздеңіз — көп кодтың өз шешімі бар."],
+   "nova": "«Windows жаңармайды» шебері уақытты синхрондайды, жаңарту орталығын қалпына келтіреді және қажет болса DISM арқылы жүйелік файлдарды қалпына келтіреді.",
+   "pro": "Жаңарту бәрібір орнатылмаса, оны Microsoft Update Catalog-тан KB нөмірі бойынша қолмен жүктеуге болады."
+  }
+ },
+ {
+  "slug": "start-menu-not-working", "color": "#2EE6B0", "icon": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", "related": ["0x80073CF9", "0x80070005"],
+  "ru": {
+   "card": "Не работает «Пуск»",
+   "title": "Не открывается меню «Пуск» и Магазин Windows 10 и 11: как исправить",
+   "desc": "Не работает кнопка «Пуск», не открывается поиск, Параметры или Microsoft Store. Перезапуск Проводника, сброс Магазина, SFC и перерегистрация приложений.",
+   "h1": "Не работает «Пуск» или Магазин: что делать",
+   "lead": "Нажимаете «Пуск» — ничего не происходит. Не открывается поиск, Параметры или Microsoft Store, приложения сразу закрываются. Обычно зависает Проводник или повреждаются встроенные приложения.",
+   "causes": ["Завис Проводник Windows (explorer.exe)", "Повреждён кэш Магазина Microsoft", "Повреждены системные файлы", "Слетела регистрация встроенных приложений после обновления или «чистилок»"],
+   "steps": ["Нажмите Ctrl + Shift + Esc, найдите «Проводник» и нажмите «Перезапустить».", "Нажмите Win + R, введите wsreset.exe — это сбросит кэш Магазина.", "Откройте командную строку от имени администратора (Win + R → cmd → Ctrl + Shift + Enter) и выполните sfc /scannow.", "Создайте нового пользователя: если у него «Пуск» работает, повреждён профиль."],
+   "nova": "Мастер «Не работает «Пуск» или Магазин» перезапускает Проводник, сбрасывает кэш Магазина, проверяет системные файлы и, если не помогло, перерегистрирует встроенные приложения Windows. Перед этим создаётся точка восстановления.",
+   "pro": "Если «Пуск» сломался после установки программы для «оптимизации» или удаления встроенных приложений — откатите систему на точку восстановления до неё."
+  },
+  "en": {
+   "card": "Start menu doesn’t work",
+   "title": "Start menu and Microsoft Store won’t open in Windows 10 and 11: how to fix",
+   "desc": "The Start button does nothing, search, Settings or Microsoft Store won’t open. Restart Explorer, reset the Store, SFC and re-register apps.",
+   "h1": "Start menu or Store not working: what to do",
+   "lead": "You press Start and nothing happens. Search, Settings or Microsoft Store won’t open, apps close right away. Usually Explorer has hung or built-in apps are damaged.",
+   "causes": ["Windows Explorer (explorer.exe) has hung", "Microsoft Store cache is corrupted", "System files are corrupted", "Built-in apps lost their registration after an update or a “cleaner”"],
+   "steps": ["Press Ctrl + Shift + Esc, find “Windows Explorer” and click “Restart”.", "Press Win + R and type wsreset.exe — this resets the Store cache.", "Open Command Prompt as administrator (Win + R → cmd → Ctrl + Shift + Enter) and run sfc /scannow.", "Create a new user: if Start works there, your profile is damaged."],
+   "nova": "The “Start or Store doesn’t work” wizard restarts Explorer, resets the Store cache, checks system files and, if needed, re-registers built-in Windows apps. A restore point is created first.",
+   "pro": "If Start broke after installing an “optimizer” or removing built-in apps, roll back to a restore point from before that."
+  },
+  "kk": {
+   "card": "«Бастау» жұмыс істемейді",
+   "title": "Windows 10 және 11-де «Бастау» мәзірі мен Дүкен ашылмайды: қалай түзетуге болады",
+   "desc": "«Бастау» батырмасы жұмыс істемейді, іздеу, Параметрлер немесе Microsoft Store ашылмайды. Explorer-ді қайта іске қосу, Дүкенді қалпына келтіру, SFC.",
+   "h1": "«Бастау» немесе Дүкен жұмыс істемейді: не істеу керек",
+   "lead": "«Бастау» батырмасын басасыз — ештеңе болмайды. Іздеу, Параметрлер немесе Microsoft Store ашылмайды. Әдетте Explorer қатып қалады немесе кірістірілген қолданбалар зақымдалады.",
+   "causes": ["Windows Explorer (explorer.exe) қатып қалды", "Microsoft Store кэші зақымдалған", "Жүйелік файлдар зақымдалған", "Жаңартудан немесе «тазалағыштан» кейін кірістірілген қолданбалардың тіркелуі бұзылды"],
+   "steps": ["Ctrl + Shift + Esc басып, «Explorer» тауып, «Қайта іске қосу» басыңыз.", "Win + R басып, wsreset.exe енгізіңіз — Дүкен кэші тазаланады.", "Командалық жолды әкімші ретінде ашып, sfc /scannow орындаңыз.", "Жаңа пайдаланушы жасаңыз: онда «Бастау» жұмыс істесе, профиль зақымдалған."],
+   "nova": "Шебер Explorer-ді қайта іске қосады, Дүкен кэшін тазалайды, жүйелік файлдарды тексереді және қажет болса кірістірілген Windows қолданбаларын қайта тіркейді. Алдымен қалпына келтіру нүктесі жасалады.",
+   "pro": "«Бастау» «оңтайландырғыш» бағдарламаны орнатқаннан кейін бұзылса, жүйені одан бұрынғы қалпына келтіру нүктесіне қайтарыңыз."
+  }
+ },
+ {
+  "slug": "low-disk-space", "color": "#B26BFF", "icon": "M4 6h16v12H4zM8 14h.01M12 14h4", "related": ["0x80070070"],
+  "ru": {
+   "card": "Мало места на диске",
+   "title": "Мало места на диске C: как очистить и освободить место в Windows 10 и 11",
+   "desc": "Диск C: заполнен, красная полоса в «Этом компьютере». Как безопасно освободить гигабайты: временные файлы, старые обновления, большие файлы, гибернация.",
+   "h1": "Мало места на диске C: как освободить место",
+   "lead": "Диск C: подсвечен красным, Windows предупреждает о нехватке места, обновления не ставятся, всё тормозит. Безопасно освободить 5–30 ГБ можно без удаления ваших документов.",
+   "causes": ["Временные файлы и кэш браузеров", "Старые версии системных файлов после обновлений", "Файл гибернации размером с оперативную память", "Большие видео и загрузки в папке пользователя", "Корзина, которую давно не очищали"],
+   "steps": ["Откройте «Параметры → Система → Память → Временные файлы» и удалите их.", "Нажмите Win + R, введите cleanmgr, выберите диск C: и нажмите «Очистить системные файлы».", "Проверьте папку «Загрузки» и очистите Корзину.", "Если вы не пользуетесь гибернацией, выполните от имени администратора powercfg /h off — освободится несколько гигабайт.", "Перенесите фото и видео на другой диск или в облако."],
+   "nova": "Мастер «Мало места на диске» очищает временные файлы, удаляет старые версии системных файлов после обновлений, показывает самые большие файлы в вашей папке и, если нужно, отключает гибернацию. Ваши документы программа сама не удаляет.",
+   "pro": "Для работы Windows держите на диске C: свободными хотя бы 15–20 ГБ."
+  },
+  "en": {
+   "card": "Low disk space",
+   "title": "Low disk space on C: how to clean up and free space in Windows 10 and 11",
+   "desc": "Drive C: is full, a red bar in “This PC”. How to safely free gigabytes: temporary files, old updates, large files, hibernation.",
+   "h1": "Low disk space on C: how to free up space",
+   "lead": "Drive C: is red, Windows warns about low space, updates won’t install, everything slows down. You can safely free 5–30 GB without deleting your documents.",
+   "causes": ["Temporary files and browser caches", "Old versions of system files after updates", "A hibernation file as large as your RAM", "Large videos and downloads in your user folder", "A Recycle Bin that hasn’t been emptied for a long time"],
+   "steps": ["Open “Settings → System → Storage → Temporary files” and remove them.", "Press Win + R, type cleanmgr, choose C: and click “Clean up system files”.", "Check the Downloads folder and empty the Recycle Bin.", "If you don’t use hibernation, run powercfg /h off as administrator — this frees several gigabytes.", "Move photos and videos to another drive or the cloud."],
+   "nova": "The “Low disk space” wizard clears temporary files, removes old versions of system files after updates, shows the largest files in your folder and, if needed, turns off hibernation. The program never deletes your documents by itself.",
+   "pro": "Keep at least 15–20 GB free on drive C: for Windows to work well."
+  },
+  "kk": {
+   "card": "Дискіде орын аз",
+   "title": "C: дискісінде орын аз: Windows 10 және 11-де орынды қалай босатуға болады",
+   "desc": "C: дискісі толы, «Осы компьютерде» қызыл жолақ. Гигабайттарды қауіпсіз босату: уақытша файлдар, ескі жаңартулар, үлкен файлдар, гибернация.",
+   "h1": "C: дискісінде орын аз: орынды қалай босатуға болады",
+   "lead": "C: дискісі қызылмен белгіленген, Windows орын жетіспейтінін ескертеді, жаңартулар орнатылмайды. Құжаттарыңызды жоймай 5–30 ГБ қауіпсіз босатуға болады.",
+   "causes": ["Уақытша файлдар және браузер кэші", "Жаңартулардан кейінгі жүйелік файлдардың ескі нұсқалары", "Жедел жад көлеміндей гибернация файлы", "Пайдаланушы қалтасындағы үлкен бейнелер мен жүктемелер", "Ұзақ тазаланбаған Себет"],
+   "steps": ["«Параметрлер → Жүйе → Жад → Уақытша файлдар» ашып, оларды жойыңыз.", "Win + R басып, cleanmgr енгізіп, C: дискісін таңдап, «Жүйелік файлдарды тазалау» басыңыз.", "«Жүктемелер» қалтасын тексеріп, Себетті тазалаңыз.", "Гибернацияны пайдаланбасаңыз, әкімші ретінде powercfg /h off орындаңыз.", "Фото мен бейнелерді басқа дискіге немесе бұлтқа көшіріңіз."],
+   "nova": "«Дискіде орын аз» шебері уақытша файлдарды тазалайды, жаңартулардан кейінгі ескі жүйелік файлдарды жояды, қалтаңыздағы ең үлкен файлдарды көрсетеді және қажет болса гибернацияны өшіреді. Бағдарлама құжаттарыңызды өзі жоймайды.",
+   "pro": "Windows жақсы жұмыс істеуі үшін C: дискісінде кемінде 15–20 ГБ бос орын болсын."
+  }
+ },
+ {
+  "slug": "blue-screen", "color": "#FF5FA8", "icon": "M4 5h16v11H4zM8 20h8M9 9.5h.01M15 9.5h.01M9 13c1.7-1 4.3-1 6 0", "related": ["CRITICAL_PROCESS_DIED (0xEF)", "IRQL_NOT_LESS_OR_EQUAL (0xA)", "MEMORY_MANAGEMENT (0x1A)"],
+  "ru": {
+   "card": "Синий экран",
+   "title": "Синий экран смерти (BSOD) и внезапные перезагрузки в Windows 10 и 11: причины и решение",
+   "desc": "Компьютер показывает синий экран или сам перезагружается. Как узнать код ошибки BSOD, проверить драйверы, диск, память и системные файлы. Пошагово.",
+   "h1": "Синий экран и внезапные перезагрузки: что делать",
+   "lead": "Экран внезапно становится синим с грустным смайликом и кодом вроде CRITICAL_PROCESS_DIED, или компьютер сам перезагружается. Причина почти всегда в драйвере, диске, памяти или повреждённых файлах Windows.",
+   "causes": ["Неподходящий или повреждённый драйвер (видеокарта, сеть, антивирус)", "Ошибки на диске или изношенный диск", "Сбои оперативной памяти", "Повреждённые системные файлы", "Перегрев или слабый блок питания"],
+   "steps": ["Запишите код со синего экрана (например, IRQL_NOT_LESS_OR_EQUAL) и найдите его в справочнике ниже.", "Вспомните, что менялось перед сбоями: новый драйвер, программа, устройство. Удалите или откатите это.", "В «Диспетчере устройств» найдите устройства с жёлтым значком и обновите их драйверы с сайта производителя.", "Выполните sfc /scannow и chkdsk C: /scan в командной строке от имени администратора.", "Запустите «Средство проверки памяти Windows» (Win + R → mdsched)."],
+   "nova": "Мастер «Синий экран или внезапные перезагрузки» находит следы сбоев и коды ошибок, проверяет устройства и драйверы, системные файлы и диск и, если не помогло, предлагает проверить оперативную память. Проверка показывает число внезапных перезагрузок за неделю.",
+   "pro": "Если Windows больше не загружается, пригодится Supernova Recovery на флешке: восстановление при загрузке и переустановка по сети."
+  },
+  "en": {
+   "card": "Blue screen",
+   "title": "Blue screen of death (BSOD) and sudden restarts in Windows 10 and 11: causes and fixes",
+   "desc": "The computer shows a blue screen or restarts by itself. How to find the BSOD error code, check drivers, disk, memory and system files. Step by step.",
+   "h1": "Blue screen and sudden restarts: what to do",
+   "lead": "The screen suddenly turns blue with a sad face and a code like CRITICAL_PROCESS_DIED, or the computer restarts on its own. The cause is almost always a driver, the disk, memory or damaged Windows files.",
+   "causes": ["A wrong or corrupted driver (graphics, network, antivirus)", "Disk errors or a worn-out disk", "RAM faults", "Corrupted system files", "Overheating or a weak power supply"],
+   "steps": ["Write down the stop code (for example IRQL_NOT_LESS_OR_EQUAL) and look it up.", "Think what changed before the crashes: a new driver, app or device. Remove or roll it back.", "In Device Manager find devices with a yellow icon and update their drivers from the manufacturer’s site.", "Run sfc /scannow and chkdsk C: /scan in an administrator Command Prompt.", "Run “Windows Memory Diagnostic” (Win + R → mdsched)."],
+   "nova": "The “Blue screen or sudden restarts” wizard finds crash traces and error codes, checks devices and drivers, system files and the disk and, if needed, offers a memory test. The check also shows how many sudden restarts happened this week.",
+   "pro": "If Windows no longer boots, Supernova Recovery on a USB stick helps: startup repair and network reinstall."
+  },
+  "kk": {
+   "card": "Көк экран",
+   "title": "Көк экран (BSOD) және кенеттен қайта іске қосылу Windows 10 және 11-де: себептері мен шешімі",
+   "desc": "Компьютер көк экран көрсетеді немесе өзі қайта іске қосылады. BSOD қате кодын білу, драйверлерді, дискіні, жадты және жүйелік файлдарды тексеру.",
+   "h1": "Көк экран және кенеттен қайта іске қосылу: не істеу керек",
+   "lead": "Экран кенеттен мұңды смайлик пен CRITICAL_PROCESS_DIED сияқты кодпен көк болады немесе компьютер өзі қайта іске қосылады. Себеп әрдайым дерлік драйверде, дискіде, жадта немесе зақымдалған Windows файлдарында.",
+   "causes": ["Сәйкес емес немесе зақымдалған драйвер (бейнекарта, желі, антивирус)", "Дискідегі қателер немесе тозған диск", "Жедел жадтың ақаулары", "Зақымдалған жүйелік файлдар", "Қызып кету немесе әлсіз қуат блогы"],
+   "steps": ["Көк экрандағы кодты жазып алыңыз (мысалы, IRQL_NOT_LESS_OR_EQUAL) және оны анықтамалықтан іздеңіз.", "Ақауларға дейін не өзгергенін еске түсіріңіз: жаңа драйвер, бағдарлама, құрылғы. Оны жойыңыз немесе кері қайтарыңыз.", "Құрылғылар диспетчерінде сары белгісі бар құрылғыларды тауып, драйверлерін жаңартыңыз.", "Әкімші ретінде sfc /scannow және chkdsk C: /scan орындаңыз.", "«Windows жадын тексеру құралын» іске қосыңыз (Win + R → mdsched)."],
+   "nova": "Шебер ақаулардың іздері мен қате кодтарын табады, құрылғылар мен драйверлерді, жүйелік файлдар мен дискіні тексереді және қажет болса жедел жадты тексеруді ұсынады.",
+   "pro": "Windows жүктелмесе, флешкадағы Supernova Recovery көмектеседі: жүктеу кезіндегі қалпына келтіру және желі арқылы қайта орнату."
+  }
+ }
+]

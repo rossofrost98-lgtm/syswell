@@ -1,11 +1,11 @@
+<p align="center"><a href="https://rossofrost98-lgtm.github.io/syswell/"><img src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-rossofrost98--lgtm.github.io%2Fsyswell-22E07A?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Сайт Supernova"></a></p>
+
 <p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
 <p align="center"><img src="docs/ru/01_cover.jpg" alt="Обложка: логотип Supernova Engine и главное окно программы с оценкой компьютера 97 из 100" width="100%"></p>
 
 <h1 align="center">Supernova Engine</h1>
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>Помощник, который сам находит и исправляет ошибки Windows 10 / 11.<br>Понятным языком, без командной строки.</p>
-
-<p align="center"><b>Сайт:</b> <a href="https://rossofrost98-lgtm.github.io/syswell/">rossofrost98-lgtm.github.io/syswell</a></p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Скачать-setup__supernova.exe-3DDC84?style=for-the-badge" alt="Скачать установщик"></a>
@@ -24,11 +24,23 @@
 | [**setup_supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe) | Установка на ПК: ярлыки и удаление через «Приложения». |
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable для флешки: настройки и данные хранятся в папке Supernova_Data рядом с программой, на компьютере ничего не остаётся. |
+| [**Supernova_Recovery.zip**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip) | **Запуск с флешки, когда Windows не загружается.** Загрузочная флешка Supernova Recovery: окно с кнопкой «Починить автоматически», ремонт загрузки, диска и системных файлов, спасение файлов. Как собрать — ниже. |
 | [Прошлая версия 3.1.7](release/3.1.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/setup_supernova.exe). |
 
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
 Вся презентация одним файлом: [Supernova_3.0_презентация.pdf](docs/Supernova_3.0_презентация.pdf)
+
+## Supernova Recovery: запуск с флешки
+
+Когда Windows не запускается, сломанный ПК загружается с флешки Supernova Recovery, и сразу открывается окно с кнопкой «Починить автоматически». Оно чинит загрузчик, проверяет диск, восстанавливает системные файлы (SFC и DISM) без запуска Windows, отменяет зависшие обновления и спасает личные файлы на флешку.
+
+1. Скачайте [Supernova_Recovery.zip](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip) и распакуйте (или в программе: «Восстановление при загрузке» → «Создать Supernova Recovery»).
+2. На исправном ПК запустите `make_usb.cmd` от имени администратора. Через 10–20 минут на рабочем столе появится `Supernova_Recovery.iso` (Windows ADK от Microsoft ставится сам).
+3. Скопируйте ISO на флешку [Ventoy](https://www.ventoy.net) или запишите через [Rufus](https://rufus.ie).
+4. Загрузите сломанный ПК с флешки (F12, F11, F8 или Esc при включении).
+
+Подробнее: «КАК ПОЛЬЗОВАТЬСЯ.txt» в архиве и [на сайте](https://rossofrost98-lgtm.github.io/syswell/#recovery).
 
 ## Что нового в 3.1.8
 

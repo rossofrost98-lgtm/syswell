@@ -136,7 +136,7 @@ function Invoke-SetButton([string]$tag) {
         'tour' { if ($s) { $s.Win.Close() }; [void]$script:Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action] { try { Start-Tour } catch {} }) }
         'page' { try { Start-Process -FilePath 'https://github.com/rossofrost98-lgtm/syswell' } catch {} }
         # Сайт программы (GitHub Pages, папка site/ в репозитории); язык сайта как у интерфейса.
-        'site' { try { Start-Process -FilePath ('https://rossofrost98-lgtm.github.io/syswell/?lang=' + $(if ($script:Lang -in 'en', 'kk') { $script:Lang } else { 'ru' })) } catch {} }
+        'site' { try { Start-Process -FilePath ('https://rossofrost98-lgtm.github.io/syswell/' + $(if ($script:Lang -in 'en', 'kk') { $script:Lang + '/' } else { '' })) } catch {} }
         { $_ -in 'legal-eula', 'legal-privacy', 'legal-3p' } {
             # Юридические документы лежат в репозитории (docs/legal); английская версия для интерфейса на английском.
             $sfx = $(if ($script:Lang -eq 'en') { '.en.md' } else { '.ru.md' })

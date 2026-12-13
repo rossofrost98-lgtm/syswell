@@ -65,10 +65,10 @@ jobs:
           $cfgDir = Join-Path $env:LOCALAPPDATA 'Supernova'
           New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
           $pages = 'simple+Overview,simple+Diag,simple+Tools,pro+Overview,pro+Diag,pro+Log,pro+Fix,pro+Disks,pro+Winget,set+general,set+updates,menu+Apps,menu+Backup,pro+Net,pro+Err,pro+Print,pro+WinR,set+security,set+about,set+help,menu+Wizards,menu+Info,menu+Recovery,menu+Restore,ui+Overview,ui+Tools,tour+1,tour+2,tour+3,tour+4,tour+5,tour+6,tour+7,tour+8,tour+9,fixsum,diagdemo'
-          foreach ($combo in @('dark|ru', 'light|ru', 'dark|en|plain', 'light|ru|plain', 'dark|ru|hd', 'light|ru|hd')) {
+          foreach ($combo in @('dark|ru', 'light|ru', 'dark|en|plain', 'light|ru|plain', 'dark|ru|hd', 'light|ru|hd', 'dark|en|hd')) {
             $t, $l, $ico = $combo.Split('|')
             $pg = $pages; $env:SUPERNOVA_SHOT_SCALE = ''
-            if ($ico -eq 'hd') { $env:SUPERNOVA_SHOT_SCALE = '2'; $pg = 'simple+Overview,simple+Tools,pro+Overview,pro+Net,fixsum,diagdemo,wgdemo,fleetdemo,statsdemo,pickdemo' }
+            if ($ico -eq 'hd') { $env:SUPERNOVA_SHOT_SCALE = '2'; $pg = 'simple+Overview,simple+Tools,pro+Overview,pro+Diag,pro+Net,menu+Wizards,menu+Recovery,menu+Restore,fixsum,diagdemo,wgdemo,fleetdemo,statsdemo,pickdemo' }
             $demo = ''
             if ($ico -eq 'plain') { $demo = ',"Icons":"plain"' }
             Remove-Item (Join-Path $cfgDir 'recent.json') -ErrorAction SilentlyContinue
@@ -80,7 +80,7 @@ jobs:
               [IO.File]::WriteAllText((Join-Path $cfgDir 'recent.json'), $rj, (New-Object Text.UTF8Encoding $false))
             }
             [IO.File]::WriteAllText((Join-Path $cfgDir 'settings.json'), ('{"Theme":"' + $t + '","Lang":"' + $l + '","TourDone3":true,"LastVersion":"x"' + $demo + '}'))
-            $o = Join-Path $out ($(if ($ico -eq 'hd') { 'hd' + $t } elseif ($l -eq 'ru') { $t } else { $t + '_' + $l }) + $(if ($ico -eq 'plain' -and $l -eq 'ru') { '_plain' } else { '' }))
+            $o = Join-Path $out ($(if ($ico -eq 'hd') { 'hd' + $t + $(if ($l -ne 'ru') { '_' + $l } else { '' }) } elseif ($l -eq 'ru') { $t } else { $t + '_' + $l }) + $(if ($ico -eq 'plain' -and $l -eq 'ru') { '_plain' } else { '' }))
             New-Item -ItemType Directory -Force -Path $o | Out-Null
             $p = Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File','dist\WinHelper.ps1','-Shot',$pg,'-ShotOut',$o) -PassThru -NoNewWindow
             if (-not $p.WaitForExit(240000)) { Write-Host ($combo + ' timeout, killing'); $p.Kill() } else { Write-Host ($combo + ' exit ' + $p.ExitCode) }

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows 10 and 11 updates fail to install: errors 0x80070643, 0x800f0831 and more | Supernova</title>
+<meta name="description" content="Windows Update shows an error or the update hangs. Time sync, Windows Update reset, DISM and SFC — step by step for Windows 10 and 11.">
+<meta name="theme-color" content="#0B0E0D">
+<meta name="color-scheme" content="dark">
+<!-- Никаких cookie, счётчиков и внешних шрифтов: страница ничего о посетителе не сохраняет. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://rossofrost98-lgtm.github.io/syswell/en/problems/windows-update-error/">
+<link rel="alternate" hreflang="ru" href="https://rossofrost98-lgtm.github.io/syswell/problems/windows-update-error/">
+<link rel="alternate" hreflang="kk" href="https://rossofrost98-lgtm.github.io/syswell/kk/problems/windows-update-error/">
+<link rel="alternate" hreflang="en" href="https://rossofrost98-lgtm.github.io/syswell/en/problems/windows-update-error/">
+<link rel="alternate" hreflang="x-default" href="https://rossofrost98-lgtm.github.io/syswell/problems/windows-update-error/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Supernova">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Windows 10 and 11 updates fail to install: errors 0x80070643, 0x800f0831 and more | Supernova">
+<meta property="og:description" content="Windows Update shows an error or the update hangs. Time sync, Windows Update reset, DISM and SFC — step by step for Windows 10 and 11.">
+<meta property="og:url" content="https://rossofrost98-lgtm.github.io/syswell/en/problems/windows-update-error/">
+<meta property="og:image" content="https://rossofrost98-lgtm.github.io/syswell/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../../img/icon-64.png">
+<link rel="apple-touch-icon" href="../../../img/icon-180.png">
+<link rel="stylesheet" href="../../../style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Windows won’t update: how to fix update errors","description":"Windows Update shows an error or the update hangs. Time sync, Windows Update reset, DISM and SFC — step by step for Windows 10 and 11.","inLanguage":"en","dateModified":"2026-12-13","url":"https://rossofrost98-lgtm.github.io/syswell/en/problems/windows-update-error/","author":{"@type":"Person","name":"Albert Krasnov"},"about":{"@type":"SoftwareApplication","name":"Supernova Engine","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://rossofrost98-lgtm.github.io/syswell/en/"},{"@type":"ListItem","position":2,"name":"Windows won’t update","item":"https://rossofrost98-lgtm.github.io/syswell/en/problems/windows-update-error/"}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="nebula" aria-hidden="true"><span class="n1"></span><span class="n2"></span><span class="n3"></span><span class="n4"></span></div>
+<canvas class="stars" aria-hidden="true"></canvas>
+<header class="nav" id="top">
+  <div class="wrap nav-in">
+    <a class="brand" href="../../../en/" aria-label="Supernova, home">
+      <img src="../../../img/icon-64.png" alt="" width="32" height="32">
+      <span class="brand-t"><b>SUPERNOVA</b><small>ENGINE</small></span>
+    </a>
+    <nav class="links" aria-label="Sections"><a href="../../../en/#features">Features</a><a href="../../../en/#tour">Tour</a><a href="../../../en/#problems">Fixes</a><a href="../../../errors/">Error codes</a></nav>
+    <div class="nav-r">
+      <nav class="lang" aria-label="Site language"><a href="../../../problems/windows-update-error/" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="../../../kk/problems/windows-update-error/" hreflang="kk" lang="kk" aria-label="Қазақша">KZ</a><a href="../../../en/problems/windows-update-error/" hreflang="en" lang="en" aria-current="page" aria-label="English">EN</a></nav>
+      <a class="btn btn-sm" href="../../../en/#download">Download</a>
+    </div>
+  </div>
+</header>
+<main id="main" tabindex="-1" class="art wrap">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../../en/">Home</a></li><li><a href="../../../en/#problems">Fixes</a></li><li aria-current="page">Windows won’t update</li></ol></nav>
+<article>
+<header class="art-head" style="--c:#4C8DFF"><span class="ic big" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></span><h1>Windows won’t update: how to fix update errors</h1><p class="lead">The update downloads but won’t install, sticks at one percent or ends with an error code like 0x8007xxxx. Resetting Windows Update and repairing system files usually helps.</p></header>
+<section><h2>Why it happens</h2><ul class="ticks"><li>Wrong date and time on the computer</li><li>Corrupted Windows Update cache (SoftwareDistribution folder)</li><li>Corrupted system files or component store</li><li>Low disk space</li><li>A third-party antivirus or VPN gets in the way</li></ul></section>
+<section><h2>What you can do yourself</h2><ol class="steps"><li>Check date, time and time zone: “Settings → Time &amp; language → Sync now”.</li><li>Free at least 20 GB on drive C:.</li><li>Run “Settings → System → Troubleshoot → Other troubleshooters → Windows Update”.</li><li>In an administrator Command Prompt run DISM /Online /Cleanup-Image /RestoreHealth, then sfc /scannow.</li><li>Look up the error code — many codes have their own fix.</li></ol><p class="note-inline">Create a restore point before changing the system. Supernova does it automatically.</p></section>
+<section class="nova"><h2>How Supernova fixes it for you</h2><p>The “Windows won’t update” wizard syncs the time (a wrong clock is a common cause), resets Windows Update and, if needed, repairs system files with DISM. Supernova also keeps the time service running so sync doesn’t fail with error 0x80070426.</p></section>
+<aside class="art-cta">
+  <img src="../../../img/icon-64.png" alt="" width="48" height="48">
+  <div><b>Supernova</b><p>A helper that finds and fixes Windows problems by itself. In plain words, no command line.</p></div>
+  <a class="btn" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg><span>Download Supernova free</span></a>
+</aside>
+<section><h2>If that didn’t help</h2><p>If an update still won’t install, download it manually from the Microsoft Update Catalog by its KB number.</p></section>
+<section><h2>Related error codes</h2><ul class="chips"><li><a href="../../../errors/0x80070643/">0x80070643</a></li><li><a href="../../../errors/0x800f0831/">0x800F0831</a></li><li><a href="../../../errors/0x80070426/">0x80070426</a></li></ul></section>
+<section><h2>Other problems</h2><div class="pgrid small"><a class="pcard" style="--c:#22E07A" href="../slow-pc/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><b>PC is slow</b></a><a class="pcard" style="--c:#FF5FA8" href="../no-internet/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a5.5 5.5 0 0 1 8 0M12 16h.01"/></svg></span><b>No internet</b></a><a class="pcard" style="--c:#4C8DFF" href="../printer-not-printing/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/></svg></span><b>Printer won’t print</b></a><a class="pcard" style="--c:#2EE6B0" href="../start-menu-not-working/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></span><b>Start menu doesn’t work</b></a><a class="pcard" style="--c:#B26BFF" href="../low-disk-space/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 14h.01M12 14h4"/></svg></span><b>Low disk space</b></a><a class="pcard" style="--c:#FF5FA8" href="../blue-screen/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H4zM8 20h8M9 9.5h.01M15 9.5h.01M9 13c1.7-1 4.3-1 6 0"/></svg></span><b>Blue screen</b></a></div></section>
+</article></main>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <img src="../../../img/icon-64.png" alt="" width="28" height="28">
+      <span><b>SUPERNOVA ENGINE</b><br><small>Author: Albert Krasnov</small></span>
+    </div>
+    <nav class="foot-links" aria-label="Documents and links">
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/EULA.en.md">End User License Agreement</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/PRIVACY.en.md">Privacy Policy</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/THIRD_PARTY_NOTICES.md">Third-party licenses</a>
+      <a href="../../../errors/">Windows error codes</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell">GitHub</a>
+    </nav>
+    <p class="foot-mail">Author’s email: <a class="js-mail" data-u="rossofrost98" data-d="gmail.com" href="https://github.com/rossofrost98-lgtm/syswell/issues">rossofrost98 [at] gmail.com</a></p>
+    <p class="foot-note small muted">This site uses no cookies, counters or trackers. Windows is a trademark of Microsoft; Supernova is not affiliated with Microsoft.</p>
+  </div>
+</footer>
+<script src="../../../app.js" defer></script>
+</body>
+</html>
