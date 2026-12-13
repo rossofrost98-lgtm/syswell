@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Принтер не печатает, документы зависли в очереди: решение для Windows 10 и 11 | Supernova</title>
+<meta name="description" content="Принтер подключён, но не печатает, задания висят в очереди, ошибка 0x0000011b или 0x00000709. Как перезапустить службу печати и очистить очередь в Windows 10 и 11.">
+<meta name="theme-color" content="#0B0E0D">
+<meta name="color-scheme" content="dark">
+<!-- Никаких cookie, счётчиков и внешних шрифтов: страница ничего о посетителе не сохраняет. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://rossofrost98-lgtm.github.io/syswell/problems/printer-not-printing/">
+<link rel="alternate" hreflang="ru" href="https://rossofrost98-lgtm.github.io/syswell/problems/printer-not-printing/">
+<link rel="alternate" hreflang="kk" href="https://rossofrost98-lgtm.github.io/syswell/kk/problems/printer-not-printing/">
+<link rel="alternate" hreflang="en" href="https://rossofrost98-lgtm.github.io/syswell/en/problems/printer-not-printing/">
+<link rel="alternate" hreflang="x-default" href="https://rossofrost98-lgtm.github.io/syswell/problems/printer-not-printing/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Supernova">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:title" content="Принтер не печатает, документы зависли в очереди: решение для Windows 10 и 11 | Supernova">
+<meta property="og:description" content="Принтер подключён, но не печатает, задания висят в очереди, ошибка 0x0000011b или 0x00000709. Как перезапустить службу печати и очистить очередь в Windows 10 и 11.">
+<meta property="og:url" content="https://rossofrost98-lgtm.github.io/syswell/problems/printer-not-printing/">
+<meta property="og:image" content="https://rossofrost98-lgtm.github.io/syswell/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../../img/icon-64.png">
+<link rel="apple-touch-icon" href="../../img/icon-180.png">
+<link rel="stylesheet" href="../../style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Принтер не печатает: как исправить в Windows","description":"Принтер подключён, но не печатает, задания висят в очереди, ошибка 0x0000011b или 0x00000709. Как перезапустить службу печати и очистить очередь в Windows 10 и 11.","inLanguage":"ru","dateModified":"2026-12-13","url":"https://rossofrost98-lgtm.github.io/syswell/problems/printer-not-printing/","author":{"@type":"Person","name":"Альберт Краснов"},"about":{"@type":"SoftwareApplication","name":"Supernova Engine","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Главная","item":"https://rossofrost98-lgtm.github.io/syswell/"},{"@type":"ListItem","position":2,"name":"Принтер не печатает","item":"https://rossofrost98-lgtm.github.io/syswell/problems/printer-not-printing/"}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Перейти к содержимому</a>
+<div class="nebula" aria-hidden="true"><span class="n1"></span><span class="n2"></span><span class="n3"></span><span class="n4"></span></div>
+<canvas class="stars" aria-hidden="true"></canvas>
+<header class="nav" id="top">
+  <div class="wrap nav-in">
+    <a class="brand" href="../../" aria-label="Supernova, на главную">
+      <img src="../../img/icon-64.png" alt="" width="32" height="32">
+      <span class="brand-t"><b>SUPERNOVA</b><small>ENGINE</small></span>
+    </a>
+    <nav class="links" aria-label="Разделы"><a href="../../#features">Возможности</a><a href="../../#tour">Как выглядит</a><a href="../../#problems">Решения</a><a href="../../errors/">Коды ошибок</a></nav>
+    <div class="nav-r">
+      <nav class="lang" aria-label="Язык сайта"><a href="../../problems/printer-not-printing/" hreflang="ru" lang="ru" aria-current="page" aria-label="Русский">RU</a><a href="../../kk/problems/printer-not-printing/" hreflang="kk" lang="kk" aria-label="Қазақша">KZ</a><a href="../../en/problems/printer-not-printing/" hreflang="en" lang="en" aria-label="English">EN</a></nav>
+      <a class="btn btn-sm" href="../../#download">Скачать</a>
+    </div>
+  </div>
+</header>
+<main id="main" tabindex="-1" class="art wrap">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="../../">Главная</a></li><li><a href="../../#problems">Решения проблем</a></li><li aria-current="page">Принтер не печатает</li></ol></nav>
+<article>
+<header class="art-head" style="--c:#4C8DFF"><span class="ic big" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/></svg></span><h1>Принтер не печатает: как исправить в Windows</h1><p class="lead">Документ отправлен на печать, а принтер молчит. В очереди висят задания, которые не удаляются, или Windows пишет, что принтер недоступен. Чаще всего зависла служба печати.</p></header>
+<section><h2>Почему так бывает</h2><ul class="ticks"><li>Зависла служба «Диспетчер печати» (Spooler)</li><li>В очереди застряло повреждённое задание</li><li>Выбран не тот принтер по умолчанию</li><li>Принтер в режиме «Работать автономно»</li><li>Сетевой принтер: обновление Windows поменяло правила подключения (ошибка 0x0000011b)</li></ul></section>
+<section><h2>Что сделать самому</h2><ol class="steps"><li>Проверьте бумагу, картридж и кабель. Выключите принтер на минуту и включите.</li><li>Откройте «Параметры → Bluetooth и устройства → Принтеры» и убедитесь, что выбран правильный принтер и он не в автономном режиме.</li><li>Нажмите Win + R, введите services.msc, найдите «Диспетчер печати» и нажмите «Перезапустить».</li><li>Если очередь не очищается: остановите службу, удалите файлы из C:\Windows\System32\spool\PRINTERS и снова запустите службу.</li><li>Переустановите драйвер принтера с сайта производителя.</li></ol><p class="note-inline">Перед изменениями в системе создайте точку восстановления. Supernova делает это сама.</p></section>
+<section class="nova"><h2>Как Supernova исправит это сама</h2><p>Мастер «Не печатает» перезапускает службу печати, а если не помогло — очищает всю очередь и удаляет зависшие задания. В разделе «Принтеры» есть и другие инструменты: переустановка, исправление сетевого принтера.</p></section>
+<aside class="art-cta">
+  <img src="../../img/icon-64.png" alt="" width="48" height="48">
+  <div><b>Supernova</b><p>Помощник, который сам находит и исправляет ошибки Windows. Понятным языком, без командной строки.</p></div>
+  <a class="btn" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg><span>Скачать Supernova бесплатно</span></a>
+</aside>
+<section><h2>Если не помогло</h2><p>Справочник ошибок Supernova подскажет, что значит код вроде 0x00000709 или 0x0000011b — их можно найти в поиске ниже.</p></section>
+<section><h2>Связанные коды ошибок</h2><ul class="chips"><li><a href="../../errors/0x00000709/">0x00000709</a></li><li><a href="../../errors/0x0000011b/">0x0000011b</a></li></ul></section>
+<section><h2>Другие проблемы</h2><div class="pgrid small"><a class="pcard" style="--c:#22E07A" href="../slow-pc/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><b>Компьютер тормозит</b></a><a class="pcard" style="--c:#FF5FA8" href="../no-internet/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a5.5 5.5 0 0 1 8 0M12 16h.01"/></svg></span><b>Нет интернета</b></a><a class="pcard" style="--c:#4C8DFF" href="../windows-update-error/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></span><b>Не обновляется Windows</b></a><a class="pcard" style="--c:#2EE6B0" href="../start-menu-not-working/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></span><b>Не работает «Пуск»</b></a><a class="pcard" style="--c:#B26BFF" href="../low-disk-space/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 14h.01M12 14h4"/></svg></span><b>Мало места на диске</b></a><a class="pcard" style="--c:#FF5FA8" href="../blue-screen/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H4zM8 20h8M9 9.5h.01M15 9.5h.01M9 13c1.7-1 4.3-1 6 0"/></svg></span><b>Синий экран</b></a></div></section>
+</article></main>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <img src="../../img/icon-64.png" alt="" width="28" height="28">
+      <span><b>SUPERNOVA ENGINE</b><br><small>Автор: Альберт Краснов</small></span>
+    </div>
+    <nav class="foot-links" aria-label="Документы и ссылки">
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/EULA.ru.md">Пользовательское соглашение</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/PRIVACY.ru.md">Политика конфиденциальности</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/THIRD_PARTY_NOTICES.md">Лицензии сторонних компонентов</a>
+      <a href="../../errors/">Коды ошибок Windows</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell">GitHub</a>
+    </nav>
+    <p class="foot-mail">Почта автора: <a class="js-mail" data-u="rossofrost98" data-d="gmail.com" href="https://github.com/rossofrost98-lgtm/syswell/issues">rossofrost98 [at] gmail.com</a></p>
+    <p class="foot-note small muted">Сайт не использует cookie, счётчики и трекеры. Windows — товарный знак Microsoft; Supernova не связана с Microsoft.</p>
+  </div>
+</footer>
+<script src="../../app.js" defer></script>
+</body>
+</html>

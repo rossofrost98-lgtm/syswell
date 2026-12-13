@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supernova — free app that fixes Windows 10 and 11 problems</title>
+<meta name="description" content="Slow PC, no internet, blue screen, Windows won’t update? Supernova finds and fixes Windows 10 and 11 problems by itself: one-minute check, step-by-step wizards, everything can be undone. Free, no ads.">
+<meta name="theme-color" content="#0B0E0D">
+<meta name="color-scheme" content="dark">
+<!-- Никаких cookie, счётчиков и внешних шрифтов: страница ничего о посетителе не сохраняет. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://rossofrost98-lgtm.github.io/syswell/en/">
+<link rel="alternate" hreflang="ru" href="https://rossofrost98-lgtm.github.io/syswell/">
+<link rel="alternate" hreflang="kk" href="https://rossofrost98-lgtm.github.io/syswell/kk/">
+<link rel="alternate" hreflang="en" href="https://rossofrost98-lgtm.github.io/syswell/en/">
+<link rel="alternate" hreflang="x-default" href="https://rossofrost98-lgtm.github.io/syswell/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Supernova">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Supernova — free app that fixes Windows 10 and 11 problems">
+<meta property="og:description" content="Slow PC, no internet, blue screen, Windows won’t update? Supernova finds and fixes Windows 10 and 11 problems by itself: one-minute check, step-by-step wizards, everything can be undone. Free, no ads.">
+<meta property="og:url" content="https://rossofrost98-lgtm.github.io/syswell/en/">
+<meta property="og:image" content="https://rossofrost98-lgtm.github.io/syswell/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../img/icon-64.png">
+<link rel="apple-touch-icon" href="../img/icon-180.png">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Supernova Engine","alternateName":["Supernova","Syswell"],"operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"3.1.8","description":"Slow PC, no internet, blue screen, Windows won’t update? Supernova finds and fixes Windows 10 and 11 problems by itself: one-minute check, step-by-step wizards, everything can be undone. Free, no ads.","url":"https://rossofrost98-lgtm.github.io/syswell/en/","downloadUrl":"https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe","image":"https://rossofrost98-lgtm.github.io/syswell/img/og.jpg","screenshot":"https://rossofrost98-lgtm.github.io/syswell/img/hero-en.webp","inLanguage":["ru","kk","en"],"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Albert Krasnov","email":"mailto:rossofrost98@gmail.com"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it free?","acceptedAnswer":{"@type":"Answer","text":"Yes, completely. No ads, trials or paid features."}},{"@type":"Question","name":"Can it break Windows?","acceptedAnswer":{"@type":"Answer","text":"The check changes nothing. Before fixes Supernova creates a restore point and backups, and “Undo today’s changes” brings everything back with one button."}},{"@type":"Question","name":"Why does the antivirus or SmartScreen warn me?","acceptedAnswer":{"@type":"Answer","text":"The program has no paid code-signing certificate yet, so Windows is careful with any new program. The code is open on GitHub for anyone to read."}},{"@type":"Question","name":"Which Windows versions are supported?","acceptedAnswer":{"@type":"Answer","text":"Windows 10 and Windows 11. Some fixes need administrator rights — the program asks for them itself."}},{"@type":"Question","name":"How do I update?","acceptedAnswer":{"@type":"Answer","text":"Supernova checks for updates on start and installs only versions signed with the developer’s key. After an update the “What’s new” window shows the changes."}},{"@type":"Question","name":"What does the program know about me?","acceptedAnswer":{"@type":"Answer","text":"Nothing is sent to the developer. An error report is sent only if you press “Report a problem” yourself; the screenshot in it is off by default. Details are in the Privacy Policy."}}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="nebula" aria-hidden="true"><span class="n1"></span><span class="n2"></span><span class="n3"></span><span class="n4"></span></div>
+<canvas class="stars" aria-hidden="true"></canvas>
+<header class="nav" id="top">
+  <div class="wrap nav-in">
+    <a class="brand" href="../en/" aria-label="Supernova, home">
+      <img src="../img/icon-64.png" alt="" width="32" height="32">
+      <span class="brand-t"><b>SUPERNOVA</b><small>ENGINE</small></span>
+    </a>
+    <nav class="links" aria-label="Sections"><a href="#features">Features</a><a href="#tour">Tour</a><a href="#problems">Fixes</a><a href="../errors/">Error codes</a></nav>
+    <div class="nav-r">
+      <nav class="lang" aria-label="Site language"><a href="../" hreflang="ru" lang="ru" aria-label="Русский">RU</a><a href="../kk/" hreflang="kk" lang="kk" aria-label="Қазақша">KZ</a><a href="../en/" hreflang="en" lang="en" aria-current="page" aria-label="English">EN</a></nav>
+      <a class="btn btn-sm" href="#download">Download</a>
+    </div>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<!-- ГЕРОЙ -->
+<section class="hero wrap">
+  <div class="hero-text">
+    <p class="eyebrow reveal" data-i18n="heroEyebrow">For Windows 10 and 11 · free</p>
+    <h1 class="reveal"><span class="h-big">SUPERNOVA</span><span class="h-eng">ENGINE</span><span class="sr" data-i18n="h1sr"> — an app that fixes Windows 10 and 11 problems</span></h1>
+    <p class="tagline reveal">Advanced System Optimization &amp; Repair</p>
+    <p class="lead reveal" data-i18n="heroLead">A helper that finds and fixes Windows problems by itself. In plain words, no command line.</p>
+    <div class="cta reveal">
+      <a class="btn btn-lg" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe" data-dl="setup">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+        <span data-i18n="ctaDownload">Download free</span>
+      </a>
+      <a class="btn btn-ghost btn-lg" href="#download" data-i18n="ctaOther">Other options</a>
+    </div>
+    <p class="meta reveal"><span class="pill" id="ver">3.1.8</span> <span data-i18n="heroMeta">Windows 10 · 11 · English, Русский, Қазақша</span></p>
+  </div>
+  <figure class="hero-shot reveal" data-tilt>
+    <div class="glow" aria-hidden="true"></div>
+    <img class="shot" data-src-key="hero" src="../img/hero-en.webp" width="880" height="580"
+         alt="Supernova home screen: “Everything works great”, a score ring showing 97 out of 100, CPU, memory, disk and network status, tool tiles and recent actions."
+         data-i18n-alt="altHero">
+  </figure>
+</section>
+
+<!-- ЦИФРЫ -->
+<section class="stats wrap" aria-label="Supernova at a glance" data-i18n-aria="statsAria">
+  <div class="stat reveal"><b data-count="60">0</b><span data-i18n="stat1">seconds for a check</span></div>
+  <div class="stat reveal"><b data-count="100">0</b><span data-i18n="stat2">points — a clear PC score</span></div>
+  <div class="stat reveal"><b data-count="3">0</b><span data-i18n="stat3">interface languages</span></div>
+  <div class="stat reveal"><b data-count="0">0</b><span data-i18n="stat4">data sent to the developer</span></div>
+</section>
+
+<!-- ОЦЕНКА -->
+<section class="score wrap">
+  <div class="ring-box reveal">
+    <svg class="ring" viewBox="0 0 200 200" role="img" aria-label="Example score: 97 out of 100" data-i18n-aria="ringAria">
+      <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2EE6B0"/><stop offset="1" stop-color="#22E07A"/></linearGradient></defs>
+      <circle cx="100" cy="100" r="84" class="ring-bg"/>
+      <circle cx="100" cy="100" r="84" class="ring-fg" stroke="url(#rg)"/>
+    </svg>
+    <div class="ring-num" aria-hidden="true"><b id="ringNum">0</b><small data-i18n="of100">out of 100</small></div>
+  </div>
+  <div class="score-text">
+    <p class="eyebrow reveal" data-i18n="scoreEyebrow">The main idea</p>
+    <h2 class="reveal" data-i18n="scoreTitle">One big green button</h2>
+    <p class="reveal" data-i18n="scoreText">Press “Check computer” and Supernova does the rest. In a minute you get a score out of 100 and a short list of what is worth fixing. The check itself changes nothing.</p>
+    <ul class="ticks reveal">
+      <li data-i18n="scoreLi1">A “Fix” button next to every problem</li>
+      <li data-i18n="scoreLi2">Everything in plain words, no jargon</li>
+      <li data-i18n="scoreLi3">Simple mode: big buttons and only safe actions</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ВОЗМОЖНОСТИ -->
+<section class="features wrap" id="features" aria-labelledby="fTitle">
+  <p class="eyebrow center reveal" data-i18n="featEyebrow">Features</p>
+  <h2 class="center reveal" id="fTitle" data-i18n="featTitle">Everything it takes to get Windows working again</h2>
+  <div class="grid">
+    <article class="card reveal" style="--c:#22E07A">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg></div>
+      <h3 data-i18n="f1t">One-minute check</h3>
+      <p data-i18n="f1p">Disks, memory, network, updates, drivers, startup and laptop battery — one button and a clear result.</p>
+    </article>
+    <article class="card reveal" style="--c:#2EE6B0">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg></div>
+      <h3 data-i18n="f2t">Step-by-step wizards</h3>
+      <p data-i18n="f2p">PC is slow, no internet, can’t print, Windows won’t update, blue screen — the wizard finds the cause.</p>
+    </article>
+    <article class="card reveal" style="--c:#B26BFF">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg></div>
+      <h3 data-i18n="f3t">Everything can be undone</h3>
+      <p data-i18n="f3p">A restore point and registry backups before any change. “Undo today’s changes” with one button.</p>
+    </article>
+    <article class="card reveal" style="--c:#4C8DFF">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></div>
+      <h3 data-i18n="f4t">Live log</h3>
+      <p data-i18n="f4p">See what the program is doing right now. Copy the log or send it to the developer.</p>
+    </article>
+    <article class="card reveal" style="--c:#FF5FA8">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a5.5 5.5 0 0 1 8 0M12 16h.01"/></svg></div>
+      <h3 data-i18n="f5t">No internet? Let’s fix it</h3>
+      <p data-i18n="f5p">DNS, network reset, a disabled adapter, a network driver without internet — from a USB stick or a backup.</p>
+    </article>
+    <article class="card reveal" style="--c:#22E07A">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+      <h3 data-i18n="f6t">Network maintenance</h3>
+      <p data-i18n="f6p">For technicians: check and repair many school or office PCs at once, PC fleet view, Telegram reports.</p>
+    </article>
+    <article class="card reveal" style="--c:#B26BFF">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div>
+      <h3 data-i18n="f7t">Supernova Recovery</h3>
+      <p data-i18n="f7p">When Windows won’t boot: startup repair and network reinstall.</p>
+    </article>
+    <article class="card reveal" style="--c:#4C8DFF">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9"/></svg></div>
+      <h3 data-i18n="f8t">Three languages</h3>
+      <p data-i18n="f8p">Russian, Kazakh and English. Switch the language in the app header.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ТУР: липкий скриншот -->
+<section class="tour wrap" id="tour" aria-labelledby="tTitle">
+  <p class="eyebrow center reveal" data-i18n="tourEyebrow">Tour</p>
+  <h2 class="center reveal" id="tTitle" data-i18n="tourTitle">“Glass” design and a nebula</h2>
+  <div class="tour-in">
+    <div class="tour-steps">
+      <div class="step" data-shot="simple">
+        <span class="step-n">01</span>
+        <h3 data-i18n="t1t">Simple mode</h3>
+        <p data-i18n="t1p">Big buttons and only safe actions. For everyone who doesn’t want to dig into settings.</p>
+      </div>
+      <div class="step" data-shot="pro">
+        <span class="step-n">02</span>
+        <h3 data-i18n="t2t">Pro mode</h3>
+        <p data-i18n="t2p">All tools and detailed checks: hardware, disks, services, winget, BitLocker, registry. “Simple | Pro” switch in the header.</p>
+      </div>
+      <div class="step" data-shot="wizards">
+        <span class="step-n">03</span>
+        <h3 data-i18n="t3t">Troubleshooting wizards</h3>
+        <p data-i18n="t3p">Pick what’s wrong — the wizard checks the cause and suggests a fix. Every step is explained.</p>
+      </div>
+      <div class="step" data-shot="tools">
+        <span class="step-n">04</span>
+        <h3 data-i18n="t4t">Tools by meaning and colour</h3>
+        <p data-i18n="t4p">Network, protection, backups, maintenance, devices — each group has its colour. Search with Ctrl + K.</p>
+      </div>
+      <div class="step" data-shot="net">
+        <span class="step-n">05</span>
+        <h3 data-i18n="t5t">Network PC maintenance</h3>
+        <p data-i18n="t5p">Find a classroom’s computers, service them all at once, install apps and get a report.</p>
+      </div>
+      <div class="step" data-shot="recovery">
+        <span class="step-n">06</span>
+        <h3 data-i18n="t6t">When Windows won’t boot</h3>
+        <p data-i18n="t6p">Supernova Recovery on a USB stick: Windows recovery menu and network boot.</p>
+      </div>
+    </div>
+    <div class="tour-sticky">
+      <figure class="tour-frame">
+        <img class="shot tour-img is-on" data-key="simple" data-src-key="simple" src="../img/simple-en.webp" width="1003" height="660" loading="lazy" alt="Supernova Simple mode: home screen with a big green “Check computer” button and a score of 97." data-i18n-alt="altSimple">
+        <img class="shot tour-img" data-key="pro" data-src-key="pro" src="../img/pro-en.webp" width="1003" height="660" loading="lazy" alt="Pro mode: system information and a grid of tools — quick diagnostics, maintenance, security, startup, internet speed." data-i18n-alt="altPro">
+        <img class="shot tour-img" data-key="wizards" data-src-key="wizards" src="../img/wizards-en.webp" width="778" height="1040" loading="lazy" alt="“Troubleshooting wizards” window: PC is slow, no internet, can’t print, Windows won’t update, Start doesn’t work, low disk space, blue screen." data-i18n-alt="altWizards">
+        <img class="shot tour-img" data-key="tools" data-src-key="tools" src="../img/tools-en.webp" width="1003" height="660" loading="lazy" alt="“Tools” page: groups for diagnostics, Windows repair, disks, printers, network, apps and an error reference." data-i18n-alt="altTools">
+        <img class="shot tour-img" data-key="net" data-src-key="net" src="../img/net-en.webp" width="1003" height="660" loading="lazy" alt="“Network maintenance” page: list of computers, administrator login and password, action checkboxes and a start button." data-i18n-alt="altNet">
+        <img class="shot tour-img" data-key="recovery" data-src-key="recovery" src="../img/recovery-en.webp" width="778" height="472" loading="lazy" alt="“Recovery” window: startup repair and network boot to reinstall Windows." data-i18n-alt="altRecovery">
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ТЕМЫ: сравнение -->
+<section class="themes wrap" aria-labelledby="thTitle">
+  <p class="eyebrow center reveal" data-i18n="themesEyebrow">Dark and light theme</p>
+  <h2 class="center reveal" id="thTitle" data-i18n="themesTitle">Whatever suits you</h2>
+  <div class="compare reveal" style="--pos:50%">
+    <img class="shot" data-src-key="light" src="../img/light-en.webp" width="842" height="552" loading="lazy" alt="Supernova light theme: translucent glass cards on a light background." data-i18n-alt="altLight">
+    <div class="compare-top" aria-hidden="true"><img class="shot" data-src-key="dark" src="../img/dark-en.webp" width="842" height="552" loading="lazy" alt=""></div>
+    <div class="compare-line" aria-hidden="true"><span></span></div>
+    <label class="sr" for="cmp" data-i18n="cmpLabel">Compare dark and light theme</label>
+    <input id="cmp" type="range" min="0" max="100" value="50" aria-valuetext="50%">
+  </div>
+  <p class="center muted reveal" data-i18n="themesNote">Drag the slider or press the ← → arrows. Left: dark theme with the live “Nebula” background; right: light theme.</p>
+</section>
+
+<!-- БЕЗОПАСНОСТЬ И ПРИВАТНОСТЬ -->
+<section class="safe wrap" id="safe" aria-labelledby="sTitle">
+  <div class="safe-text">
+    <p class="eyebrow reveal" data-i18n="safeEyebrow">Safe and honest</p>
+    <h2 class="reveal" id="sTitle" data-i18n="safeTitle">Your computer, your data</h2>
+    <ul class="ticks reveal">
+      <li data-i18n="safeLi1">Supernova doesn’t collect your data or send it to the developer. Everything stays on the computer unless you send a report yourself.</li>
+      <li data-i18n="safeLi2">A restore point before changes. Any fix can be rolled back.</li>
+      <li data-i18n="safeLi3">Updates install only when signed with the developer’s key.</li>
+      <li data-i18n="safeLi4">No ads, no paid “boosters”, no pre-ticked checkboxes.</li>
+      <li data-i18n="safeLi5">This site sets no cookies and uses no counters or trackers.</li>
+    </ul>
+  </div>
+  <figure class="safe-shot reveal">
+    <img class="shot" data-src-key="safe" src="../img/safe-en.webp" width="772" height="472" loading="lazy" alt="“Undo changes” window: create a restore point or undo changes and return the PC to its earlier state." data-i18n-alt="altSafe">
+  </figure>
+</section>
+
+<!-- ЧТО-ТО НЕ РАБОТАЕТ -->
+<section class="problems wrap" id="problems" aria-labelledby="pTitle">
+  <p class="eyebrow center reveal" data-i18n="probEyebrow">Something not working?</p>
+  <h2 class="center reveal" id="pTitle" data-i18n="probTitle">Common Windows problems and how to fix them</h2>
+  <p class="center muted reveal" data-i18n="probLead">Step-by-step guides: what you can do yourself and what Supernova fixes with one button.</p>
+  <div class="pgrid">
+<a class="pcard reveal" style="--c:#22E07A" href="problems/slow-pc/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><b>PC is slow</b><span>Read more →</span></a>
+<a class="pcard reveal" style="--c:#FF5FA8" href="problems/no-internet/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9a10 10 0 0 1 14 0M8 12.5a5.5 5.5 0 0 1 8 0M12 16h.01"/></svg></span><b>No internet</b><span>Read more →</span></a>
+<a class="pcard reveal" style="--c:#4C8DFF" href="problems/printer-not-printing/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/></svg></span><b>Printer won’t print</b><span>Read more →</span></a>
+<a class="pcard reveal" style="--c:#4C8DFF" href="problems/windows-update-error/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></span><b>Windows won’t update</b><span>Read more →</span></a>
+<a class="pcard reveal" style="--c:#2EE6B0" href="problems/start-menu-not-working/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></span><b>Start menu doesn’t work</b><span>Read more →</span></a>
+<a class="pcard reveal" style="--c:#B26BFF" href="problems/low-disk-space/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 14h.01M12 14h4"/></svg></span><b>Low disk space</b><span>Read more →</span></a>
+<a class="pcard reveal" style="--c:#FF5FA8" href="problems/blue-screen/"><span class="ic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H4zM8 20h8M9 9.5h.01M15 9.5h.01M9 13c1.7-1 4.3-1 6 0"/></svg></span><b>Blue screen</b><span>Read more →</span></a>
+</div>
+  <form class="errsearch reveal" action="../errors/" method="get" role="search">
+    <h3>Know the error code?</h3>
+    <div class="errsearch-row"><label class="sr" for="q">Error code or text, e.g. 0x80070005</label><input id="q" name="q" type="search" placeholder="Error code or text, e.g. 0x80070005" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Search</button></div>
+    <p class="muted small">Reference of 192 Windows, update, driver, printer and blue-screen error codes (in Russian). <a href="../errors/">Windows error codes →</a></p>
+  </form>
+</section>
+
+<!-- СКАЧАТЬ -->
+<section class="download wrap" id="download" aria-labelledby="dTitle">
+  <p class="eyebrow center reveal" data-i18n="dlEyebrow">Download</p>
+  <h2 class="center reveal" id="dTitle" data-i18n="dlTitle">Free. Pick what suits you</h2>
+  <div class="dl-grid">
+    <a class="dl reveal dl-main" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe" data-dl="setup">
+      <span class="dl-ic" style="--c:#22E07A" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg></span>
+      <b>setup_supernova.exe</b>
+      <span data-i18n="dl1">Install on the PC: shortcuts and uninstall from “Apps”. Recommended.</span>
+      <span class="dl-go" data-i18n="dlGo">Download →</span>
+    </a>
+    <a class="dl reveal" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe" data-dl="exe">
+      <span class="dl-ic" style="--c:#4C8DFF" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></svg></span>
+      <b>Supernova.exe</b>
+      <span data-i18n="dl2">Run without installing, e.g. from a USB stick.</span>
+      <span class="dl-go" data-i18n="dlGo">Download →</span>
+    </a>
+    <a class="dl reveal" href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe" data-dl="portable">
+      <span class="dl-ic" style="--c:#B26BFF" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 7h4"/></svg></span>
+      <b>Supernova_Portable.exe</b>
+      <span data-i18n="dl3">Portable for a USB stick: settings stay next to the program, nothing is left on the computer.</span>
+      <span class="dl-go" data-i18n="dlGo">Download →</span>
+    </a>
+  </div>
+  <div class="note reveal">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M12 8v5M12 16h.01"/></svg>
+    <p data-i18n="smartscreen">If Windows shows a blue “Windows protected your PC” window (SmartScreen), click “More info”, then “Run anyway”. Windows greets every new program without a paid code-signing certificate this way; you only need to do it once.</p>
+  </div>
+  <p class="center muted small reveal"><span data-i18n="dlAgree">By downloading the program you accept the</span> <a data-legal="EULA" href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/EULA.en.md" data-i18n="eula2">End User License Agreement</a>. <span id="sha" class="mono"></span></p>
+</section>
+
+<!-- ВОПРОСЫ -->
+<section class="faq wrap" id="faq" aria-labelledby="qTitle">
+  <h2 class="center reveal" id="qTitle" data-i18n="faqTitle">FAQ</h2>
+  <details class="reveal"><summary data-i18n="q1">Is it free?</summary><p data-i18n="a1">Yes, completely. No ads, trials or paid features.</p></details>
+  <details class="reveal"><summary data-i18n="q2">Can it break Windows?</summary><p data-i18n="a2">The check changes nothing. Before fixes Supernova creates a restore point and backups, and “Undo today’s changes” brings everything back with one button.</p></details>
+  <details class="reveal"><summary data-i18n="q3">Why does the antivirus or SmartScreen warn me?</summary><p data-i18n="a3">The program has no paid code-signing certificate yet, so Windows is careful with any new program. The code is open on GitHub for anyone to read.</p></details>
+  <details class="reveal"><summary data-i18n="q4">Which Windows versions are supported?</summary><p data-i18n="a4">Windows 10 and Windows 11. Some fixes need administrator rights — the program asks for them itself.</p></details>
+  <details class="reveal"><summary data-i18n="q5">How do I update?</summary><p data-i18n="a5">Supernova checks for updates on start and installs only versions signed with the developer’s key. After an update the “What’s new” window shows the changes.</p></details>
+  <details class="reveal"><summary data-i18n="q6">What does the program know about me?</summary><p data-i18n="a6">Nothing is sent to the developer. An error report is sent only if you press “Report a problem” yourself; the screenshot in it is off by default. Details are in the Privacy Policy.</p></details>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <img src="../img/icon-64.png" alt="" width="28" height="28">
+      <span><b>SUPERNOVA ENGINE</b><br><small>Author: Albert Krasnov</small></span>
+    </div>
+    <nav class="foot-links" aria-label="Documents and links">
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/EULA.en.md">End User License Agreement</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/PRIVACY.en.md">Privacy Policy</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell/blob/main/docs/legal/THIRD_PARTY_NOTICES.md">Third-party licenses</a>
+      <a href="../errors/">Windows error codes</a>
+      <a href="https://github.com/rossofrost98-lgtm/syswell">GitHub</a>
+    </nav>
+    <p class="foot-mail">Author’s email: <a class="js-mail" data-u="rossofrost98" data-d="gmail.com" href="https://github.com/rossofrost98-lgtm/syswell/issues">rossofrost98 [at] gmail.com</a></p>
+    <p class="foot-note small muted">This site uses no cookies, counters or trackers. Windows is a trademark of Microsoft; Supernova is not affiliated with Microsoft.</p>
+  </div>
+</footer>
+<script src="../app.js" defer></script>
+</body>
+</html>
+

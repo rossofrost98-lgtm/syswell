@@ -1,11 +1,11 @@
+<p align="center"><a href="https://rossofrost98-lgtm.github.io/syswell/en/"><img src="https://img.shields.io/badge/Website-rossofrost98--lgtm.github.io%2Fsyswell-22E07A?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Supernova website"></a></p>
+
 <p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
 
 <p align="center"><img src="docs/en/01_cover.jpg" alt="Cover: Supernova Engine logo and the main window with a computer score of 97 out of 100" width="100%"></p>
 
 <h1 align="center">Supernova Engine</h1>
 <p align="center"><b>Advanced System Optimization &amp; Repair</b><br>An assistant that finds and fixes Windows 10 / 11 problems by itself.<br>Plain language, no command line.</p>
-
-<p align="center"><b>Website:</b> <a href="https://rossofrost98-lgtm.github.io/syswell/?lang=en">rossofrost98-lgtm.github.io/syswell</a></p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/setup_supernova.exe"><img src="https://img.shields.io/badge/Download-setup__supernova.exe-3DDC84?style=for-the-badge" alt="Download installer"></a>
