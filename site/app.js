@@ -169,7 +169,7 @@
     renderSha();
     if (push) {
       var u = new URL(location.href); u.searchParams.set('lang', lang);
-      history.replaceState(null, '', u.pathname + u.search + u.hash);
+      try { history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* в песочнице адрес не меняется */ }
     }
   }
 
