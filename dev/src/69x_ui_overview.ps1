@@ -326,6 +326,12 @@ function Get-SearchIndex {
         $seen[$t] = $true
         [void]$idx.Add(@{ Text = $t; Kind = [string]$a.Group; Act = [string]$a.Id })
     }
+    foreach ($x in @(@('Вернуть удалённый файл', { Show-FileRestore }), @('Нет звука, микрофона или камеры', { Start-Wizard 'wiz-nosound' }), @('Флешка не открывается', { Start-Wizard 'wiz-usb' }))) {
+        $t = T $x[0]
+        if ($seen.ContainsKey($t)) { continue }
+        $seen[$t] = $true
+        [void]$idx.Add(@{ Text = $t; Kind = (T 'Мастер'); Fn = $x[1] })
+    }
     $script:SearchIdx = $idx
     return $idx
 }
@@ -337,6 +343,7 @@ function Invoke-SearchItem($it) {
         if ($it.Nav) { Set-NavTo $it.Nav }
         elseif ($it.Btn) { Invoke-TileClick $script:UI[$it.Btn] }
         elseif ($it.Act) { Set-NavTo 'Fix'; Invoke-FixAction $it.Act }
+        elseif ($it.Fn) { & $it.Fn }
     } catch { Append-Log ('Поиск: ' + $_.Exception.Message) }
 }
 function Update-SearchResults {
