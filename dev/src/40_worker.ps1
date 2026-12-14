@@ -813,42 +813,80 @@ function Get-SnUsbRoots {
     $sys = ($env:SystemDrive + '\').ToUpper()
     return @($roots | Where-Object { $_.ToUpper() -ne $sys })
 }
+# Файловые операции в обход «нормализации» путей .NET: вирус прячет файлы в папку с именем из
+# неразрывного пробела, а .NET такие имена обрезает и «не находит» папку. Win32 с префиксом \\?\ находит.
+function Initialize-SnFs {
+    if ('SnFs.Fs' -as [type]) { return }
+    $cs = 'using System; using System.Collections.Generic; using System.ComponentModel; using System.Runtime.InteropServices;
+namespace SnFs {
+  public class Ent { public string Name; public uint Attr; public bool IsDir { get { return (Attr & 0x10) != 0; } } }
+  public static class Fs {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct FD { public uint a; public uint c1; public uint c2; public uint t1; public uint t2; public uint w1; public uint w2; public uint sh; public uint sl; public uint r0; public uint r1;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string n; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string alt; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileW(string p, out FD d);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileW(IntPtr h, out FD d);
+    [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetFileAttributesW(string p);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool SetFileAttributesW(string p, uint a);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileExW(string a, string b, uint f);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateDirectoryW(string p, IntPtr s);
+    public static string L(string p) { if (p.StartsWith(@"\\?\")) return p; if (p.StartsWith(@"\\")) return @"\\?\UNC\" + p.Substring(2); return @"\\?\" + p; }
+    public static Ent[] List(string dir) {
+      List<Ent> r = new List<Ent>(); FD d;
+      IntPtr h = FindFirstFileW(L(dir.TrimEnd(new char[] { (char)92 }) + @"\*"), out d);
+      if (h == new IntPtr(-1)) return r.ToArray();
+      try { do { if (d.n != "." && d.n != "..") r.Add(new Ent { Name = d.n, Attr = d.a }); } while (FindNextFileW(h, out d)); } finally { FindClose(h); }
+      return r.ToArray();
+    }
+    public static bool Exists(string p) { return GetFileAttributesW(L(p)) != 0xFFFFFFFF; }
+    public static uint Attr(string p) { uint a = GetFileAttributesW(L(p)); if (a == 0xFFFFFFFF) throw new Win32Exception(); return a; }
+    public static void SetAttr(string p, uint a) { if (!SetFileAttributesW(L(p), a)) throw new Win32Exception(); }
+    public static void Move(string a, string b) { if (!MoveFileExW(L(a), L(b), 2)) throw new Win32Exception(); }
+    public static void MkDir(string p) { if (!CreateDirectoryW(L(p), IntPtr.Zero)) throw new Win32Exception(); }
+  }
+}'
+    Add-Type -TypeDefinition $cs -Language CSharp -ErrorAction Stop
+}
 # Что на флешке похоже на вирус-ярлыки: ярлыки, которые запускают скрипт; скрытые скрипты и
 # программы в корне; autorun.inf; папки и файлы, спрятанные атрибутами «скрытый + системный».
 function Get-SnUsbJunk([string]$root) {
+    Initialize-SnFs
     $res = New-Object System.Collections.ArrayList
     if (-not $root.EndsWith('\')) { $root += '\' }
-    $items = @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)
+    $items = @([SnFs.Fs]::List($root))
     $skip = '^(System Volume Information|\$RECYCLE\.BIN|RECYCLER|desktop\.ini|thumbs\.db|\.Trashes|\.Spotlight-V100|\.fseventsd|\.DS_Store|\._.*)$'
     $scriptRx = '(?i)\.(vbs|vbe|js|jse|wsf|wsh|hta|scr|pif)$'
     $runRx = '(?i)^(wscript|cscript|cmd|mshta|rundll32|powershell|regsvr32)(\.exe)?$'
     $named = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $lnks = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $sh = $null; try { $sh = New-Object -ComObject WScript.Shell } catch {}
     foreach ($it in $items) {
-        if ($it.PSIsContainer -or $it.Extension -ne '.lnk' -or -not $sh) { continue }
+        if ($it.IsDir -or -not $it.Name.EndsWith('.lnk', 'OrdinalIgnoreCase') -or -not $sh) { continue }
         $t = ''; $a = ''
-        try { $l = $sh.CreateShortcut($it.FullName); $t = [string]$l.TargetPath; $a = [string]$l.Arguments } catch {}
+        try { $l = $sh.CreateShortcut($root + $it.Name); $t = [string]$l.TargetPath; $a = [string]$l.Arguments } catch {}
         $leaf = ''; try { $leaf = [IO.Path]::GetFileName($t) } catch {}
         if ($leaf -match $runRx -or ($t -match $scriptRx) -or ($a -match '(?i)\.(vbs|vbe|js|jse|wsf|hta)\b')) {
             $why = 'ярлык запускает ' + $leaf + ' ' + $a; if ($why.Length -gt 110) { $why = $why.Substring(0, 110) + '...' }
-            [void]$res.Add([pscustomobject]@{ Path = $it.FullName; Kind = 'virus'; Why = $why.Trim(); Blank = $false })
+            [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'virus'; Why = $why.Trim(); Blank = $false })
+            [void]$lnks.Add($it.Name)
             foreach ($m in [regex]::Matches($t + ' ' + $a, '(?i)[^\s"''&|<>\\/]+\.(vbs|vbe|js|jse|wsf|hta|exe|cmd|bat)\b')) { [void]$named.Add($m.Value) }
         }
     }
     $virus = ($res.Count -gt 0)
     foreach ($it in $items) {
-        if ($it.Name -match $skip -or ($it.Extension -eq '.lnk' -and @($res | Where-Object { $_.Path -eq $it.FullName }).Count)) { continue }
-        $at = [int]$it.Attributes
-        $hid = (($at -band 2) -ne 0); $sysA = (($at -band 4) -ne 0)
-        if (-not $it.PSIsContainer) {
-            if ($it.Name -ieq 'autorun.inf' -and ($virus -or $hid -or $sysA)) { [void]$res.Add([pscustomobject]@{ Path = $it.FullName; Kind = 'virus'; Why = 'файл автозапуска, его оставляет вирус'; Blank = $false }); continue }
-            if (($it.Name -match $scriptRx -or $it.Extension -ieq '.exe') -and ($hid -or $sysA -or $named.Contains($it.Name))) {
-                [void]$res.Add([pscustomobject]@{ Path = $it.FullName; Kind = 'virus'; Why = 'спрятанный скрипт или программа в корне флешки'; Blank = $false }); continue
+        if ($it.Name -match $skip -or $lnks.Contains($it.Name)) { continue }
+        $hid = (($it.Attr -band 2) -ne 0); $sysA = (($it.Attr -band 4) -ne 0)
+        $ext = ''; $di = $it.Name.LastIndexOf('.'); if ($di -ge 0) { $ext = $it.Name.Substring($di) }
+        if (-not $it.IsDir) {
+            if ($it.Name -ieq 'autorun.inf' -and ($virus -or $hid -or $sysA)) { [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'virus'; Why = 'файл автозапуска, его оставляет вирус'; Blank = $false }); continue }
+            if (($it.Name -match $scriptRx -or $ext -ieq '.exe') -and ($hid -or $sysA -or $named.Contains($it.Name))) {
+                [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'virus'; Why = 'спрятанный скрипт или программа в корне флешки'; Blank = $false }); continue
             }
         }
         if (($hid -and $sysA) -or ($hid -and $virus)) {
-            $blank = ($it.PSIsContainer -and ($it.Name.Trim([char[]]@([char]0x20, [char]0xA0, [char]0x2002, [char]0x2003, [char]0x3000, [char]0x200B, [char]0xFEFF, [char]0x5F)).Length -eq 0))
-            [void]$res.Add([pscustomobject]@{ Path = $it.FullName; Kind = 'hidden'; Why = 'спрятано атрибутами «скрытый» и «системный»'; Blank = $blank })
+            $blank = ($it.IsDir -and ($it.Name.Trim([char[]]@([char]0x20, [char]0xA0, [char]0x2002, [char]0x2003, [char]0x3000, [char]0x200B, [char]0xFEFF, [char]0x5F)).Length -eq 0))
+            [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'hidden'; Why = 'спрятано атрибутами «скрытый» и «системный»'; Blank = $blank; Attr = $it.Attr })
         }
     }
     return $res
@@ -857,32 +895,32 @@ function Get-SnUsbJunk([string]$root) {
 function Invoke-SnUsbClean([string]$root, [string]$qDir, $undo) {
     if (-not $root.EndsWith('\')) { $root += '\' }
     $junk = @(Get-SnUsbJunk $root)
+    $q = { param([string]$s) "'" + $s.Replace("'", "''") + "'" }
     $moved = 0; $shown = 0
     foreach ($j in @($junk | Where-Object { $_.Kind -eq 'virus' })) {
         try {
             [void](New-Item -ItemType Directory -Force -Path $qDir -ErrorAction Stop)
-            $dst = Join-Path $qDir ([IO.Path]::GetFileName($j.Path) + '.virus')
-            $n = 1; while (Test-Path -LiteralPath $dst) { $n++; $dst = Join-Path $qDir ([IO.Path]::GetFileName($j.Path) + '.' + $n + '.virus') }
-            try { [IO.File]::SetAttributes($j.Path, [IO.FileAttributes]::Normal) } catch {}
-            Move-Item -LiteralPath $j.Path -Destination $dst -Force -ErrorAction Stop
+            $dst = Join-Path $qDir ($j.Name.Trim() + '.virus')
+            $n = 1; while ([SnFs.Fs]::Exists($dst)) { $n++; $dst = Join-Path $qDir ($j.Name.Trim() + '.' + $n + '.virus') }
+            try { [SnFs.Fs]::SetAttr($j.Path, 0x80) } catch {}
+            [SnFs.Fs]::Move($j.Path, $dst)
             $moved++
-            Mark 'ok' ('В карантин: ' + [IO.Path]::GetFileName($j.Path) + ' (' + $j.Why + ')')
-            $undo.Add("Move-Item -LiteralPath '" + $dst.Replace("'", "''") + "' -Destination '" + $j.Path.Replace("'", "''") + "' -Force")
+            Mark 'ok' ('В карантин: ' + $j.Name + ' (' + $j.Why + ')')
+            $undo.Add('Initialize-SnFs; [SnFs.Fs]::Move(' + (& $q $dst) + ', ' + (& $q $j.Path) + ')')
         } catch { Mark 'bad' ('Не удалось убрать ' + $j.Path + ': ' + $_.Exception.Message) }
     }
     foreach ($j in @($junk | Where-Object { $_.Kind -eq 'hidden' })) {
         try {
-            $it = Get-Item -LiteralPath $j.Path -Force -ErrorAction Stop
-            $it.Attributes = [IO.FileAttributes]([int]$it.Attributes -band (-bnot 6))
+            $na = [uint32]([int64]$j.Attr -band (-bnot [int64]6)); if ($na -eq 0) { $na = 0x80 }
+            [SnFs.Fs]::SetAttr($j.Path, $na)
             $shown++
-            $nm = $it.Name
             if ($j.Blank) {
                 $new = 'Восстановленные файлы'; $k = 1
-                while (Test-Path -LiteralPath (Join-Path $root $new)) { $k++; $new = 'Восстановленные файлы ' + $k }
-                Rename-Item -LiteralPath $j.Path -NewName $new -ErrorAction Stop
-                $undo.Add("Rename-Item -LiteralPath '" + (Join-Path $root $new).Replace("'", "''") + "' -NewName '" + $nm.Replace("'", "''") + "'")
+                while ([SnFs.Fs]::Exists($root + $new)) { $k++; $new = 'Восстановленные файлы ' + $k }
+                [SnFs.Fs]::Move($j.Path, $root + $new)
+                $undo.Add('Initialize-SnFs; [SnFs.Fs]::Move(' + (& $q ($root + $new)) + ', ' + (& $q $j.Path) + ')')
                 Mark 'ok' ('Папка без имени, куда вирус спрятал файлы, снова видна и называется «' + $new + '».')
-            } else { Mark 'ok' ('Снова видно: ' + $nm) }
+            } else { Mark 'ok' ('Снова видно: ' + $j.Name) }
         } catch { Mark 'bad' ('Не удалось показать ' + $j.Path + ': ' + $_.Exception.Message) }
     }
     return @{ Found = $junk.Count; Moved = $moved; Shown = $shown }
@@ -1074,14 +1112,15 @@ function Test-Features319 {
         Emit ('ST|флешки: найдено ' + @(Get-SnUsbRoots).Count + ', winfr: ' + $(if (Get-WinFrExe) { 'есть' } else { 'нет' }))
         foreach ($c in @(@('отчёт', '*отчёт*'), @('.docx', '*.docx'), @('*.pdf', '*.pdf'), @('\Users\a\', '\Users\a\'), @('  ', ''))) { if ((Get-WinFrFilter $c[0]) -ne $c[1]) { Emit ('STBAD|winfr: фильтр для «' + $c[0] + '» = ' + (Get-WinFrFilter $c[0])) } }
     } catch { Emit ('STBAD|флешки: ' + $_.Exception.Message) }
-    # Вирус-ярлыки: настоящая «флешка» в папке, чистка и проверка результата.
+    # Вирус-ярлыки: настоящая «флешка» в папке, папка с именем из неразрывного пробела, чистка, отмена.
     $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\usb_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $blank = $tmp + '\' + [string][char]0xA0
     try {
-        [void](New-Item -ItemType Directory -Force -Path $tmp)
-        $blank = Join-Path $tmp ([string][char]0xA0)
-        [void](New-Item -ItemType Directory -Force -Path $blank)
-        [IO.File]::WriteAllText((Join-Path $blank 'doc.txt'), 'x')
-        (Get-Item -LiteralPath $blank -Force).Attributes = 'Directory, Hidden, System'
+        Initialize-SnFs
+        [void](New-Item -ItemType Directory -Force -Path (Join-Path $tmp 'docs'))
+        [IO.File]::WriteAllText((Join-Path $tmp 'docs\doc.txt'), 'x')
+        [SnFs.Fs]::Move((Join-Path $tmp 'docs'), $blank)
+        [SnFs.Fs]::SetAttr($blank, 0x16)
         [IO.File]::WriteAllText((Join-Path $tmp 'ok.txt'), 'x')
         $vbs = Join-Path $tmp 'x.vbs'; [IO.File]::WriteAllText($vbs, "' test"); [IO.File]::SetAttributes($vbs, 'Hidden')
         [IO.File]::WriteAllText((Join-Path $tmp 'autorun.inf'), "[autorun]`r`nopen=wscript x.vbs")
@@ -1100,12 +1139,14 @@ function Test-Features319 {
         elseif (([int](Get-Item -LiteralPath $okDir -Force).Attributes -band 6) -ne 0) { $bad += 'папка осталась скрытой' }
         if (@(Get-ChildItem -LiteralPath $q -Force -ErrorAction SilentlyContinue).Count -ne 3) { $bad += 'в карантине не 3 файла' }
         if ($u.Count -lt 4) { $bad += ('кодов отмены ' + $u.Count) }
-        # Отмена возвращает всё как было.
         foreach ($x in $u) { & ([scriptblock]::Create($x)) }
-        if (-not (Test-Path -LiteralPath (Join-Path $tmp 'x.vbs')) -or -not (Test-Path -LiteralPath $blank)) { $bad += 'отмена не вернула файлы' }
+        if (-not (Test-Path -LiteralPath (Join-Path $tmp 'x.vbs')) -or -not [SnFs.Fs]::Exists($blank)) { $bad += 'отмена не вернула файлы' }
         if ($bad.Count) { Emit ('STBAD|вирус-ярлыки: ' + ($bad -join '; ')) } else { Emit ('ST|вирус-ярлыки: найдено ' + $found + ', в карантин ' + $res.Moved + ', показано ' + $res.Shown + ', отмена ok') }
     } catch { Emit ('STBAD|вирус-ярлыки: ' + $_.Exception.Message) }
-    finally { try { Get-ChildItem -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Attributes = 'Normal' } catch {} }; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue } catch {} }
+    finally {
+        try { if ([SnFs.Fs]::Exists($blank)) { [SnFs.Fs]::SetAttr($blank, 0x10); [SnFs.Fs]::Move($blank, (Join-Path $tmp 'blank_del')) } } catch {}
+        try { Get-ChildItem -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Attributes = 'Normal' } catch {} }; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+    }
 }
 
 function Invoke-NetDiag {
