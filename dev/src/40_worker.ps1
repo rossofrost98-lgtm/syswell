@@ -591,6 +591,564 @@ function Invoke-NetAdapterEnable {
     if ($global:Worst -ge 2) { Verdict 'bad' 'Не все адаптеры удалось включить: запустите Supernova от имени администратора.' } else { Verdict 'ok' 'Сетевой адаптер включён. Через несколько секунд должно появиться подключение.' }
 }
 
+# ------------------------------------------------------------------------------------
+#  Звук, микрофон и камера (мастер «Нет звука, микрофона или камеры»)
+# ------------------------------------------------------------------------------------
+# Громкость и «выключенный звук» устройства по умолчанию: Core Audio через маленький C#.
+function Initialize-SnAudio {
+    if ('SnAudio.Vol' -as [type]) { return }
+    $cs = 'using System; using System.Runtime.InteropServices;
+namespace SnAudio {
+  [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioEndpointVolume {
+    int f(); int g(); int h(); int i();
+    int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
+    int j();
+    int GetMasterVolumeLevelScalar(out float pfLevel);
+    int k(); int l(); int m(); int n();
+    int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
+    int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+  }
+  [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDevice { int Activate(ref Guid id, int clsCtx, int activationParams, out IAudioEndpointVolume aev); }
+  [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDeviceEnumerator { int f(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); }
+  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+  public static class Vol {
+    static IAudioEndpointVolume Get(int flow) {
+      IMMDeviceEnumerator en = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator;
+      IMMDevice dev = null;
+      Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(flow, 1, out dev));
+      IAudioEndpointVolume v = null;
+      Guid iid = typeof(IAudioEndpointVolume).GUID;
+      Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23, 0, out v));
+      return v;
+    }
+    public static bool Has(int flow) { try { Get(flow); return true; } catch { return false; } }
+    public static float Level(int flow) { float v; Marshal.ThrowExceptionForHR(Get(flow).GetMasterVolumeLevelScalar(out v)); return v; }
+    public static bool Muted(int flow) { bool m; Marshal.ThrowExceptionForHR(Get(flow).GetMute(out m)); return m; }
+    public static void SetLevel(int flow, float v) { Marshal.ThrowExceptionForHR(Get(flow).SetMasterVolumeLevelScalar(v, Guid.Empty)); }
+    public static void SetMute(int flow, bool m) { Marshal.ThrowExceptionForHR(Get(flow).SetMute(m, Guid.Empty)); }
+  }
+}'
+    Add-Type -TypeDefinition $cs -Language CSharp -ErrorAction Stop
+}
+# Для кнопки «Отменить»: вернуть выключенный звук или прежнюю громкость.
+function Set-SnAudio([int]$flow, [string]$what, [double]$level = 0) {
+    Initialize-SnAudio
+    if ($what -eq 'mute') { [SnAudio.Vol]::SetMute($flow, $true) } else { [SnAudio.Vol]::SetLevel($flow, [float]$level) }
+}
+# Устройства звука из реестра Windows: имя, вывод (Render) или запись (Capture), состояние:
+# 1 работает, 2 отключено в окне «Звук», 4 нет в системе, 8 не подключено (пустое гнездо).
+function Get-SnAudioEndpoints {
+    $res = New-Object System.Collections.ArrayList
+    foreach ($kind in 'Render', 'Capture') {
+        $base = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\' + $kind
+        foreach ($k in @(Get-ChildItem -LiteralPath $base -ErrorAction SilentlyContinue)) {
+            $st = 0
+            try { $st = [int](Get-ItemProperty -LiteralPath $k.PSPath -Name DeviceState -ErrorAction Stop).DeviceState } catch { continue }
+            $nm = ''; $ifn = ''
+            try {
+                $p = Get-ItemProperty -LiteralPath (Join-Path $k.PSPath 'Properties') -ErrorAction Stop
+                $nm = [string]$p.'{a45c254e-df1c-4efd-8020-67d146a850e0},2'; $ifn = [string]$p.'{b3f8fa53-0004-438e-9003-51a46e139bfc},6'
+            } catch {}
+            $full = $nm; if ($ifn) { $full = $nm + ' (' + $ifn + ')' }
+            if (-not $full.Trim()) { $full = $k.PSChildName }
+            [void]$res.Add([pscustomobject]@{ Kind = $kind; Name = $full.Trim(); State = ($st -band 0xF) })
+        }
+    }
+    return $res
+}
+# Устройство с ошибкой: отключённое включаем (с отменой), остальные перезапускаем и объясняем, что не так.
+function Repair-SnPnpDevice($d, $undo) {
+    $nm = [string]$d.FriendlyName; if (-not $nm) { $nm = [string]$d.InstanceId }
+    if ([string]$d.Status -eq 'OK') { Mark 'ok' ($nm + ': работает.'); return }
+    $code = 0
+    try { $code = [int](Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName 'DEVPKEY_Device_ProblemCode' -ErrorAction Stop).Data } catch {}
+    if ($code -eq 22) {
+        try {
+            Enable-PnpDevice -InstanceId $d.InstanceId -Confirm:$false -ErrorAction Stop
+            Mark 'ok' ($nm + ': было отключено в Windows, включено.')
+            $undo.Add("Disable-PnpDevice -InstanceId '" + ([string]$d.InstanceId).Replace("'", "''") + "' -Confirm:`$false")
+        } catch { Mark 'bad' ($nm + ': отключено, включить не удалось: ' + $_.Exception.Message) }
+        return
+    }
+    $why = switch ($code) {
+        28 { 'не установлен драйвер' }
+        43 { 'устройство сообщило о сбое (код 43)' }
+        10 { 'не запускается (код 10)' }
+        default { 'ошибка драйвера (код ' + $code + ')' }
+    }
+    $r = ''
+    try { $null = & pnputil.exe /restart-device ([string]$d.InstanceId) 2>&1; if ($LASTEXITCODE -eq 0) { $r = ' Устройство перезапущено.' } } catch {}
+    $tip = ' Если не заработает, поставьте драйвер с сайта производителя ноутбука или материнской платы.'
+    if ([string]$d.Class -match '^(USB|DiskDrive|WPD|Volume)$') { $tip = ' Вставьте устройство в другой разъём (лучше сзади ПК), без удлинителя и USB-хаба.' }
+    Mark 'warn' ($nm + ': ' + $why + '.' + $r + $tip)
+}
+
+function Invoke-AudioFix {
+    $global:Worst = 0
+    $undo = New-Object System.Collections.Generic.List[string]
+    Emit 'Службы звука Windows:'
+    foreach ($sn in 'AudioEndpointBuilder', 'Audiosrv') {
+        $svc = $null; try { $svc = Get-CimInstance Win32_Service -Filter ("Name='" + $sn + "'") -ErrorAction Stop } catch {}
+        if (-not $svc) { Mark 'bad' ('Нет службы ' + $sn + ': без неё звук в Windows не работает. Поможет «Полное восстановление системных файлов (DISM + SFC)».'); continue }
+        if ([string]$svc.StartMode -eq 'Disabled') {
+            try { Set-Service -Name $sn -StartupType Automatic -ErrorAction Stop; Mark 'ok' ('Служба ' + $sn + ' была отключена, включена снова.'); $undo.Add("Set-Service -Name '" + $sn + "' -StartupType Disabled") }
+            catch { Mark 'bad' ('Не удалось включить службу ' + $sn + ': ' + $_.Exception.Message) }
+        }
+    }
+    try { Restart-Service -Name 'Audiosrv' -Force -ErrorAction Stop; Mark 'ok' 'Служба «Windows Audio» перезапущена.' }
+    catch { Mark 'bad' ('Служба «Windows Audio» не запускается: ' + $_.Exception.Message) }
+
+    Emit 'Звуковые карты:'
+    $media = @(Get-PnpDevice -Class 'MEDIA' -PresentOnly -ErrorAction SilentlyContinue)
+    if (-not $media.Count) { Mark 'bad' 'Windows не видит звуковую карту. Скорее всего, нет драйвера звука: откройте «Найти устройства с ошибками драйверов» или поставьте драйвер с сайта производителя.' }
+    foreach ($d in $media) { Repair-SnPnpDevice $d $undo }
+
+    Emit 'Устройства в окне «Звук»:'
+    $open = $false
+    $eps = @(Get-SnAudioEndpoints)
+    $outAct = @($eps | Where-Object { $_.Kind -eq 'Render' -and $_.State -eq 1 })
+    $micAct = @($eps | Where-Object { $_.Kind -eq 'Capture' -and $_.State -eq 1 })
+    if ($outAct.Count) { Mark 'info' ('Вывод звука: ' + (($outAct | ForEach-Object { $_.Name }) -join '; ')) }
+    if ($micAct.Count) { Mark 'info' ('Микрофоны: ' + (($micAct | ForEach-Object { $_.Name }) -join '; ')) }
+    if ($outAct.Count -gt 1) { Mark 'info' 'Устройств вывода несколько. Если звук идёт не туда (например, в монитор или проектор по HDMI), выберите нужное в окне «Звук»: оно откроется в конце.'; $open = $true }
+    foreach ($e in @($eps | Where-Object { $_.State -eq 2 })) {
+        $w = $(if ($e.Kind -eq 'Render') { 'Устройство вывода' } else { 'Микрофон' })
+        Mark 'warn' ($w + ' «' + $e.Name + '» отключено. В окне «Звук» нажмите на него правой кнопкой и выберите «Включить».'); $open = $true
+    }
+    if (-not $outAct.Count) {
+        $unp = @($eps | Where-Object { $_.Kind -eq 'Render' -and $_.State -eq 8 })
+        if ($unp.Count) { Mark 'bad' ('Колонки или наушники не подключены: ' + (($unp | ForEach-Object { $_.Name }) -join '; ') + '. Вставьте штекер до конца в нужное гнездо (обычно зелёное) или включите колонки.') }
+        else { Mark 'bad' 'Нет ни одного работающего устройства вывода звука.' }
+    }
+    if (-not $micAct.Count) { Mark 'warn' 'Нет ни одного работающего микрофона. У настольного ПК микрофон нужно подключить в розовое гнездо или по USB. У ноутбука проверьте кнопку отключения микрофона на клавиатуре.' }
+
+    Emit 'Громкость:'
+    $com = $true
+    try { Initialize-SnAudio } catch { $com = $false; Mark 'info' ('Громкость проверить не удалось: ' + $_.Exception.Message) }
+    if ($com) {
+        foreach ($fl in @(@(0, 'Звук', 0.5, 0.05), @(1, 'Микрофон', 0.7, 0.1))) {
+            $flow = [int]$fl[0]; $nm = [string]$fl[1]
+            if (-not [SnAudio.Vol]::Has($flow)) { continue }
+            try {
+                $mu = [SnAudio.Vol]::Muted($flow); $lv = [double][SnAudio.Vol]::Level($flow)
+                if ($mu) { [SnAudio.Vol]::SetMute($flow, $false); Mark 'ok' ($nm + ' был выключен (значок с крестиком), включил.'); $undo.Add('Set-SnAudio ' + $flow + ' mute') }
+                if ($lv -lt [double]$fl[3]) {
+                    [SnAudio.Vol]::SetLevel($flow, [float]$fl[2])
+                    Mark 'ok' ($nm + ': громкость была ' + [int]($lv * 100) + ' %, поставил ' + [int]([double]$fl[2] * 100) + ' %.')
+                    $undo.Add('Set-SnAudio ' + $flow + ' level ' + $lv.ToString([Globalization.CultureInfo]::InvariantCulture))
+                }
+                if (-not $mu -and $lv -ge [double]$fl[3]) { Mark 'ok' ($nm + ' включён, громкость ' + [int]($lv * 100) + ' %.') }
+            } catch { Mark 'info' ($nm + ': громкость прочитать не удалось: ' + $_.Exception.Message) }
+        }
+    }
+    if ($undo.Count) { Undo ($undo -join "`n") }
+    if ($open) { try { Start-Process 'control.exe' 'mmsys.cpl' } catch {} }
+    Finish-Diag 'Звук проверен: службы перезапущены, устройства работают, звук включён. Проверьте: включите любое видео.' 'Звук: часть проблем исправлена, остальное смотрите в журнале (оранжевые строки).' 'Звук: есть проблемы, которые нужно исправить вручную. Смотрите красные строки в журнале.'
+}
+
+# Кто сейчас держит камеру или микрофон (Windows отмечает начало использования без конца).
+function Get-SnCapInUse([string]$cap) {
+    $cs = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\' + $cap
+    $res = New-Object System.Collections.Generic.List[string]
+    foreach ($k in @(Get-ChildItem -LiteralPath ($cs + '\NonPackaged') -ErrorAction SilentlyContinue)) {
+        try {
+            $pp = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop
+            if ([int64]$pp.LastUsedTimeStart -gt 0 -and [int64]$pp.LastUsedTimeStop -eq 0) {
+                $exe = ([string]$k.PSChildName).Replace('#', '\')
+                $leaf = [IO.Path]::GetFileNameWithoutExtension($exe)
+                if ($leaf -and @(Get-Process -Name $leaf -ErrorAction SilentlyContinue).Count) { $res.Add([IO.Path]::GetFileName($exe)) }
+            }
+        } catch {}
+    }
+    return $res
+}
+function Invoke-CamMicFix {
+    $global:Worst = 0
+    $undo = New-Object System.Collections.Generic.List[string]
+    $cs = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\'
+    Emit 'Разрешения Windows («Конфиденциальность»):'
+    foreach ($cap in @(@('webcam', 'камере', 'LetAppsAccessCamera'), @('microphone', 'микрофону', 'LetAppsAccessMicrophone'))) {
+        $denied = 0
+        foreach ($pl in @(@('HKLM:\', 'для всех на этом компьютере', ''), @('HKCU:\', 'для приложений', ''), @('HKCU:\', 'для обычных программ (Zoom, Teams, браузеры)', '\NonPackaged'))) {
+            $p = $pl[0] + $cs + $cap[0] + $pl[2]
+            $v = $null; try { $v = [string](Get-ItemProperty -LiteralPath $p -Name Value -ErrorAction Stop).Value } catch {}
+            if ($v -ne 'Deny') { continue }
+            $denied++
+            try {
+                Set-ItemProperty -LiteralPath $p -Name Value -Value 'Allow' -ErrorAction Stop
+                Mark 'ok' ('Доступ к ' + $cap[1] + ' ' + $pl[1] + ' был запрещён, разрешил.')
+                $undo.Add("Set-ItemProperty -LiteralPath '" + $p + "' -Name Value -Value 'Deny'")
+            } catch { Mark 'bad' ('Не удалось разрешить доступ к ' + $cap[1] + ' ' + $pl[1] + ': ' + $_.Exception.Message) }
+        }
+        if ($denied -eq 0) { Mark 'ok' ('Доступ к ' + $cap[1] + ' разрешён.') }
+        $pol = $null; try { $pol = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' -Name $cap[2] -ErrorAction Stop).($cap[2]) } catch {}
+        if ($pol -eq 2) { Mark 'warn' ('Доступ к ' + $cap[1] + ' запрещён политикой администратора. В школе или офисе это могли сделать специально, поэтому Supernova это не меняет.') }
+        foreach ($who in @(Get-SnCapInUse $cap[0])) { Mark 'warn' ('Сейчас ' + $cap[1].Replace('камере', 'камеру').Replace('микрофону', 'микрофон') + ' занимает программа ' + $who + '. Пока она открыта, другие программы могут его не видеть: закройте её, если нужно.') }
+    }
+    $camPol = $null; try { $camPol = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Policies\Microsoft\Camera' -Name AllowCamera -ErrorAction Stop).AllowCamera } catch {}
+    if ($camPol -eq 0) { Mark 'warn' 'Камера выключена политикой администратора (AllowCamera = 0). Supernova это не меняет.' }
+
+    Emit 'Камера:'
+    $cams = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { [string]$_.Class -eq 'Camera' -or ([string]$_.Class -eq 'Image' -and [string]$_.Service -eq 'usbvideo') })
+    if (-not $cams.Count) { Mark 'warn' 'Windows не видит камеру. Проверьте шторку на камере и кнопку камеры на клавиатуре (часто F6, F8 или F10 со значком камеры). USB-камеру вставьте в другой разъём. Иногда камеру выключают в BIOS.' }
+    foreach ($d in $cams) { Repair-SnPnpDevice $d $undo }
+    if ($undo.Count) { Undo ($undo -join "`n") }
+    Finish-Diag 'Камера и микрофон: разрешения в порядке, устройства работают.' 'Камера и микрофон: есть замечания, смотрите оранжевые строки в журнале.' 'Камера и микрофон: есть проблемы, смотрите красные строки в журнале.'
+}
+
+# ------------------------------------------------------------------------------------
+#  Флешки: не открывается, не видна, вирус-ярлыки (мастер «Флешка не открывается»)
+# ------------------------------------------------------------------------------------
+function Get-SnUsbRoots {
+    $roots = New-Object System.Collections.Generic.List[string]
+    try { foreach ($d in @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2' -ErrorAction Stop)) { if ($d.DeviceID) { $roots.Add([string]$d.DeviceID + '\') } } } catch {}
+    try {
+        foreach ($p in @(Get-Disk -ErrorAction Stop | Where-Object { [string]$_.BusType -eq 'USB' } | Get-Partition -ErrorAction SilentlyContinue)) {
+            if ([string]$p.DriveLetter -match '^[A-Za-z]$') { $r = ([string]$p.DriveLetter).ToUpper() + ':\'; if (-not $roots.Contains($r)) { $roots.Add($r) } }
+        }
+    } catch {}
+    $sys = ($env:SystemDrive + '\').ToUpper()
+    return @($roots | Where-Object { $_.ToUpper() -ne $sys })
+}
+# Файловые операции в обход «нормализации» путей .NET: вирус прячет файлы в папку с именем из
+# неразрывного пробела, а .NET такие имена обрезает и «не находит» папку. Win32 с префиксом \\?\ находит.
+function Initialize-SnFs {
+    if ('SnFs.Fs' -as [type]) { return }
+    $cs = 'using System; using System.Collections.Generic; using System.ComponentModel; using System.Runtime.InteropServices;
+namespace SnFs {
+  public class Ent { public string Name; public uint Attr; public bool IsDir { get { return (Attr & 0x10) != 0; } } }
+  public static class Fs {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct FD { public uint a; public uint c1; public uint c2; public uint t1; public uint t2; public uint w1; public uint w2; public uint sh; public uint sl; public uint r0; public uint r1;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string n; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string alt; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileW(string p, out FD d);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool FindNextFileW(IntPtr h, out FD d);
+    [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetFileAttributesW(string p);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool SetFileAttributesW(string p, uint a);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileExW(string a, string b, uint f);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateDirectoryW(string p, IntPtr s);
+    public static string L(string p) { if (p.StartsWith(@"\\?\")) return p; if (p.StartsWith(@"\\")) return @"\\?\UNC\" + p.Substring(2); return @"\\?\" + p; }
+    public static Ent[] List(string dir) {
+      List<Ent> r = new List<Ent>(); FD d;
+      IntPtr h = FindFirstFileW(L(dir.TrimEnd(new char[] { (char)92 }) + @"\*"), out d);
+      if (h == new IntPtr(-1)) return r.ToArray();
+      try { do { if (d.n != "." && d.n != "..") r.Add(new Ent { Name = d.n, Attr = d.a }); } while (FindNextFileW(h, out d)); } finally { FindClose(h); }
+      return r.ToArray();
+    }
+    public static bool Exists(string p) { return GetFileAttributesW(L(p)) != 0xFFFFFFFF; }
+    public static uint Attr(string p) { uint a = GetFileAttributesW(L(p)); if (a == 0xFFFFFFFF) throw new Win32Exception(); return a; }
+    public static void SetAttr(string p, uint a) { if (!SetFileAttributesW(L(p), a)) throw new Win32Exception(); }
+    public static void Move(string a, string b) { if (!MoveFileExW(L(a), L(b), 2)) throw new Win32Exception(); }
+    public static void MkDir(string p) { if (!CreateDirectoryW(L(p), IntPtr.Zero)) throw new Win32Exception(); }
+  }
+}'
+    Add-Type -TypeDefinition $cs -Language CSharp -ErrorAction Stop
+}
+# Что на флешке похоже на вирус-ярлыки: ярлыки, которые запускают скрипт; скрытые скрипты и
+# программы в корне; autorun.inf; папки и файлы, спрятанные атрибутами «скрытый + системный».
+function Get-SnUsbJunk([string]$root) {
+    Initialize-SnFs
+    $res = New-Object System.Collections.ArrayList
+    if (-not $root.EndsWith('\')) { $root += '\' }
+    $items = @([SnFs.Fs]::List($root))
+    $skip = '^(System Volume Information|\$RECYCLE\.BIN|RECYCLER|desktop\.ini|thumbs\.db|\.Trashes|\.Spotlight-V100|\.fseventsd|\.DS_Store|\._.*)$'
+    $scriptRx = '(?i)\.(vbs|vbe|js|jse|wsf|wsh|hta|scr|pif)$'
+    $runRx = '(?i)^(wscript|cscript|cmd|mshta|rundll32|powershell|regsvr32)(\.exe)?$'
+    $named = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $lnks = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $sh = $null; try { $sh = New-Object -ComObject WScript.Shell } catch {}
+    foreach ($it in $items) {
+        if ($it.IsDir -or -not $it.Name.EndsWith('.lnk', 'OrdinalIgnoreCase') -or -not $sh) { continue }
+        $t = ''; $a = ''
+        try { $l = $sh.CreateShortcut($root + $it.Name); $t = [string]$l.TargetPath; $a = [string]$l.Arguments } catch {}
+        $leaf = ''; try { $leaf = [IO.Path]::GetFileName($t) } catch {}
+        if ($leaf -match $runRx -or ($t -match $scriptRx) -or ($a -match '(?i)\.(vbs|vbe|js|jse|wsf|hta)\b')) {
+            $why = 'ярлык запускает ' + $leaf + ' ' + $a; if ($why.Length -gt 110) { $why = $why.Substring(0, 110) + '...' }
+            [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'virus'; Why = $why.Trim(); Blank = $false })
+            [void]$lnks.Add($it.Name)
+            foreach ($m in [regex]::Matches($t + ' ' + $a, '(?i)[^\s"''&|<>\\/]+\.(vbs|vbe|js|jse|wsf|hta|exe|cmd|bat)\b')) { [void]$named.Add($m.Value) }
+        }
+    }
+    $virus = ($res.Count -gt 0)
+    foreach ($it in $items) {
+        if ($it.Name -match $skip -or $lnks.Contains($it.Name)) { continue }
+        $hid = (($it.Attr -band 2) -ne 0); $sysA = (($it.Attr -band 4) -ne 0)
+        $ext = ''; $di = $it.Name.LastIndexOf('.'); if ($di -ge 0) { $ext = $it.Name.Substring($di) }
+        if (-not $it.IsDir) {
+            if ($it.Name -ieq 'autorun.inf' -and ($virus -or $hid -or $sysA)) { [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'virus'; Why = 'файл автозапуска, его оставляет вирус'; Blank = $false }); continue }
+            if (($it.Name -match $scriptRx -or $ext -ieq '.exe') -and ($hid -or $sysA -or $named.Contains($it.Name))) {
+                [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'virus'; Why = 'спрятанный скрипт или программа в корне флешки'; Blank = $false }); continue
+            }
+        }
+        if (($hid -and $sysA) -or ($hid -and $virus)) {
+            $blank = ($it.IsDir -and ($it.Name.Trim([char[]]@([char]0x20, [char]0xA0, [char]0x2002, [char]0x2003, [char]0x3000, [char]0x200B, [char]0xFEFF, [char]0x5F)).Length -eq 0))
+            [void]$res.Add([pscustomobject]@{ Path = $root + $it.Name; Name = $it.Name; Kind = 'hidden'; Why = 'спрятано атрибутами «скрытый» и «системный»'; Blank = $blank; Attr = $it.Attr })
+        }
+    }
+    return $res
+}
+# Чистка одной флешки: вирусное - в карантин на ПК (с отменой), спрятанное - снова видно.
+function Invoke-SnUsbClean([string]$root, [string]$qDir, $undo) {
+    if (-not $root.EndsWith('\')) { $root += '\' }
+    $junk = @(Get-SnUsbJunk $root)
+    $q = { param([string]$s) "'" + $s.Replace("'", "''") + "'" }
+    $moved = 0; $shown = 0
+    foreach ($j in @($junk | Where-Object { $_.Kind -eq 'virus' })) {
+        try {
+            [void](New-Item -ItemType Directory -Force -Path $qDir -ErrorAction Stop)
+            $dst = Join-Path $qDir ($j.Name.Trim() + '.virus')
+            $n = 1; while ([SnFs.Fs]::Exists($dst)) { $n++; $dst = Join-Path $qDir ($j.Name.Trim() + '.' + $n + '.virus') }
+            try { [SnFs.Fs]::SetAttr($j.Path, 0x80) } catch {}
+            [SnFs.Fs]::Move($j.Path, $dst)
+            $moved++
+            Mark 'ok' ('В карантин: ' + $j.Name + ' (' + $j.Why + ')')
+            $undo.Add('Initialize-SnFs; [SnFs.Fs]::Move(' + (& $q $dst) + ', ' + (& $q $j.Path) + ')')
+        } catch { Mark 'bad' ('Не удалось убрать ' + $j.Path + ': ' + $_.Exception.Message) }
+    }
+    foreach ($j in @($junk | Where-Object { $_.Kind -eq 'hidden' })) {
+        try {
+            $na = [uint32]([int64]$j.Attr -band (-bnot [int64]6)); if ($na -eq 0) { $na = 0x80 }
+            [SnFs.Fs]::SetAttr($j.Path, $na)
+            $shown++
+            if ($j.Blank) {
+                $new = 'Восстановленные файлы'; $k = 1
+                while ([SnFs.Fs]::Exists($root + $new)) { $k++; $new = 'Восстановленные файлы ' + $k }
+                [SnFs.Fs]::Move($j.Path, $root + $new)
+                $undo.Add('Initialize-SnFs; [SnFs.Fs]::Move(' + (& $q ($root + $new)) + ', ' + (& $q $j.Path) + ')')
+                Mark 'ok' ('Папка без имени, куда вирус спрятал файлы, снова видна и называется «' + $new + '».')
+            } else { Mark 'ok' ('Снова видно: ' + $j.Name) }
+        } catch { Mark 'bad' ('Не удалось показать ' + $j.Path + ': ' + $_.Exception.Message) }
+    }
+    return @{ Found = $junk.Count; Moved = $moved; Shown = $shown }
+}
+# Вирус-ярлыки прописывают себя в автозапуск ПК (wscript + скрипт в AppData) и заражают каждую новую флешку.
+function Remove-SnUsbWormAutorun($undo, [string]$qDir) {
+    $rx = '(?i)\b(wscript|cscript)(\.exe)?["\s].*\.(vbs|vbe|js|jse|wsf)\b'
+    $where = '(?i)\\AppData\\|\\Temp\\|\\ProgramData\\|\\Users\\Public\\'
+    $n = 0
+    $qf = {
+        param($path)
+        if (-not $path -or -not (Test-Path -LiteralPath $path)) { return }
+        try {
+            [void](New-Item -ItemType Directory -Force -Path $qDir -ErrorAction Stop)
+            $dst = Join-Path $qDir ([IO.Path]::GetFileName($path) + '.virus')
+            Move-Item -LiteralPath $path -Destination $dst -Force -ErrorAction Stop
+            $undo.Add("Move-Item -LiteralPath '" + $dst.Replace("'", "''") + "' -Destination '" + $path.Replace("'", "''") + "' -Force")
+        } catch {}
+    }
+    foreach ($key in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run') {
+        $p = $null; try { $p = Get-ItemProperty -LiteralPath $key -ErrorAction Stop } catch { continue }
+        foreach ($pr in @($p.PSObject.Properties)) {
+            if (@('PSPath', 'PSParentPath', 'PSChildName', 'PSDrive', 'PSProvider') -contains $pr.Name) { continue }
+            $v = [string]$pr.Value
+            if ($v -notmatch $rx -or $v -notmatch $where) { continue }
+            try {
+                Remove-ItemProperty -LiteralPath $key -Name $pr.Name -ErrorAction Stop
+                $n++
+                Mark 'ok' ('Убран автозапуск скрипта: ' + $pr.Name + ' = ' + $v)
+                $undo.Add("Set-ItemProperty -LiteralPath '" + $key + "' -Name '" + $pr.Name.Replace("'", "''") + "' -Value '" + $v.Replace("'", "''") + "'")
+                $m = [regex]::Match($v, '(?i)[a-z]:\\[^"]+?\.(vbs|vbe|js|jse|wsf)\b')
+                if ($m.Success) { & $qf $m.Value }
+            } catch { Mark 'bad' ('Не удалось убрать автозапуск ' + $pr.Name + ': ' + $_.Exception.Message) }
+        }
+    }
+    foreach ($sf in @([Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('CommonStartup'))) {
+        if (-not $sf) { continue }
+        foreach ($f in @(Get-ChildItem -LiteralPath $sf -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '(?i)^\.(vbs|vbe|js|jse|wsf)$' })) {
+            & $qf $f.FullName; $n++; Mark 'ok' ('Убран скрипт из автозагрузки: ' + $f.Name)
+        }
+    }
+    if ($n -eq 0) { Mark 'ok' 'На компьютере нет автозапуска скриптов, как у вируса-ярлыков.' }
+}
+function Invoke-UsbFix {
+    $global:Worst = 0
+    $undo = New-Object System.Collections.Generic.List[string]
+    $stamp = (Get-Date).ToString('yyyy-MM-dd_HH-mm')
+    $qBase = Join-Path $env:SUPERNOVA_ROOT ('Supernova\Карантин флешек\' + $stamp)
+    Emit 'Запреты на флешки в Windows:'
+    $usbstor = $null; try { $usbstor = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR' -Name Start -ErrorAction Stop).Start } catch {}
+    $deny = $null; try { $deny = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices' -Name Deny_All -ErrorAction Stop).Deny_All } catch {}
+    if ($usbstor -eq 4 -or $deny -eq 1) { Mark 'warn' 'Флешки запрещены в настройках Windows. В школах и офисах так часто делают специально, поэтому Supernova это не меняет. Если запрет поставили не вы, обратитесь к администратору.' }
+    else { Mark 'ok' 'Флешки в Windows не запрещены.' }
+    $wp = $null; try { $wp = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\StorageDevicePolicies' -Name WriteProtect -ErrorAction Stop).WriteProtect } catch {}
+    if ($wp -eq 1) {
+        try { Set-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\StorageDevicePolicies' -Name WriteProtect -Value 0 -ErrorAction Stop; Mark 'ok' 'Был включён запрет записи на все флешки («Диск защищён от записи»), снял.'; $undo.Add("Set-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\StorageDevicePolicies' -Name WriteProtect -Value 1") }
+        catch { Mark 'bad' ('Не удалось снять запрет записи на флешки: ' + $_.Exception.Message) }
+    }
+
+    Emit 'USB-устройства и диски:'
+    foreach ($d in @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { [string]$_.Status -eq 'Error' -and @('USB', 'DiskDrive', 'WPD', 'Volume') -contains [string]$_.Class })) { Repair-SnPnpDevice $d $undo }
+    foreach ($dk in @(Get-Disk -ErrorAction SilentlyContinue | Where-Object { [string]$_.BusType -eq 'USB' })) {
+        $nm = [string]$dk.FriendlyName + ' (' + [math]::Round($dk.Size / 1GB, 1) + ' ГБ)'
+        if ($dk.IsOffline) {
+            try { Set-Disk -Number $dk.Number -IsOffline $false -ErrorAction Stop; Mark 'ok' ($nm + ': диск был отключён в Windows, подключил.'); $undo.Add('Set-Disk -Number ' + $dk.Number + ' -IsOffline $true') }
+            catch { Mark 'bad' ($nm + ': диск отключён, подключить не удалось: ' + $_.Exception.Message) }
+        }
+        if ($dk.IsReadOnly) {
+            try { Set-Disk -Number $dk.Number -IsReadOnly $false -ErrorAction Stop; Mark 'ok' ($nm + ': был «только для чтения», снял.'); $undo.Add('Set-Disk -Number ' + $dk.Number + ' -IsReadOnly $true') }
+            catch { Mark 'warn' ($nm + ': только для чтения. Если на флешке есть переключатель Lock, сдвиньте его. Если флешка сама стала «только для чтения», она изнашивается: скопируйте с неё файлы.') }
+        }
+        if ([string]$dk.PartitionStyle -eq 'RAW') { Mark 'warn' ($nm + ': на флешке нет разделов, Windows предложит её отформатировать. Форматируйте, только если на ней нет нужных файлов. Если файлы нужны, сначала откройте «Вернуть удалённый файл» и запустите глубокий поиск.'); continue }
+        foreach ($p in @(Get-Partition -DiskNumber $dk.Number -ErrorAction SilentlyContinue)) {
+            if ([string]$p.DriveLetter -match '^[A-Za-z]$') { continue }
+            if ($p.Size -lt 100MB -or $p.IsHidden -or [string]$p.Type -match 'Reserved|System|Recovery|Unknown') { continue }
+            try {
+                Add-PartitionAccessPath -DiskNumber $dk.Number -PartitionNumber $p.PartitionNumber -AssignDriveLetter -ErrorAction Stop
+                $p2 = Get-Partition -DiskNumber $dk.Number -PartitionNumber $p.PartitionNumber -ErrorAction Stop
+                if ([string]$p2.DriveLetter -match '^[A-Za-z]$') {
+                    Mark 'ok' ($nm + ': у раздела не было буквы, поэтому его не было видно в «Этот компьютер». Назначил ' + $p2.DriveLetter + ':.')
+                    $undo.Add('Remove-PartitionAccessPath -DiskNumber ' + $dk.Number + ' -PartitionNumber ' + $p.PartitionNumber + " -AccessPath '" + $p2.DriveLetter + ":\'")
+                }
+            } catch { Mark 'warn' ($nm + ': не удалось назначить букву разделу: ' + $_.Exception.Message) }
+        }
+    }
+
+    $roots = @(Get-SnUsbRoots)
+    if (-not $roots.Count) { Mark 'warn' 'Флешка не найдена. Вставьте её в другой разъём (лучше сзади ПК), без удлинителя и USB-хаба, и запустите мастер ещё раз.' }
+    foreach ($r in $roots) {
+        $L = $r.Substring(0, 2)
+        Emit ('Флешка ' + $L)
+        $vol = $null; try { $vol = Get-Volume -DriveLetter $r[0] -ErrorAction Stop } catch {}
+        $fs = ''; if ($vol) { $fs = [string]$vol.FileSystem }
+        if ($vol -and $vol.Size -gt 0 -and ($fs -eq 'RAW' -or $fs -eq '')) {
+            Mark 'bad' ($L + ' не читается: Windows не узнаёт файловую систему и просит отформатировать. НЕ форматируйте, если там нужные файлы. Сначала откройте «Вернуть удалённый файл», запустите глубокий поиск по ' + $L + ' и сохраните файлы на другой диск.')
+            continue
+        }
+        if (-not (Test-Path -LiteralPath $r)) { Mark 'info' ($L + ': нет носителя (пустой картридер).'); continue }
+        $lbl = ''; if ($vol -and $vol.FileSystemLabel) { $lbl = ' «' + $vol.FileSystemLabel + '»' }
+        $sz = ''; if ($vol -and $vol.Size) { $sz = ', ' + [math]::Round($vol.Size / 1GB, 1) + ' ГБ' }
+        Mark 'info' ($L + $lbl + ', ' + $fs + $sz)
+        Emit 'Проверяю файловую систему (закрою открытые с флешки файлы)...'
+        Run-Exe 'chkdsk.exe' @($L, '/f', '/x') 'oem'
+        $rc = $LASTEXITCODE
+        if ($rc -eq 0) { Mark 'ok' ($L + ': ошибок файловой системы нет.') }
+        elseif ($rc -eq 1 -or $rc -eq 2) { Mark 'ok' ($L + ': ошибки файловой системы найдены и исправлены.') }
+        else { Mark 'warn' ($L + ': проверка не закончилась (код ' + $rc + '). Закройте программы, которые открыли файлы с флешки, и запустите мастер ещё раз.') }
+        $c = Invoke-SnUsbClean $r ($qBase + '_' + $r[0]) $undo
+        if ($c.Found -eq 0) { Mark 'ok' ($L + ': вирус-ярлыков и спрятанных файлов нет.') }
+        $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+        $small = ($vol -and $vol.Size -gt 0 -and $vol.Size -lt 70GB)
+        if (($c.Moved -gt 0 -or $small) -and (Test-Path -LiteralPath $mp)) {
+            Emit ('Проверяю ' + $L + ' антивирусом Windows...')
+            Run-Exe $mp @('-Scan', '-ScanType', '3', '-File', $r) 'oem'
+            $mrc = $LASTEXITCODE
+            if ($mrc -eq 0) { Mark 'ok' ($L + ': антивирус угроз не нашёл.') }
+            elseif ($mrc -eq 2) { Mark 'warn' ($L + ': антивирус нашёл угрозы и обезвредил их. Подробности: Безопасность Windows > Журнал защиты.') }
+            else { Mark 'info' ($L + ': антивирус Windows не проверил флешку (код ' + $mrc + '), возможно, стоит другой антивирус.') }
+        }
+    }
+    Emit 'Следы вируса-ярлыков на этом компьютере:'
+    Remove-SnUsbWormAutorun $undo ($qBase + '_PC')
+    if ($undo.Count) { Undo ($undo -join "`n") }
+    Finish-Diag 'Флешка проверена: ошибок нет, всё видно, вирусов нет.' 'Флешка: исправлено, но есть замечания. Смотрите оранжевые строки в журнале.' 'Флешка: есть проблемы, смотрите красные строки в журнале.'
+}
+
+# ------------------------------------------------------------------------------------
+#  Глубокий поиск удалённых файлов: Windows File Recovery (бесплатная программа Microsoft)
+# ------------------------------------------------------------------------------------
+function Get-WinFrExe {
+    foreach ($c in @((Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winfr.exe'), (Join-Path $env:windir 'System32\winfr.exe'))) { if (Test-Path -LiteralPath $c) { return $c } }
+    $g = Get-Command winfr.exe -ErrorAction SilentlyContinue
+    if ($g) { return [string]$g.Source }
+    return ''
+}
+# Фильтр /n: «отчёт» -> *отчёт*, «.docx» -> *.docx, путь или маску оставляем как есть.
+function Get-WinFrFilter([string]$q) {
+    $q = $q.Trim().Trim('"')
+    if (-not $q) { return '' }
+    if ($q -match '[\*\?\\]') { return $q }
+    if ($q.StartsWith('.')) { return '*' + $q }
+    return '*' + $q + '*'
+}
+function Invoke-WinFrRecover([string]$src, [string]$dst, [string]$query, [bool]$deep = $false) {
+    $global:Worst = 0
+    $src = $src.Substring(0, 1).ToUpper() + ':'; $dst = $dst.Substring(0, 1).ToUpper() + ':'
+    if ($src -eq $dst) { Verdict 'bad' 'Восстанавливать нужно на другой диск или флешку, иначе найденные файлы затрут удалённые.'; return }
+    $filter = Get-WinFrFilter $query
+    if (-not $filter) { Verdict 'bad' 'Не указано, что искать: часть имени файла или расширение (например, .docx).'; return }
+    $wf = Get-WinFrExe
+    if (-not $wf) {
+        Emit 'Ставлю бесплатную программу Microsoft «Windows File Recovery» из Microsoft Store...'
+        $wg = Get-WingetExe
+        if ($wg) { Run-Exe $wg @('install', '--id', '9N26S50LN705', '--source', 'msstore', '--accept-package-agreements', '--accept-source-agreements', '--silent') 'utf8' }
+        $wf = Get-WinFrExe
+        if (-not $wf) {
+            try { Start-Process 'ms-windows-store://pdp/?ProductId=9N26S50LN705' } catch {}
+            Verdict 'bad' 'Не удалось поставить Windows File Recovery. Сейчас откроется Microsoft Store: нажмите «Получить», затем запустите глубокий поиск ещё раз.'; return
+        }
+    }
+    $fs = ''; try { $fs = [string](Get-Volume -DriveLetter $src[0] -ErrorAction Stop).FileSystem } catch {}
+    $mode = '/regular'; if ($deep -or $fs -ne 'NTFS') { $mode = '/extensive' }
+    Emit ('Ищу «' + $filter + '» на диске ' + $src + ' (' + $fs + ', режим ' + $mode.TrimStart('/') + '). Найденное сохраню на ' + $dst)
+    if ($mode -eq '/extensive') { Emit 'Тщательный поиск читает весь диск и может идти долго (на большом диске - часы). Можно не ждать: результат появится в папке Recovery на диске ' + $dst + '.' }
+    $before = @(Get-ChildItem -LiteralPath ($dst + '\') -Directory -Filter 'Recovery_*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    Run-Exe $wf @($src, $dst, $mode, '/n', $filter, '/a') 'oem'
+    $rec = @(Get-ChildItem -LiteralPath ($dst + '\') -Directory -Filter 'Recovery_*' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.FullName } | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+    $n = 0
+    if ($rec.Count) { $n = @(Get-ChildItem -LiteralPath $rec[0].FullName -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike 'RecoveryLog*' }).Count }
+    if ($n -gt 0) {
+        try { Start-Process explorer.exe $rec[0].FullName } catch {}
+        Verdict 'ok' ('Найдено и сохранено файлов: ' + $n + '. Они в папке ' + $rec[0].FullName + '. Откройте и проверьте: часть найденных файлов может быть повреждена.')
+    } elseif ($mode -eq '/regular') {
+        Verdict 'warn' 'Быстрый поиск ничего не нашёл. Запустите поиск ещё раз и выберите «Тщательно»: он дольше, но находит больше.'
+    } else {
+        Verdict 'warn' 'Файлы не найдены. Возможно, место на диске уже занято новыми данными. Чем меньше работать на диске после удаления, тем больше шансов.'
+    }
+}
+
+# Самопроверка новых мастеров 3.1.9 (на настоящем Windows, ничего в системе не меняет).
+function Test-Features319 {
+    try {
+        $eps = @(Get-SnAudioEndpoints)
+        $comp = 'ok'; try { Initialize-SnAudio; $null = [SnAudio.Vol]::Has(0) } catch { $comp = $_.Exception.Message; Emit ('STBAD|звук: C# громкости не собрался: ' + $comp) }
+        $use = @(Get-SnCapInUse 'webcam').Count + @(Get-SnCapInUse 'microphone').Count
+        Emit ('ST|звук: устройств ' + $eps.Count + ', громкость: ' + $comp + ', камера/микрофон заняты: ' + $use)
+    } catch { Emit ('STBAD|звук и камера: ' + $_.Exception.Message) }
+    try {
+        Emit ('ST|флешки: найдено ' + @(Get-SnUsbRoots).Count + ', winfr: ' + $(if (Get-WinFrExe) { 'есть' } else { 'нет' }))
+        foreach ($c in @(@('отчёт', '*отчёт*'), @('.docx', '*.docx'), @('*.pdf', '*.pdf'), @('\Users\a\', '\Users\a\'), @('  ', ''))) { if ((Get-WinFrFilter $c[0]) -ne $c[1]) { Emit ('STBAD|winfr: фильтр для «' + $c[0] + '» = ' + (Get-WinFrFilter $c[0])) } }
+    } catch { Emit ('STBAD|флешки: ' + $_.Exception.Message) }
+    # Вирус-ярлыки: настоящая «флешка» в папке, папка с именем из неразрывного пробела, чистка, отмена.
+    $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\usb_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $blank = $tmp + '\' + [string][char]0xA0
+    try {
+        Initialize-SnFs
+        [void](New-Item -ItemType Directory -Force -Path (Join-Path $tmp 'docs'))
+        [IO.File]::WriteAllText((Join-Path $tmp 'docs\doc.txt'), 'x')
+        [SnFs.Fs]::Move((Join-Path $tmp 'docs'), $blank)
+        [SnFs.Fs]::SetAttr($blank, 0x16)
+        [IO.File]::WriteAllText((Join-Path $tmp 'ok.txt'), 'x')
+        $vbs = Join-Path $tmp 'x.vbs'; [IO.File]::WriteAllText($vbs, "' test"); [IO.File]::SetAttributes($vbs, 'Hidden')
+        [IO.File]::WriteAllText((Join-Path $tmp 'autorun.inf'), "[autorun]`r`nopen=wscript x.vbs")
+        $sh = New-Object -ComObject WScript.Shell
+        $l = $sh.CreateShortcut((Join-Path $tmp 'Docs.lnk')); $l.TargetPath = (Join-Path $env:windir 'System32\wscript.exe'); $l.Arguments = 'x.vbs'; $l.Save()
+        $u = New-Object System.Collections.Generic.List[string]
+        $q = Join-Path $tmp '_q'
+        $found = @(Get-SnUsbJunk $tmp).Count
+        $res = Invoke-SnUsbClean $tmp $q $u
+        $okDir = Join-Path $tmp 'Восстановленные файлы'
+        $bad = @()
+        if ($found -ne 4) { $bad += ('найдено ' + $found + ' вместо 4') }
+        if (-not (Test-Path -LiteralPath (Join-Path $tmp 'ok.txt'))) { $bad += 'тронут обычный файл' }
+        foreach ($f in 'Docs.lnk', 'x.vbs', 'autorun.inf') { if (Test-Path -LiteralPath (Join-Path $tmp $f)) { $bad += ('не убран ' + $f) } }
+        if (-not (Test-Path -LiteralPath (Join-Path $okDir 'doc.txt'))) { $bad += 'спрятанная папка не возвращена' }
+        elseif (([int](Get-Item -LiteralPath $okDir -Force).Attributes -band 6) -ne 0) { $bad += 'папка осталась скрытой' }
+        if (@(Get-ChildItem -LiteralPath $q -Force -ErrorAction SilentlyContinue).Count -ne 3) { $bad += 'в карантине не 3 файла' }
+        if ($u.Count -lt 4) { $bad += ('кодов отмены ' + $u.Count) }
+        foreach ($x in $u) { & ([scriptblock]::Create($x)) }
+        if (-not (Test-Path -LiteralPath (Join-Path $tmp 'x.vbs')) -or -not [SnFs.Fs]::Exists($blank)) { $bad += 'отмена не вернула файлы' }
+        if ($bad.Count) { Emit ('STBAD|вирус-ярлыки: ' + ($bad -join '; ')) } else { Emit ('ST|вирус-ярлыки: найдено ' + $found + ', в карантин ' + $res.Moved + ', показано ' + $res.Shown + ', отмена ok') }
+    } catch { Emit ('STBAD|вирус-ярлыки: ' + $_.Exception.Message) }
+    finally {
+        try { if ([SnFs.Fs]::Exists($blank)) { [SnFs.Fs]::SetAttr($blank, 0x10); [SnFs.Fs]::Move($blank, (Join-Path $tmp 'blank_del')) } } catch {}
+        try { Get-ChildItem -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Attributes = 'Normal' } catch {} }; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+    }
+}
+
 function Invoke-NetDiag {
     $global:Worst = 0
     Emit 'Проверка интернета и DNS (по шагам):'
@@ -3627,6 +4185,7 @@ function Test-NewFeatures {
     try { $pr = @(Get-InstalledPrograms); Emit ('ST|программ найдено: ' + $pr.Count); if ($pr.Count -lt 3) { Emit 'STBAD|список программ пуст' } } catch { Emit ('STBAD|программы: ' + $_.Exception.Message) }
     try { $f = Get-MoveFolders; foreach ($k in 'desktop', 'documents') { if (-not (Test-Path -LiteralPath $f[$k][1])) { Emit ('STBAD|переезд: нет папки ' + $f[$k][1]) } } } catch { Emit ('STBAD|папки: ' + $_.Exception.Message) }
     Test-Features22
+    Test-Features319
     # Не в %TEMP%: очистка временных файлов (своя или чужая), запущенная в это же время, удалила бы папку теста.
     $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {

@@ -25,7 +25,7 @@
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable for USB drives: settings and data stay in the Supernova_Data folder next to the program, nothing is left on the PC. |
 | [**Supernova_Recovery.zip**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip) | **Boot from USB when Windows won’t start.** Supernova Recovery bootable stick: a window with a “Repair automatically” button, boot, disk and system-file repair, file rescue. How to build it is below. |
-| [Previous version 3.1.7](release/3.1.7/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.7/setup_supernova.exe). |
+| [Previous version 3.1.8](release/3.1.8/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/setup_supernova.exe). |
 
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
@@ -41,6 +41,12 @@ When Windows won’t start, the broken PC boots from the Supernova Recovery stic
 4. Boot the broken PC from the stick (F12, F11, F8 or Esc at power-on).
 
 More: “КАК ПОЛЬЗОВАТЬСЯ.txt” in the archive (Russian) and [on the website](https://rossofrost98-lgtm.github.io/syswell/en/#recovery).
+
+## What's new in 3.1.9
+
+- «No sound, microphone or camera» wizard: restarts sound services, unmutes and turns on disabled devices, raises a too-low volume, allows camera and microphone access. Tells you if sound goes to a monitor over HDMI or speakers are not plugged in.
+- «USB stick does not open» wizard: finds a stick that is not visible, fixes errors, moves the shortcut virus to quarantine and brings back files it hid. Formats nothing.
+- «Recover a deleted file» (Wizards, Backups): Recycle Bin search with restore to the original place, previous folder versions, File History, OneDrive recycle bin and a deep search on the drive.
 
 ## What's new in 3.1.8
 

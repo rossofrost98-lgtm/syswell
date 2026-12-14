@@ -1,9 +1,9 @@
 {
-  "version": "3.1.8",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.8",
-  "sha256": "a6ae27a2e5707f4dddd39cb9fa621bca325ae4103c39e3c1f5613450782ed4a7",
-  "size": 1967616,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.8",
-  "notes": "Значок у часов больше не включается сам при установке, «Не следить» выключает его насовсем, снимок экрана в «Сообщить о проблеме» только по галочке. Пользовательское соглашение и политика конфиденциальности в «О программе». Поиск инструментов со стрелками, плитки Recovery работают с клавиатуры.",
-  "sig": "Lf0pbhSGVvhmkxGu5tAJXWZWbPNndsAs90WuctxgYBYJk41CO6U1cWTtiimsWg7yYktsCmA1VYbR5pOfXlcs2asblK+8y6/DQ7KTzwK2BrQZ43IYcjXzEuWcPlcHLTalhTYAH/Oc3H9r4ERAJFXcC8menmzEAsaR8MmmqsNvwHG7R5TFwLSsaTEwLpIoVQGUMZxmHXsWpB+o68H3GAS7/e9IcJ4mHsEwvkXuHBpwW3+rzYEtWQyyn3Jv8CHhDh1J+ktYw8Hnp+HGFYJLU9/sBZBxMBVwGguOkfJZ5n7cbK2LyDB4/ac4B5X2+LgHyRgKKxN23oAoSnUnf5SLdbfjoyvYLmsPhtX8bjrxXJ7mO0/u7nCjZ9oANwT073GO7DIFcUUAUz5VNZ2oNfH9gzWW7SqCWu707oGZ5I9LCYhGYT8E3EC0bgs/ac5ZxdJQQUi4fT2SlFW6am7kdTf/ec9IOezBYGLgqVcsal1B6AGtL7rD3sW4hmD1iD97U88xaD1j"
+  "version": "3.1.9",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.9",
+  "sha256": "bf31d27ad587363b84f47fb3179cea957966ade32874862ccd86df8e6d0c3522",
+  "size": 2063360,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.9",
+  "notes": "Мастер «Нет звука, микрофона или камеры», мастер «Флешка не открывается» (вирус-ярлыки, флешка без буквы, ошибки на флешке) и окно «Вернуть удалённый файл»: Корзина с поиском, прошлые версии, История файлов, глубокий поиск по диску.",
+  "sig": "khw86iCKIVxOlgvpbiP9tKTAafvK+0aN0JZDtOgL0GrabABbK1ol33YtHvxWhe9c1qJ5DJcOv1y0s2vXL95isunNu5w45jaqQy8KyWspJ6lbPIlZRFRsOJZvxyXksDFvkd/4RNOL2wP+xYTnLqwg72NgiPITmFrKoKFS86j1Ao/fWhFb0a2JE33q+htBS/zhDQct6Bbm/7riXWyWHpi4KRw+RsrYLHTwdXcDXMLnMvcelRqy/6VHK/n5Xa2t61eUIYVBFK2SLG2IfYntBzVA0hlcf3+nVL1jy4uHdS2BsZKOuhFktnoyAQWd5+Bp/N9ElGs+oIX0ZnOqfaYGC/aE872d0fIIgYXTHcjjUNRwQO66entP4ty+gw9RWIFU9I1XUc3qq5yAgHMpUdBEyzyrXbSVtWPcUORqUGawueMOMtEHQY+9ex/2jjzyMcEG+XgrDa+etPuzYpMI9xPmEgPcLolEvT1QubNtO6xj5FeAlzfh4AXsLCMQQJumCJADdHpt"
 }

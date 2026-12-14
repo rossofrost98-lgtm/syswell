@@ -191,6 +191,36 @@ if ($SelfTest) {
         }
         [void]$uiRes.Add('мастера: ' + $nw + ' ok')
     } catch { [void]$problems.Add('мастера: ' + $_.Exception.Message) }
+    # «Вернуть удалённый файл»: разбор записей Корзины, настоящее удаление в Корзину и возврат, окно строится.
+    try {
+        $mkI = {
+            param([int64]$ver, [string]$pth)
+            $ms = New-Object IO.MemoryStream; $bw = New-Object IO.BinaryWriter($ms)
+            $bw.Write([int64]$ver); $bw.Write([int64]12345); $bw.Write((New-Object DateTime(2026, 12, 1, 10, 0, 0)).ToFileTime())
+            if ($ver -eq 2) { $bw.Write([int32]($pth.Length + 1)); $bw.Write([Text.Encoding]::Unicode.GetBytes($pth + [char]0)) }
+            else { $pb = New-Object byte[] 520; $raw = [Text.Encoding]::Unicode.GetBytes($pth); [Array]::Copy($raw, $pb, $raw.Length); $bw.Write($pb) }
+            $bw.Flush(); return ,$ms.ToArray()
+        }
+        foreach ($v0 in 1, 2) {
+            $ri = ConvertFrom-RecycleInfo (& $mkI $v0 'C:\Папка\Отчёт 1.docx')
+            if (-not $ri -or $ri.Path -ne 'C:\Папка\Отчёт 1.docx' -or $ri.Size -ne 12345 -or $ri.Deleted.Year -ne 2026) { [void]$problems.Add('Корзина: запись версии ' + $v0 + ' разобрана неверно') }
+        }
+        $rbDir = Join-Path $env:SUPERNOVA_ROOT 'Supernova\selftest'; [void](New-Item -ItemType Directory -Force -Path $rbDir)
+        $rbF = Join-Path $rbDir ('rb_' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+        [IO.File]::WriteAllText($rbF, 'тест Корзины')
+        Add-Type -AssemblyName Microsoft.VisualBasic
+        [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($rbF, [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+        $rbIt = @(Get-RecycleBinItems | Where-Object { $_.Orig -eq $rbF })
+        if (Test-Path -LiteralPath $rbF) { [void]$problems.Add('Корзина: тестовый файл не удалился в Корзину') }
+        elseif (-not $rbIt.Count) { [void]$problems.Add('Корзина: удалённый файл не найден') }
+        else {
+            $to0 = Restore-RecycleItem $rbIt[0]
+            if ($to0 -ne $rbF -or [IO.File]::ReadAllText($rbF) -ne 'тест Корзины') { [void]$problems.Add('Корзина: файл вернулся не туда: ' + $to0) }
+            Remove-Item -LiteralPath $rbF -Force -ErrorAction SilentlyContinue
+        }
+        $frw = New-FileRestoreWindow; $frn = @($script:FileRestore.Items).Count; $frw.Close(); $script:FileRestore = $null
+        [void]$uiRes.Add('вернуть удалённый файл: Корзина ok, записей в Корзине ' + $frn)
+    } catch { [void]$problems.Add('вернуть удалённый файл: ' + $_.Exception.Message) }
     # Настройки: каждый раздел строится без ошибок; обучение проходит все шаги.
     try {
         foreach ($n in 'BtnGearTop', 'BtnHelpTop', 'TbAppVersionFooter', 'BtnSimpleCheck', 'BtnSimpleProblem', 'BtnMode') { if ($null -eq $script:UI[$n]) { [void]$problems.Add('нет элемента ' + $n) } }
@@ -281,6 +311,7 @@ if ($Then -and $script:IsAdmin -and -not $SelfTest -and -not $NetAuto) {
                 Append-Log 'Права администратора получены, продолжаю начатое действие.'
                 if ($t -eq 'care-full') { Start-Care $true }
                 elseif ($t -eq 'care') { Start-Care $false }
+                elseif ($t -eq 'file-restore') { Show-FileRestore }
                 elseif ($t -match '^act:([a-z0-9-]+)$') { Invoke-FixAction $Matches[1] }
             } catch { Append-Log ('Не удалось продолжить действие: ' + $_.Exception.Message) }
         })

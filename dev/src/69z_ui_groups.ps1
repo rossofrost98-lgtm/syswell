@@ -86,6 +86,7 @@ $script:UI.BtnGrpBackup.Add_Click({
         @{ Label = 'Копия моих файлов'; Sub = 'документы, фото, рабочий стол'; Act = { Invoke-TileClick $script:UI.BtnSimpleBackup } }
         @{ Label = 'Копия драйверов'; Sub = 'сохранить драйверы этого ПК'; Act = { Invoke-TileClick $script:UI.BtnSimpleDrivers } }
         @{ Label = 'Переезд'; Sub = 'перенос данных на другой ПК'; Act = { Invoke-TileClick $script:UI.BtnMove } }
+        @{ Label = 'Вернуть удалённый файл'; Sub = 'из Корзины, прошлых версий или глубоким поиском'; Act = { Show-FileRestore } }
     )
 })
 
@@ -124,6 +125,9 @@ $script:UI.BtnGrpWizards.Add_Click({
         @{ Label = 'Не работает «Пуск»'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-nostart' } }
         @{ Label = 'Мало места'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-nospace' } }
         @{ Label = 'Синий экран'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-bsod' } }
+        @{ Label = 'Нет звука, микрофона или камеры'; Sub = 'мастер по шагам'; Act = { Start-Wizard 'wiz-nosound' } }
+        @{ Label = 'Флешка не открывается'; Sub = 'не видно, просит форматировать, вирус-ярлыки'; Act = { Start-Wizard 'wiz-usb' } }
+        @{ Label = 'Вернуть удалённый файл'; Sub = 'из Корзины, прошлых версий или глубоким поиском'; Act = { Show-FileRestore } }
     )
 })
 

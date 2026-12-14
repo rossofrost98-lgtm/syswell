@@ -1,0 +1,9 @@
+{
+  "version": "3.1.8",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.8",
+  "sha256": "a6ae27a2e5707f4dddd39cb9fa621bca325ae4103c39e3c1f5613450782ed4a7",
+  "size": 1967616,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.8",
+  "notes": "Значок у часов больше не включается сам при установке, «Не следить» выключает его насовсем, снимок экрана в «Сообщить о проблеме» только по галочке. Пользовательское соглашение и политика конфиденциальности в «О программе». Поиск инструментов со стрелками, плитки Recovery работают с клавиатуры.",
+  "sig": "Lf0pbhSGVvhmkxGu5tAJXWZWbPNndsAs90WuctxgYBYJk41CO6U1cWTtiimsWg7yYktsCmA1VYbR5pOfXlcs2asblK+8y6/DQ7KTzwK2BrQZ43IYcjXzEuWcPlcHLTalhTYAH/Oc3H9r4ERAJFXcC8menmzEAsaR8MmmqsNvwHG7R5TFwLSsaTEwLpIoVQGUMZxmHXsWpB+o68H3GAS7/e9IcJ4mHsEwvkXuHBpwW3+rzYEtWQyyn3Jv8CHhDh1J+ktYw8Hnp+HGFYJLU9/sBZBxMBVwGguOkfJZ5n7cbK2LyDB4/ac4B5X2+LgHyRgKKxN23oAoSnUnf5SLdbfjoyvYLmsPhtX8bjrxXJ7mO0/u7nCjZ9oANwT073GO7DIFcUUAUz5VNZ2oNfH9gzWW7SqCWu707oGZ5I9LCYhGYT8E3EC0bgs/ac5ZxdJQQUi4fT2SlFW6am7kdTf/ec9IOezBYGLgqVcsal1B6AGtL7rD3sW4hmD1iD97U88xaD1j"
+}
