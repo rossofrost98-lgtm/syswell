@@ -1957,6 +1957,7 @@
             <WrapPanel>
               <Button x:Name="BtnPrnRefresh" Style="{StaticResource BtnBase}" Content="Обновить список принтеров"/>
               <Button x:Name="BtnPrnDiag" Style="{StaticResource BtnGreen}" Content="Проверить принтер (диагностика)"/>
+              <Button x:Name="BtnPrnFw" Style="{StaticResource BtnBase}" Content="Прошит или нет?" ToolTip="Проверить, стоит ли на принтере изменённая прошивка (работа без чипов картриджа). Для сетевого принтера опрашивает его по SNMP; для USB подскажет, как проверить по отчёту."/>
             </WrapPanel>
             <DataGrid x:Name="GridPrinters" Style="{StaticResource DG}" IsReadOnly="True" Height="190" Margin="0,4,0,10">
               <DataGrid.Columns>

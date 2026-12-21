@@ -777,6 +777,8 @@ $script:LangJson = @'
   "Выберите принтер в списке и нажмите нужную кнопку. Самые частые проблемы: зависшая очередь (кнопка «Очистить очередь») и статус «Не в сети» (кнопка «Проверить принтер»).": "Select a printer in the list and press the button you need. The most common problems: a stuck queue («Clear queue» button) and the «Offline» status («Check printer» button).",
   "Обновить список принтеров": "Refresh printer list",
   "Проверить принтер (диагностика)": "Check printer (diagnostics)",
+  "Прошит или нет?": "Flashed firmware?",
+  "Проверить, стоит ли на принтере изменённая прошивка (работа без чипов картриджа). Для сетевого принтера опрашивает его по SNMP; для USB подскажет, как проверить по отчёту.": "Check whether the printer runs modified firmware (works without cartridge chips). A network printer is queried over SNMP; for USB it shows how to check with the configuration report.",
   "По умолчанию": "Default",
   "Состояние": "State",
   "Порт": "Port",
@@ -1753,6 +1755,8 @@ $script:LangJson = @'
   "Выберите принтер в списке и нажмите нужную кнопку. Самые частые проблемы: зависшая очередь (кнопка «Очистить очередь») и статус «Не в сети» (кнопка «Проверить принтер»).": "Тізімнен принтерді таңдап, қажетті түймені басыңыз. Ең жиі мәселелер: тұрып қалған кезек («Кезекті тазалау» түймесі) және «Желіде жоқ» күйі («Принтерді тексеру» түймесі).",
   "Обновить список принтеров": "Принтерлер тізімін жаңарту",
   "Проверить принтер (диагностика)": "Принтерді тексеру (диагностика)",
+  "Прошит или нет?": "Микробағдарлама өзгертілген бе?",
+  "Проверить, стоит ли на принтере изменённая прошивка (работа без чипов картриджа). Для сетевого принтера опрашивает его по SNMP; для USB подскажет, как проверить по отчёту.": "Принтерде өзгертілген микробағдарлама (картридж чипінсіз жұмыс) бар-жоғын тексеру. Желілік принтер SNMP арқылы сұралады; USB үшін есеп арқылы қалай тексеру керектігі көрсетіледі.",
   "По умолчанию": "Әдепкі",
   "Состояние": "Күйі",
   "Порт": "Порт",
@@ -5032,6 +5036,253 @@ function Invoke-PrinterDiag([string]$name) {
     elseif ($global:Worst -eq 1) { Verdict 'warn' 'Есть замечания: см. журнал.' }
     else { Verdict 'ok' 'Принтер выглядит исправным. Если печать всё равно не идёт - очистите очередь и напечатайте пробную страницу.' }
 }
+function ConvertTo-BerLen([int]$n) {
+    if ($n -lt 0x80) { return [byte[]]@($n) }
+    $b = New-Object System.Collections.Generic.List[byte]
+    while ($n -gt 0) { $b.Insert(0, [byte]($n -band 0xFF)); $n = $n -shr 8 }
+    return [byte[]](@([byte](0x80 + $b.Count)) + $b.ToArray())
+}
+function ConvertTo-BerTlv([int]$tag, [byte[]]$val) {
+    if ($null -eq $val) { $val = [byte[]]@() }
+    return [byte[]](@([byte]$tag) + (ConvertTo-BerLen $val.Length) + $val)
+}
+function ConvertTo-BerInt([long]$v) {
+    $b = New-Object System.Collections.Generic.List[byte]
+    do { $b.Insert(0, [byte]($v -band 0xFF)); $v = $v -shr 8 } while (-not (($v -eq 0 -and $b[0] -lt 0x80) -or ($v -eq -1 -and $b[0] -ge 0x80)))
+    return ConvertTo-BerTlv 0x02 $b.ToArray()
+}
+function ConvertTo-BerOid([string]$oid) {
+    $p = @($oid.Trim('.').Split('.') | ForEach-Object { [long]$_ })
+    $b = New-Object System.Collections.Generic.List[byte]
+    $b.Add([byte](40 * $p[0] + $p[1]))
+    for ($i = 2; $i -lt $p.Count; $i++) {
+        $v = $p[$i]; $t = New-Object System.Collections.Generic.List[byte]
+        $t.Add([byte]($v -band 0x7F)); $v = $v -shr 7
+        while ($v -gt 0) { $t.Insert(0, [byte](0x80 -bor ($v -band 0x7F))); $v = $v -shr 7 }
+        $b.AddRange($t)
+    }
+    return ConvertTo-BerTlv 0x06 $b.ToArray()
+}
+function New-SnmpGetPacket([string[]]$oids, [string]$community = 'public', [int]$ver = 1, [int]$reqId = 1) {
+    $vbs = New-Object System.Collections.Generic.List[byte]
+    foreach ($o in $oids) { $vbs.AddRange([byte[]](ConvertTo-BerTlv 0x30 ([byte[]]((ConvertTo-BerOid $o) + (ConvertTo-BerTlv 0x05 $null))))) }
+    $pdu = [byte[]]((ConvertTo-BerInt $reqId) + (ConvertTo-BerInt 0) + (ConvertTo-BerInt 0) + (ConvertTo-BerTlv 0x30 $vbs.ToArray()))
+    $msg = [byte[]]((ConvertTo-BerInt $ver) + (ConvertTo-BerTlv 0x04 ([Text.Encoding]::ASCII.GetBytes($community))) + (ConvertTo-BerTlv 0xA0 $pdu))
+    return ConvertTo-BerTlv 0x30 $msg
+}
+function Read-BerTlv([byte[]]$b, [int]$pos) {
+    if ($pos + 2 -gt $b.Length) { throw 'SNMP: ответ обрезан' }
+    $tag = [int]$b[$pos]; $l = [int]$b[$pos + 1]; $p = $pos + 2
+    if ($l -ge 0x80) {
+        $n = $l - 0x80; if ($n -lt 1 -or $n -gt 4) { throw 'SNMP: неверная длина' }
+        $l = 0; for ($i = 0; $i -lt $n; $i++) { $l = ($l -shl 8) + [int]$b[$p + $i] }; $p += $n
+    }
+    if ($p + $l -gt $b.Length) { throw 'SNMP: ответ обрезан' }
+    return @{ Tag = $tag; Start = $p; Len = $l; End = $p + $l }
+}
+function ConvertFrom-BerValue([byte[]]$b, $t) {
+    switch ($t.Tag) {
+        0x02 {
+            if ($t.Len -eq 0) { return 0 }
+            [long]$v = $(if ($b[$t.Start] -ge 0x80) { -1 } else { 0 })
+            for ($i = 0; $i -lt $t.Len; $i++) { $v = ($v -shl 8) -bor $b[$t.Start + $i] }
+            return $v
+        }
+        { $_ -in 0x41, 0x42, 0x43 } { [long]$v = 0; for ($i = 0; $i -lt $t.Len; $i++) { $v = ($v -shl 8) + $b[$t.Start + $i] }; return $v }
+        0x04 {
+            $raw = New-Object byte[] $t.Len; [Array]::Copy($b, $t.Start, $raw, 0, $t.Len)
+            try { $s = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($raw) } catch { $s = [Text.Encoding]::GetEncoding(28591).GetString($raw) }
+            return ($s -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', '').Trim()
+        }
+        0x06 {
+            $p = @(); $first = [int]$b[$t.Start]; $p += [math]::Floor($first / 40); $p += $first % 40
+            [long]$v = 0
+            for ($i = 1; $i -lt $t.Len; $i++) { $x = $b[$t.Start + $i]; $v = ($v -shl 7) + ($x -band 0x7F); if ($x -lt 0x80) { $p += $v; $v = 0 } }
+            return ($p -join '.')
+        }
+        0x40 { return (@(0..($t.Len - 1) | ForEach-Object { $b[$t.Start + $_] }) -join '.') }
+        default { return $null }   # NULL, noSuchObject/Instance, endOfMibView
+    }
+}
+function Read-SnmpResponse([byte[]]$b) {
+    $msg = Read-BerTlv $b 0; if ($msg.Tag -ne 0x30) { throw 'SNMP: это не ответ SNMP' }
+    $ver = Read-BerTlv $b $msg.Start
+    $com = Read-BerTlv $b $ver.End
+    $pdu = Read-BerTlv $b $com.End; if ($pdu.Tag -ne 0xA2) { throw ('SNMP: неожиданный тип ответа 0x{0:X2}' -f $pdu.Tag) }
+    $rid = Read-BerTlv $b $pdu.Start
+    $es = Read-BerTlv $b $rid.End
+    $ei = Read-BerTlv $b $es.End
+    $vl = Read-BerTlv $b $ei.End
+    $res = @{ Error = [int](ConvertFrom-BerValue $b $es); Values = @{} }
+    $p = $vl.Start
+    while ($p -lt $vl.End) {
+        $vb = Read-BerTlv $b $p
+        $o = Read-BerTlv $b $vb.Start; $v = Read-BerTlv $b $o.End
+        $res.Values[[string](ConvertFrom-BerValue $b $o)] = ConvertFrom-BerValue $b $v
+        $p = $vb.End
+    }
+    return $res
+}
+function Invoke-SnmpGet([string]$ip, [string[]]$oids, [string]$community = 'public', [int]$ms = 1500, [int]$ver = 1, [int]$port = 161) {
+    $u = New-Object System.Net.Sockets.UdpClient
+    try {
+        $u.Client.ReceiveTimeout = $ms
+        $pkt = New-SnmpGetPacket $oids $community $ver (Get-Random -Minimum 1000 -Maximum 2000000000)
+        $ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse($ip), $port)
+        for ($try = 0; $try -lt 2; $try++) {
+            [void]$u.Send($pkt, $pkt.Length, $ep)
+            try { $from = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0); return (Read-SnmpResponse ($u.Receive([ref]$from))) } catch {}
+        }
+        return $null
+    } finally { $u.Close() }
+}
+$global:PrnFwOids = [ordered]@{
+    SysDescr = '1.3.6.1.2.1.1.1.0'; SysName = '1.3.6.1.2.1.1.5.0'; Model = '1.3.6.1.2.1.25.3.2.1.3.1'
+    FwRev = '1.3.6.1.2.1.47.1.1.1.1.9.1'; SwRev = '1.3.6.1.2.1.47.1.1.1.1.10.1'; Serial = '1.3.6.1.2.1.43.5.1.1.17.1'
+}
+function Get-PrinterFwInfo([string]$ip, [string]$community = 'public', [int]$port = 161) {
+    $info = @{ Ok = $false; Ver = 0; Texts = [ordered]@{}; Supplies = @() }
+    $oids = @($global:PrnFwOids.Values)
+    for ($i = 1; $i -le 6; $i++) { foreach ($c in 5, 6, 8, 9) { $oids += ('1.3.6.1.2.1.43.11.1.1.' + $c + '.1.' + $i) } }
+    $r = $null
+    foreach ($ver in 1, 0) {
+        $r = Invoke-SnmpGet $ip $oids $community 1500 $ver $port
+        if ($null -eq $r) { continue }
+        $info.Ver = $ver
+        if ($r.Error -ne 0) {
+            $all = @{}
+            foreach ($o in $oids) { $x = Invoke-SnmpGet $ip @($o) $community 800 $ver $port; if ($x -and $x.Error -eq 0) { foreach ($k in $x.Values.Keys) { $all[$k] = $x.Values[$k] } } }
+            $r = @{ Error = 0; Values = $all }
+        }
+        break
+    }
+    if ($null -eq $r) { return $info }
+    $info.Ok = $true
+    foreach ($k in $global:PrnFwOids.Keys) { $v = $r.Values[$global:PrnFwOids[$k]]; if ($null -ne $v -and [string]$v -ne '') { $info.Texts[$k] = [string]$v } }
+    $sup = @()
+    for ($i = 1; $i -le 6; $i++) {
+        $d = $r.Values['1.3.6.1.2.1.43.11.1.1.6.1.' + $i]
+        if ($null -eq $d) { continue }
+        $sup += @{ Desc = [string]$d; Type = $r.Values['1.3.6.1.2.1.43.11.1.1.5.1.' + $i]; Max = $r.Values['1.3.6.1.2.1.43.11.1.1.8.1.' + $i]; Level = $r.Values['1.3.6.1.2.1.43.11.1.1.9.1.' + $i] }
+    }
+    $info.Supplies = $sup
+    return $info
+}
+function Get-PrinterFwVerdict($info) {
+    $res = @{ Kind = 'unknown'; Reasons = @(); Vendor = '' }
+    if ($null -eq $info -or -not $info.Ok) { $res.Reasons += 'Принтер не ответил по SNMP: сведений о прошивке нет.'; return $res }
+    $all = (@($info.Texts.Values) + @($info.Supplies | ForEach-Object { $_.Desc })) -join ' | '
+    $res.Vendor = $(if ($all -match '(?i)samsung') { 'Samsung' } elseif ($all -match '(?i)xerox') { 'Xerox' } elseif ($all -match '(?i)\bHP\b|hewlett|laserjet') { 'HP' } elseif ($all -match '(?i)pantum') { 'Pantum' } elseif ($all -match '(?i)kyocera') { 'Kyocera' } elseif ($all -match '(?i)canon') { 'Canon' } elseif ($all -match '(?i)brother') { 'Brother' } else { '' })
+    $tag = [regex]::Match($all, '(?i)(?<![a-z])(fix(ed)?|mod(ded)?|hack(ed)?|crum[ _-]?off|chip[ _-]?(off|less|free)|no[ _-]?chip|без[ _-]?чипа|прошит\w*)(?![a-z])')
+    if ($tag.Success) {
+        $src = 'описании'; foreach ($k in $info.Texts.Keys) { if ($info.Texts[$k] -match [regex]::Escape($tag.Value)) { $src = $k; break } }
+        $res.Kind = 'flashed'; $res.Reasons += ('В сведениях принтера есть метка «' + $tag.Value + '» (' + $src + ') - так помечают изменённую прошивку.')
+        return $res
+    }
+    $toner = @($info.Supplies | Where-Object { [int]$_.Type -in 3, 21 -or ($null -eq $_.Type -and $_.Desc -match '(?i)toner|тонер') -or $_.Desc -match '(?i)toner|тонер' })
+    if ($toner.Count -eq 0) { $res.Reasons += 'Принтер не сообщает сведения о картриджах.'; return $res }
+    $crumBrand = $res.Vendor -in 'Samsung', 'Xerox', 'HP'
+    $withSn = @($toner | Where-Object { $_.Desc -match '(?i)S/?N\s*[:#]?\s*\S{4,}|CRUM' })
+    $unknownLvl = @($toner | Where-Object { $null -eq $_.Level -or [long]$_.Level -lt 0 })
+    if ($withSn.Count -gt 0) {
+        $res.Kind = 'original'; $res.Reasons += ('Картридж с чипом: принтер видит его серийный номер (' + $withSn[0].Desc + ').')
+        if ($unknownLvl.Count -eq 0) { $res.Reasons += 'Уровень тонера известен.' }
+        return $res
+    }
+    if ($res.Vendor -eq 'Samsung' -and $unknownLvl.Count -gt 0) {
+        $res.Kind = 'likely'; $res.Reasons += ('Samsung не видит чип картриджа (нет «S/N:CRUM») и не знает уровень тонера, но печатает - так ведёт себя прошитый аппарат.')
+        return $res
+    }
+    if ($crumBrand -and $unknownLvl.Count -gt 0) {
+        $res.Kind = 'likely'; $res.Reasons += 'Уровень тонера неизвестен и серийного номера картриджа нет: чип не читается. Так бывает у прошитых аппаратов, но и у картриджа с неисправным чипом.'
+        return $res
+    }
+    if ($unknownLvl.Count -eq 0) { $res.Kind = 'original'; $res.Reasons += ('Принтер знает уровень тонера: ' + (($toner | ForEach-Object { $_.Desc + ' ' + $(if ([long]$_.Max -gt 0) { [string][math]::Round(100 * [long]$_.Level / [long]$_.Max) + '%' } else { [string]$_.Level }) }) -join '; ') + '.'); return $res }
+    $res.Reasons += 'Уровень тонера неизвестен, но у этой марки это не однозначный признак.'
+    return $res
+}
+function Get-PrinterFwManualHint([string]$vendor) {
+    switch ($vendor) {
+        'Samsung' { return 'Распечатайте отчёт о конфигурации (зажмите кнопку «Стоп»/«Печать экрана» на 4-6 секунд, пока не замигает индикатор). Если в строке версии прошивки есть FIX или в отчёте о расходниках нет серийного номера картриджа (CRUM) - принтер прошит.' }
+        'Xerox' { return 'Распечатайте отчёт о конфигурации (зажмите кнопку WPS/«Стоп» на 5-10 секунд). В прошитом аппарате версия прошивки обычно с пометкой FIX, а серийника картриджа в отчёте нет.' }
+        'HP' { return 'Распечатайте страницу конфигурации и состояния расходных материалов (меню «Отчёты» или зажмите кнопку «Отмена» на 10 секунд). Если картридж не определяется («Неоригинальный»/без уровня), но печать идёт без предупреждений - возможно, прошит.' }
+        default { return 'Распечатайте отчёт о конфигурации принтера (через меню или долгое нажатие кнопки, см. инструкцию) и посмотрите версию прошивки: метка FIX/Mod означает изменённую прошивку.' }
+    }
+}
+function Get-PrinterAddress([string]$name) {
+    $p = Get-Printer -Name $name -ErrorAction SilentlyContinue
+    if ($null -eq $p) { return $null }
+    try { $port = Get-PrinterPort -Name $p.PortName -ErrorAction SilentlyContinue; if ($port -and $port.PrinterHostAddress) { return [string]$port.PrinterHostAddress } } catch {}
+    if ([string]$p.PortName -match '^IP_(\d+\.\d+\.\d+\.\d+)') { return $Matches[1] }
+    if ([string]$p.PortName -like 'WSD*') {
+        try {
+            foreach ($d in @(Get-PnpDevice -FriendlyName $name -ErrorAction SilentlyContinue)) {
+                $v = (Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName '{656A3BB3-ECC0-43FD-8477-4AE0404A96CD} 12297' -ErrorAction SilentlyContinue).Data
+                foreach ($a in @($v)) { if ([string]$a -match '^\d+\.\d+\.\d+\.\d+$') { return [string]$a } }
+            }
+        } catch {}
+    }
+    return $null
+}
+function Invoke-PrinterFwCheck([string]$name, [string]$ip = '') {
+    $global:Worst = 0
+    Emit ('Проверка прошивки принтера: ' + $(if ($name) { $name } else { $ip }))
+    $addr = $ip
+    if (-not $addr -and $name) { $addr = Get-PrinterAddress $name }
+    $hint = ''
+    $drv = ''; if ($name) { try { $drv = [string](Get-Printer -Name $name -ErrorAction SilentlyContinue).DriverName } catch {} }
+    if (-not $addr) {
+        Mark 'info' 'Принтер подключён по USB или его адрес не найден: по кабелю USB Windows не может прочитать прошивку.'
+        $v = $(if ($drv -match '(?i)samsung') { 'Samsung' } elseif ($drv -match '(?i)xerox') { 'Xerox' } elseif ($drv -match '(?i)\bHP\b|laserjet') { 'HP' } else { '' })
+        Emit ('Как проверить вручную: ' + (Get-PrinterFwManualHint $v))
+        Verdict 'info' 'Автоматически не определить (USB). Распечатайте отчёт о конфигурации - подсказка в журнале. Если у принтера есть сеть, укажите его IP-адрес в поле ниже и повторите.'
+        return
+    }
+    Emit ('Адрес принтера: ' + $addr + '. Опрос по SNMP (UDP 161, public)...')
+    $info = Get-PrinterFwInfo $addr
+    if ($info.Ok) {
+        foreach ($k in $info.Texts.Keys) {
+            $lbl = @{ SysDescr = 'Описание'; SysName = 'Имя'; Model = 'Модель'; FwRev = 'Прошивка'; SwRev = 'ПО'; Serial = 'Серийный номер' }[$k]
+            Emit ('  ' + $lbl + ': ' + $info.Texts[$k])
+        }
+        foreach ($s in $info.Supplies) { Emit ('  Расходник: ' + $s.Desc + ' (уровень ' + $s.Level + ' из ' + $s.Max + ')') }
+    }
+    $r = Get-PrinterFwVerdict $info
+    foreach ($x in $r.Reasons) { Mark $(if ($r.Kind -in 'flashed', 'likely') { 'warn' } else { 'info' }) $x }
+    $v = $r.Vendor; if (-not $v -and $drv -match '(?i)samsung') { $v = 'Samsung' }
+    Emit ('Как проверить вручную: ' + (Get-PrinterFwManualHint $v))
+    $keep = ' Не обновляйте прошивку (в том числе через программу производителя и Windows Update): новая прошивка снова потребует картриджи с чипом.'
+    switch ($r.Kind) {
+        'flashed' { Verdict 'warn' ('Принтер прошит (изменённая прошивка, работает без чипов).' + $keep) }
+        'likely' { Verdict 'warn' ('Похоже, принтер прошит: чип картриджа не читается, а печать идёт. Для точного ответа распечатайте отчёт о конфигурации.' + $keep) }
+        'original' { Verdict 'ok' 'Похоже, прошивка родная: принтер читает чип картриджа. Заправленному картриджу понадобится новый чип.' }
+        default {
+            if (-not $info.Ok) { Verdict 'info' 'Принтер не ответил по SNMP (выключен, другой адрес или SNMP отключён в его настройках). Проверьте вручную по отчёту о конфигурации - подсказка в журнале.' }
+            else { Verdict 'info' 'Точно определить не удалось. Проверьте вручную по отчёту о конфигурации - подсказка в журнале.' }
+        }
+    }
+}
+function Test-PrinterFw {
+    try {
+        $bad = @()
+        $pkt = [byte[]](New-SnmpGetPacket @('1.3.6.1.2.1.1.1.0', '1.3.6.1.4.1.236.11.5.1.1.1.1.0') 'public' 1 300000)
+        $pdu = [Array]::IndexOf($pkt, [byte]0xA0); $pkt[$pdu] = 0xA2
+        $r = Read-SnmpResponse $pkt
+        if ($r.Error -ne 0 -or -not $r.Values.ContainsKey('1.3.6.1.4.1.236.11.5.1.1.1.1.0')) { $bad += 'пакет SNMP не разбирается' }
+        $mk = { param($d, $t, $l) @{ Ok = $true; Texts = [ordered]@{ SysDescr = $d }; Supplies = @(@{ Desc = $t; Type = 3; Level = $l; Max = 1000 }) } }
+        foreach ($c in @(
+                @('Samsung M2070 Series; V3.00.01.31_FIX MAR-05-2015', 'Black Toner', -2, 'flashed'),
+                @('Samsung M2070 Series; V3.00.01.31 MAR-05-2015', 'Black Toner', -2, 'likely'),
+                @('Samsung M2070 Series; V3.00.01.31 MAR-05-2015', 'Black Toner S/N:CRUM-14081812345', 430, 'original'),
+                @('HP ETHERNET MULTI-ENVIRONMENT', 'Black Cartridge HP CF283A', 67, 'original'),
+                @('Prefix Hotfix Model', 'Toner', -2, 'unknown'))) {
+            $k = (Get-PrinterFwVerdict (& $mk $c[0] $c[1] $c[2])).Kind
+            if ($k -ne $c[3]) { $bad += ($c[0] + ': ' + $k + ' вместо ' + $c[3]) }
+        }
+        if ((Get-PrinterFwVerdict @{ Ok = $false }).Kind -ne 'unknown') { $bad += 'нет ответа' }
+        if ($bad.Count) { Emit ('STBAD|прошивка принтера: ' + ($bad -join '; ')) } else { Emit 'ST|прошивка принтера: проверка работает' }
+    } catch { Emit ('STBAD|прошивка принтера: ' + $_.Exception.Message) }
+}
 function Get-LicChannel([string]$desc) {
     if ($desc -match 'KMSCLIENT|KMS_Client') { return 'kms' }
     if ($desc -match 'MAK') { return 'mak' }
@@ -7794,6 +8045,7 @@ function Test-NewFeatures {
     try { $f = Get-MoveFolders; foreach ($k in 'desktop', 'documents') { if (-not (Test-Path -LiteralPath $f[$k][1])) { Emit ('STBAD|переезд: нет папки ' + $f[$k][1]) } } } catch { Emit ('STBAD|папки: ' + $_.Exception.Message) }
     Test-Features22
     Test-Features319
+    Test-PrinterFw
     $tmp = Join-Path $env:SUPERNOVA_ROOT ('Supernova\selftest\swtest_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try {
         $a = Join-Path $tmp 'src\sub'; [void](New-Item -ItemType Directory -Force -Path $a)
@@ -10395,6 +10647,7 @@ $script:Xaml = @'
             <WrapPanel>
               <Button x:Name="BtnPrnRefresh" Style="{StaticResource BtnBase}" Content="Обновить список принтеров"/>
               <Button x:Name="BtnPrnDiag" Style="{StaticResource BtnGreen}" Content="Проверить принтер (диагностика)"/>
+              <Button x:Name="BtnPrnFw" Style="{StaticResource BtnBase}" Content="Прошит или нет?" ToolTip="Проверить, стоит ли на принтере изменённая прошивка (работа без чипов картриджа). Для сетевого принтера опрашивает его по SNMP; для USB подскажет, как проверить по отчёту."/>
             </WrapPanel>
             <DataGrid x:Name="GridPrinters" Style="{StaticResource DG}" IsReadOnly="True" Height="190" Margin="0,4,0,10">
               <DataGrid.Columns>
@@ -12564,6 +12817,14 @@ $script:UI.BtnPrnDriversRefresh.Add_Click({ Refresh-Drivers })
 $script:UI.BtnPrnDiag.Add_Click({
     $n = Get-SelPrinter; if (-not $n) { return }
     Start-WorkJob -Title ('Диагностика принтера: ' + $n) -Steps @( (S-Fn 'Invoke-PrinterDiag' @($n)) )
+})
+$script:UI.BtnPrnFw.Add_Click({
+    $n = ''; $r = $script:UI.GridPrinters.SelectedItem; if ($null -ne $r) { $n = [string]$r['Name'] }
+    $ip = $script:UI.TbPrnIp.Text.Trim(); $addr = $null
+    if ($ip -and -not [System.Net.IPAddress]::TryParse($ip, [ref]$addr)) { Show-Msg 'Введите корректный IP-адрес принтера, например 192.168.1.50.' '' 'Warning'; return }
+    if ($n -and $ip) { $ip = '' }
+    if (-not $n -and -not $ip) { Show-Msg 'Выберите принтер в таблице или впишите его IP-адрес в поле «IP-адрес принтера» ниже.'; return }
+    Start-WorkJob -Title ('Прошит ли принтер: ' + $(if ($n) { $n } else { $ip })) -Steps @( (S-Fn 'Invoke-PrinterFwCheck' @($n, $ip)) )
 })
 $script:UI.BtnPrnSpooler.Add_Click({
     Start-WorkJob -Title 'Перезапуск службы печати' -NeedAdmin $true -Steps @( (S-Ps (SB {
