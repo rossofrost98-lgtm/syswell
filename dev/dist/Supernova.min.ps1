@@ -33,7 +33,7 @@ try { [System.AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChan
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Data, System.Drawing
 Mark-Boot 'wpf'
 $script:AppTitle   = 'Supernova'
-$script:AppVersion = '3.1.9'
+$script:AppVersion = '3.2.0'
 $script:UpdateUrl  = 'https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/version.json'
 $script:ExePath    = $ExePath
 $script:LogDir     = Join-Path $env:SUPERNOVA_ROOT 'WinHelper\logs'
@@ -3130,6 +3130,9 @@ $script:MakeUsbB64 = (Get-SwAsset 'MakeUsbB64')
 $script:PxeCs = (Get-SwAsset 'PxeCs')
 $script:WebCs = (Get-SwAsset 'WebCs')
 $script:WhatsNew = @'
+## 3.2.0
+Новая кнопка «Прошит или нет?» (Pro > Принтеры): проверяет, стоит ли на принтере изменённая прошивка для работы без чипов картриджа. Сетевой принтер Supernova опрашивает сам: ищет метку FIX в версии прошивки и смотрит, видит ли принтер чип картриджа. Для принтера по USB подскажет, как проверить по отчёту о конфигурации. Если принтер прошит, напомнит не обновлять его прошивку.
+
 ## 3.1.9
 Мастер «Нет звука, микрофона или камеры» (Мастера): перезапускает службы звука, включает выключенный звук и отключённую звуковую карту, поднимает слишком тихую громкость, разрешает доступ к камере и микрофону. Подсказывает, если звук ушёл в монитор по HDMI, колонки не подключены или камеру занимает другая программа.
 Мастер «Флешка не открывается»: находит флешку, которую не видно в «Этот компьютер», исправляет ошибки на ней, убирает вирус-ярлыки в карантин и возвращает спрятанные вирусом файлы и папки. Проверяет флешку антивирусом Windows и убирает автозапуск вируса с компьютера. Ничего не форматирует.

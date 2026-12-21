@@ -25,7 +25,7 @@
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Runs without installing, for example from a USB stick. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable for USB drives: settings and data stay in the Supernova_Data folder next to the program, nothing is left on the PC. |
 | [**Supernova_Recovery.zip**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip) | **Boot from USB when Windows won’t start.** Supernova Recovery bootable stick: a window with a “Repair automatically” button, boot, disk and system-file repair, file rescue. How to build it is below. |
-| [Previous version 3.1.8](release/3.1.8/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/setup_supernova.exe). |
+| [Previous version 3.1.9](release/3.1.9/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.9/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.9/Supernova_Portable.exe) and [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.9/setup_supernova.exe). |
 
 > If Windows shows the blue “Windows protected your PC” window (SmartScreen), click **“More info”**, then **“Run anyway”**. Windows does this for any new program without a paid code-signing certificate; you only need to do it once.
 
@@ -41,6 +41,10 @@ When Windows won’t start, the broken PC boots from the Supernova Recovery stic
 4. Boot the broken PC from the stick (F12, F11, F8 or Esc at power-on).
 
 More: “КАК ПОЛЬЗОВАТЬСЯ.txt” in the archive (Russian) and [on the website](https://rossofrost98-lgtm.github.io/syswell/en/#recovery).
+
+## What's new in 3.2.0
+
+- «Flashed firmware?» button (Pro > Printers): checks whether the printer runs modified firmware that works without cartridge chips. A network printer is queried automatically (FIX mark in the firmware version, whether the cartridge chip is seen); for a USB printer it shows how to check with the configuration report.
 
 ## What's new in 3.1.9
 

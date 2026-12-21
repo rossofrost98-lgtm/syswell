@@ -25,7 +25,7 @@
 | [**Supernova.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe) | Запуск без установки, например с флешки. |
 | [**Supernova_Portable.exe**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Portable.exe) | Portable для флешки: настройки и данные хранятся в папке Supernova_Data рядом с программой, на компьютере ничего не остаётся. |
 | [**Supernova_Recovery.zip**](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova_Recovery.zip) | **Запуск с флешки, когда Windows не загружается.** Загрузочная флешка Supernova Recovery: окно с кнопкой «Починить автоматически», ремонт загрузки, диска и системных файлов, спасение файлов. Как собрать — ниже. |
-| [Прошлая версия 3.1.8](release/3.1.8/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.8/setup_supernova.exe). |
+| [Прошлая версия 3.1.9](release/3.1.9/) | [Supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.9/Supernova.exe), [Supernova_Portable.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.9/Supernova_Portable.exe) и [setup_supernova.exe](https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/3.1.9/setup_supernova.exe). |
 
 > Если Windows покажет синее окно «Windows защитила ваш компьютер» (SmartScreen), нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**. Так Windows встречает любую новую программу без платной подписи кода, это нужно сделать один раз.
 
@@ -41,6 +41,10 @@
 4. Загрузите сломанный ПК с флешки (F12, F11, F8 или Esc при включении).
 
 Подробнее: «КАК ПОЛЬЗОВАТЬСЯ.txt» в архиве и [на сайте](https://rossofrost98-lgtm.github.io/syswell/#recovery).
+
+## Что нового в 3.2.0
+
+- Кнопка «Прошит или нет?» (Pro > Принтеры): проверяет, стоит ли на принтере изменённая прошивка для работы без чипов картриджа. Сетевой принтер опрашивается сам (метка FIX в версии прошивки, виден ли чип картриджа), для USB-принтера есть подсказка, как проверить по отчёту о конфигурации.
 
 ## Что нового в 3.1.9
 
