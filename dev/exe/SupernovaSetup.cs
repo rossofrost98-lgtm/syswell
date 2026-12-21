@@ -15,13 +15,13 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Установка Supernova")]
 [assembly: AssemblyProduct("Supernova")]
 [assembly: AssemblyDescription("Установщик Supernova Engine - Advanced System Optimization & Repair")]
-[assembly: AssemblyVersion("3.1.9.0")]
-[assembly: AssemblyFileVersion("3.1.9.0")]
-[assembly: AssemblyInformationalVersion("3.1.9")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
+[assembly: AssemblyInformationalVersion("3.2.0")]
 
 static class SupernovaSetup
 {
-    const string Version = "3.1.9";
+    const string Version = "3.2.0";
     const string UninstKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Supernova";
     const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     // Юридические документы (соглашение, конфиденциальность) в репозитории программы.

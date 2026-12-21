@@ -1,9 +1,9 @@
 {
-  "version": "3.1.9",
-  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.9",
-  "sha256": "bf31d27ad587363b84f47fb3179cea957966ade32874862ccd86df8e6d0c3522",
-  "size": 2063360,
-  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.1.9",
-  "notes": "Мастер «Нет звука, микрофона или камеры», мастер «Флешка не открывается» (вирус-ярлыки, флешка без буквы, ошибки на флешке) и окно «Вернуть удалённый файл»: Корзина с поиском, прошлые версии, История файлов, глубокий поиск по диску.",
-  "sig": "khw86iCKIVxOlgvpbiP9tKTAafvK+0aN0JZDtOgL0GrabABbK1ol33YtHvxWhe9c1qJ5DJcOv1y0s2vXL95isunNu5w45jaqQy8KyWspJ6lbPIlZRFRsOJZvxyXksDFvkd/4RNOL2wP+xYTnLqwg72NgiPITmFrKoKFS86j1Ao/fWhFb0a2JE33q+htBS/zhDQct6Bbm/7riXWyWHpi4KRw+RsrYLHTwdXcDXMLnMvcelRqy/6VHK/n5Xa2t61eUIYVBFK2SLG2IfYntBzVA0hlcf3+nVL1jy4uHdS2BsZKOuhFktnoyAQWd5+Bp/N9ElGs+oIX0ZnOqfaYGC/aE872d0fIIgYXTHcjjUNRwQO66entP4ty+gw9RWIFU9I1XUc3qq5yAgHMpUdBEyzyrXbSVtWPcUORqUGawueMOMtEHQY+9ex/2jjzyMcEG+XgrDa+etPuzYpMI9xPmEgPcLolEvT1QubNtO6xj5FeAlzfh4AXsLCMQQJumCJADdHpt"
+  "version": "3.2.0",
+  "exe": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.2.0",
+  "sha256": "e42e24a0bec5be991138e07e8b573899a831335a93bfe4b029ddb3a1283a9cf3",
+  "size": 2085376,
+  "url": "https://raw.githubusercontent.com/rossofrost98-lgtm/syswell/main/release/Supernova.exe?v=3.2.0",
+  "notes": "Кнопка «Прошит или нет?» (Pro > Принтеры): проверяет, стоит ли на принтере изменённая прошивка для работы без чипов картриджа. Сетевой принтер опрашивается сам, для USB есть подсказка по отчёту о конфигурации.",
+  "sig": "Zv2FUqIqh8Aik9/gK13TPeNT13DlY3NOrW0XRjjPbWgM1g3clNW1VILI4JCe2Icoug5fyxaMJFmFkLfl6/YkKGwAYCyA6zVJBBd835jvqXtx/0GFcYbEZr88qJPN5JD9zi8HicVGAfEc+YBc2YmpRw/oNdWe6kPonW3Fh9/ET3kAHkIBN7hF4yp/uRc5kXzdIzePfbVycv20tpYEZ8/YnQ4pME3p1tCDFGrbN9pzoTBaDiKub/X6dS/iEmu16+ZAQiXz8WLYOYna7VIaS33QzrpVOgbM14qLqUp4OulIXfYfCP0ePf3jTF1lF8uRTfa6DKKYrQH8KmyaKMtoPCgGvzsun9V8gu+1TIFA73lYlodvlyt/kONw6ltSWb1+NSD2aPEhQ/jfH2/0oOc7feOvA/HbEVfA2JsF9+JQ78G+GEBYWtdqs1jMo+b5CeODn1YympK40H4raW51jmY5DDR4+Z1xS6E0UoC2UHanKT319D7ukPJ1rqqcWSZ2SriYVGRq"
 }

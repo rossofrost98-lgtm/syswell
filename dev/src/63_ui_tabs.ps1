@@ -469,6 +469,15 @@ $script:UI.BtnPrnDiag.Add_Click({
     $n = Get-SelPrinter; if (-not $n) { return }
     Start-WorkJob -Title ('Диагностика принтера: ' + $n) -Steps @( (S-Fn 'Invoke-PrinterDiag' @($n)) )
 })
+$script:UI.BtnPrnFw.Add_Click({
+    # Принтер из таблицы; если не выбран - IP из поля «IP-адрес принтера» (принтер может быть и не установлен на этом ПК).
+    $n = ''; $r = $script:UI.GridPrinters.SelectedItem; if ($null -ne $r) { $n = [string]$r['Name'] }
+    $ip = $script:UI.TbPrnIp.Text.Trim(); $addr = $null
+    if ($ip -and -not [System.Net.IPAddress]::TryParse($ip, [ref]$addr)) { Show-Msg 'Введите корректный IP-адрес принтера, например 192.168.1.50.' '' 'Warning'; return }
+    if ($n -and $ip) { $ip = '' }
+    if (-not $n -and -not $ip) { Show-Msg 'Выберите принтер в таблице или впишите его IP-адрес в поле «IP-адрес принтера» ниже.'; return }
+    Start-WorkJob -Title ('Прошит ли принтер: ' + $(if ($n) { $n } else { $ip })) -Steps @( (S-Fn 'Invoke-PrinterFwCheck' @($n, $ip)) )
+})
 $script:UI.BtnPrnSpooler.Add_Click({
     Start-WorkJob -Title 'Перезапуск службы печати' -NeedAdmin $true -Steps @( (S-Ps (SB {
         Restart-Service -Name Spooler -Force
